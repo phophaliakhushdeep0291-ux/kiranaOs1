@@ -2194,11 +2194,33 @@ async function applyDeleteBill(shopId, event, user, context) {
  * payload that names no sale. A lookup that fails must throw: a sale that has
  * not synced yet (SYNC_DEPENDENCY_PENDING) and a database error both retry, and
  * an id the server does not have is refused by createSaleReturn and reviewed.
+ *
+ * Every spelling is resolved and the bills are compared, not the raw ids: a till
+ * id and a server id can name one sale. resolveEntityReference hands an unknown
+ * server-style id back unchanged, so beside a known sale it counts as a second
+ * one and is reviewed too. A conflict already found outranks a sale still to come.
  */
 async function resolveSaleReturnOriginal(shopId, payload, context) {
-  const originalRef = payload.returnOfBillId || payload.return_of_bill_id
-    || payload.originalBillId || payload.original_bill_id;
-  if (originalRef) return resolveEntityReference(shopId, SYNC_ENTITY_TYPES.BILL, originalRef, context);
+  const originalRefs = [payload.returnOfBillId, payload.return_of_bill_id, payload.originalBillId, payload.original_bill_id];
+  const originals = new Set();
+  let waiting = null;
+  for (const ref of new Set(originalRefs.filter(Boolean))) {
+    try {
+      originals.add(await resolveEntityReference(shopId, SYNC_ENTITY_TYPES.BILL, ref, context));
+    } catch (error) {
+      if (error?.code !== "SYNC_DEPENDENCY_PENDING") throw error;
+      waiting = error;
+    }
+  }
+  if (originals.size > 1) {
+    throw new AppError(
+      "This return names more than one original sale, so it is not clear which one it reverses. Open the original bill and record the return from there.",
+      409,
+      "SALE_RETURN_ORIGINAL_UNCLEAR",
+    );
+  }
+  if (waiting) throw waiting;
+  if (originals.size === 1) return [...originals][0];
 
   // The till repeats the return's OWN new id as localBillId and clientBillId, so
   // that pair is not a sale. Any other bill id here, or a line taken from an

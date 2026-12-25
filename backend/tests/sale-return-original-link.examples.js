@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import db from "../src/db.js";
+import { confirmBillSchema } from "../src/modules/bills/bills.schema.js";
+import { confirmBill } from "../src/modules/bills/bills.service.js";
 import { pushOfflineActions } from "../src/modules/sync/sync.service.js";
 import { createProduct, createTenant, unique } from "./integration/factories.js";
 
@@ -26,7 +28,7 @@ async function counter() {
   const user = { userId: tenant.owner.id, role: "owner", shopId: tenant.shop.id, deviceId: "till-1" };
   const shopId = tenant.shop.id;
   const push = async (...events) => (await pushOfflineActions(shopId, events, user)).results;
-  return { shopId, product, ownerPin: tenant.ownerPin, push };
+  return { shopId, product, userId: user.userId, ownerPin: tenant.ownerPin, push };
 }
 
 const line = (product, quantity, extra = {}) => ({
@@ -67,21 +69,22 @@ function returnEvent({ product, ownerPin }, quantity, overrides = {}, item = {})
 const linkedTo = (id) => ({ returnOfBillId: id, originalBillId: id });
 
 async function books({ shopId, product }) {
-  const [returns, refunds, restocks, ledger, stock] = await Promise.all([
+  const [returns, refunds, restocks, ledger, audits, stock] = await Promise.all([
     db.bill.findMany({ where: { shopId, billType: "sales_return" }, orderBy: { createdAt: "asc" } }),
     db.payment.count({ where: { shopId, amount: { lt: 0 } } }),
     db.stockLedger.count({ where: { shopId, action: "return" } }),
     db.financialLedger.count({ where: { shopId, sourceType: "sale_return" } }),
+    db.auditLog.count({ where: { shopId, action: "SALE_RETURN_CREATED" } }),
     db.product.findUniqueOrThrow({ where: { id: product.id } }),
   ]);
-  return { returns, refunds, restocks, ledger, stock: stock.stockBaseQty };
+  return { returns, refunds, restocks, ledger, audits, stock: stock.stockBaseQty };
 }
 
 async function assertNothingReturned(shop, stock, message) {
   const now = await books(shop);
   assert.deepEqual(
-    { returns: now.returns.length, refunds: now.refunds, restocks: now.restocks, ledger: now.ledger, stock: now.stock },
-    { returns: 0, refunds: 0, restocks: 0, ledger: 0, stock },
+    { returns: now.returns.length, refunds: now.refunds, restocks: now.restocks, ledger: now.ledger, audits: now.audits, stock: now.stock },
+    { returns: 0, refunds: 0, restocks: 0, ledger: 0, audits: 0, stock },
     message,
   );
 }
@@ -103,6 +106,16 @@ async function assertInReview(shop, event, result, code) {
   const row = await db.syncConflict.findFirst({ where: { shopId: shop.shopId, sourceEventId: event.eventId } });
   assert.equal(row?.status, "open", "the refund must be waiting for a person");
   assert.equal(row.reasonCode, code);
+}
+
+/** A real query failure, not a stub: the id lookup's own table is out of reach. */
+async function withIdMappingsUnreachable(work) {
+  await db.$executeRawUnsafe('ALTER TABLE "SyncIdMapping" RENAME TO "SyncIdMappingAway"');
+  try {
+    return await work();
+  } finally {
+    await db.$executeRawUnsafe('ALTER TABLE "SyncIdMappingAway" RENAME TO "SyncIdMapping"');
+  }
 }
 
 test("a return whose sale has not arrived waits, then links once and respects what is left", async () => {
@@ -171,14 +184,7 @@ test("a database error while finding the sale posts nothing and is retried", asy
   const [saleSynced] = await shop.push(sale);
   assert.equal(saleSynced.status, "synced", JSON.stringify(saleSynced));
 
-  // A real query failure, not a stub: the lookup's own table is out of reach.
-  let failed;
-  await db.$executeRawUnsafe('ALTER TABLE "SyncIdMapping" RENAME TO "SyncIdMappingAway"');
-  try {
-    [failed] = await shop.push(refund);
-  } finally {
-    await db.$executeRawUnsafe('ALTER TABLE "SyncIdMappingAway" RENAME TO "SyncIdMapping"');
-  }
+  const [failed] = await withIdMappingsUnreachable(() => shop.push(refund));
   assertWaiting(failed, "SERVER_ERROR");
   await assertNothingReturned(shop, OPENING_STOCK - 2, "a failed lookup must not become a standalone refund");
 
@@ -241,3 +247,134 @@ for (const [shape, build] of Object.entries(ambiguousShapes)) {
     await assertNothingReturned(shop, OPENING_STOCK - 2);
   });
 }
+
+// A refund that names two sales. Taking the first name it finds posts the money
+// and stock against a sale the payload also contradicts, so a person decides.
+async function twoSales() {
+  const shop = await counter();
+  const sales = [saleEvent(shop.product, 1), saleEvent(shop.product, 2)];
+  const [a, b] = await shop.push(...sales);
+  assert.deepEqual([a.status, b.status], ["synced", "synced"], JSON.stringify([a, b]));
+  assert.notEqual(a.serverBillId, b.serverBillId);
+  return { shop, a: a.serverBillId, b: b.serverBillId, tillA: sales[0].entity_id, tillB: sales[1].entity_id };
+}
+const STOCK_AFTER_TWO_SALES = OPENING_STOCK - 3;
+
+async function assertUnclear(shop, link) {
+  const refund = returnEvent(shop, 1, link);
+  const [first] = await shop.push(refund);
+  await assertInReview(shop, refund, first, "SALE_RETURN_ORIGINAL_UNCLEAR");
+  assert.match(first.error, /more than one original sale/);
+  const [again] = await shop.push(refund);
+  assert.equal(again.status, "conflict", "sending it again must not get it past review");
+}
+
+for (const [first, second] of [
+  ["returnOfBillId", "originalBillId"],
+  ["return_of_bill_id", "original_bill_id"],
+  ["returnOfBillId", "return_of_bill_id"],
+  ["originalBillId", "original_bill_id"],
+]) {
+  test(`${first} and ${second} naming different sales go to review`, async () => {
+    const { shop, a, b, tillA, tillB } = await twoSales();
+    await assertUnclear(shop, { [first]: a, [second]: b });
+    await assertUnclear(shop, { [first]: b, [second]: a });
+    // The same contradiction, spelled with the till's own ids.
+    await assertUnclear(shop, { [first]: tillA, [second]: tillB });
+    await assertUnclear(shop, { [first]: a, [second]: tillB });
+    await assertNothingReturned(shop, STOCK_AFTER_TWO_SALES);
+  });
+}
+
+test("one contradicting alias among four is enough for review", async () => {
+  const { shop, a, b } = await twoSales();
+  await assertUnclear(shop, { returnOfBillId: a, return_of_bill_id: a, originalBillId: a, original_bill_id: b });
+  await assertNothingReturned(shop, STOCK_AFTER_TWO_SALES);
+});
+
+test("a known sale beside one this shop does not have goes to review", async () => {
+  const { shop, a } = await twoSales();
+  const other = await twoSales();
+  for (const unknown of ["cmissing0000000000000000", other.a]) {
+    await assertUnclear(shop, { returnOfBillId: a, originalBillId: unknown });
+    await assertUnclear(shop, { returnOfBillId: unknown, originalBillId: a });
+  }
+  await assertNothingReturned(shop, STOCK_AFTER_TWO_SALES);
+  await assertNothingReturned(other.shop, STOCK_AFTER_TWO_SALES, "the other shop's sale is untouched");
+});
+
+test("one sale named by its till id and its server id posts once", async () => {
+  const { shop, b, tillB } = await twoSales();
+  const refund = returnEvent(shop, 1, { returnOfBillId: tillB, originalBillId: b, return_of_bill_id: b, original_bill_id: tillB });
+  const [posted] = await shop.push(refund);
+  assert.equal(posted.status, "synced", JSON.stringify(posted));
+
+  // The return's own id now belongs to a real bill, the return itself. It is
+  // still not a sale, so it neither contradicts the link nor posts again.
+  assert.deepEqual([refund.payload.localBillId, refund.payload.clientBillId], [refund.entity_id, refund.entity_id]);
+  const replays = await shop.push(refund, { ...refund, eventId: `${refund.eventId}-again`, clientEventId: `${refund.eventId}-again` });
+  assert.deepEqual(replays.map((row) => row.serverBillId), [posted.serverBillId, posted.serverBillId]);
+
+  const now = await books(shop);
+  assert.deepEqual(now.returns.map((row) => row.returnOfBillId), [b]);
+  assert.deepEqual({ refunds: now.refunds, restocks: now.restocks, audits: now.audits }, { refunds: 1, restocks: 1, audits: 1 });
+  assert.ok(now.ledger > 0, "a posted return does reach the ledger these tests watch");
+  assert.equal(now.stock, STOCK_AFTER_TWO_SALES + 1);
+});
+
+for (const [good, pending] of [["returnOfBillId", "originalBillId"], ["originalBillId", "returnOfBillId"]]) {
+  test(`a good ${good} still waits for a ${pending} that has not synced`, async () => {
+    const shop = await counter();
+    // The sale is on the server, but the till's own id for it is not known there
+    // until the till's CREATE_BILL is delivered.
+    const sale = saleEvent(shop.product, 2);
+    const { localBillId, ...body } = sale.payload;
+    const saved = await confirmBill(shop.shopId, confirmBillSchema.parse(body), { userId: shop.userId, deviceId: "till-1" });
+    const refund = returnEvent(shop, 1, { [good]: saved.id, [pending]: localBillId });
+
+    assertWaiting((await shop.push(refund))[0], "SYNC_DEPENDENCY_PENDING");
+    await assertNothingReturned(shop, OPENING_STOCK - 2);
+    assert.equal(await db.syncConflict.count({ where: { shopId: shop.shopId } }), 0, "waiting is not a conflict");
+
+    const [saleSynced, refundSynced] = await shop.push(sale, refund);
+    assert.equal(saleSynced.serverBillId, saved.id, JSON.stringify(saleSynced));
+    assert.equal(refundSynced.status, "synced", JSON.stringify(refundSynced));
+    await shop.push(refund);
+    const now = await books(shop);
+    assert.deepEqual(now.returns.map((row) => row.returnOfBillId), [saved.id]);
+    assert.equal(now.stock, OPENING_STOCK - 1);
+  });
+}
+
+test("a pending reference that turns out to be another sale ends in review", async () => {
+  const { shop, a } = await twoSales();
+  const late = saleEvent(shop.product, 1);
+  const refund = returnEvent(shop, 1, { returnOfBillId: a, originalBillId: late.entity_id });
+  assertWaiting((await shop.push(refund))[0], "SYNC_DEPENDENCY_PENDING");
+
+  const [lateSynced, refused] = await shop.push(late, refund);
+  assert.equal(lateSynced.status, "synced", JSON.stringify(lateSynced));
+  await assertInReview(shop, refund, refused, "SALE_RETURN_ORIGINAL_UNCLEAR");
+  await assertNothingReturned(shop, STOCK_AFTER_TWO_SALES - 1);
+});
+
+test("two sales that already conflict do not wait for a third", async () => {
+  const { shop, a, b } = await twoSales();
+  const pending = unique("bill_unsynced");
+  await assertUnclear(shop, { returnOfBillId: pending, return_of_bill_id: a, originalBillId: b });
+  await assertUnclear(shop, { returnOfBillId: a, return_of_bill_id: b, originalBillId: pending });
+  await assertNothingReturned(shop, STOCK_AFTER_TWO_SALES);
+});
+
+test("a database error on one reference is retried, even beside a good one", async () => {
+  const { shop, b, tillB } = await twoSales();
+  // The server id is found without the mapping table; only the till id needs it.
+  const refund = returnEvent(shop, 1, { returnOfBillId: b, originalBillId: tillB });
+  const [failed] = await withIdMappingsUnreachable(() => shop.push(refund));
+  assertWaiting(failed, "SERVER_ERROR");
+  await assertNothingReturned(shop, STOCK_AFTER_TWO_SALES);
+
+  const [retried] = await shop.push(refund);
+  assert.equal(retried.status, "synced", JSON.stringify(retried));
+  assert.deepEqual((await books(shop)).returns.map((row) => row.returnOfBillId), [b]);
+});
