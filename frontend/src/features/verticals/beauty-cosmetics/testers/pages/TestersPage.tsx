@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -43,8 +43,8 @@ const FILTERS: Array<{ key: string; label: string }> = [
 ];
 
 const testerDraftSchema = z.object({
-  open: z.boolean(), productId: z.string().max(200), pick: z.string().max(500), variant: z.string().max(500),
-  expectedDays: z.string().max(20), moveStock: z.boolean(), notes: z.string().max(10_000),
+  open: z.boolean(), productId: z.string().check(z.maxLength(200)), pick: z.string().check(z.maxLength(500)), variant: z.string().check(z.maxLength(500)),
+  expectedDays: z.string().check(z.maxLength(20)), moveStock: z.boolean(), notes: z.string().check(z.maxLength(10_000)),
 });
 const testerDraft = createCounterDraft(() => ({
   open: false, productId: "", pick: "", variant: "", expectedDays: "90", moveStock: true, notes: "",

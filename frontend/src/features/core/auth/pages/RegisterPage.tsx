@@ -2,8 +2,8 @@ import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useAppLanguage, type TranslationKey } from "@/features/core/settings/i18n";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { formResolver } from "@/lib/form-resolver";
+import { z } from "@/lib/zod";
 import { useRegister, type AuthResponse } from "@/lib/api/client";
 import { consumeGoogleSignupPrefill } from "@/features/core/auth/google-signup";
 import { useAuth } from "@/features/core/auth/useAuth";
@@ -25,20 +25,17 @@ function normalizeIndianMobile(value: unknown) {
   return text;
 }
 
-const trimmedString = z.preprocess((value) => typeof value === "string" ? value.trim() : value, z.string());
+const trimmedString = z.pipe(z.transform((value) => typeof value === "string" ? value.trim() : value), z.string());
 
 const schema = z.object({
-  shopName: trimmedString.pipe(z.string().min(2, "Shop name required")),
-  ownerName: trimmedString.pipe(z.string().min(2, "Owner name required")),
-  city: trimmedString.pipe(z.string().min(2, "City required")),
-  address: trimmedString.pipe(z.string().min(5, "Address required")),
-  mobile: z.preprocess(
-    normalizeIndianMobile,
-    z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number")
-  ),
-  email: z.string().trim().email("Enter a valid email address").optional().or(z.literal("")),
-  password: z.string().min(6, "Min 6 characters"),
-  ownerPin: z.string().length(4, "Must be exactly 4 digits").regex(/^\d{4}$/, "Digits only"),
+  shopName: z.pipe(trimmedString, z.string().check(z.minLength(2, "Shop name required"))),
+  ownerName: z.pipe(trimmedString, z.string().check(z.minLength(2, "Owner name required"))),
+  city: z.pipe(trimmedString, z.string().check(z.minLength(2, "City required"))),
+  address: z.pipe(trimmedString, z.string().check(z.minLength(5, "Address required"))),
+  mobile: z.pipe(z.transform(normalizeIndianMobile), z.string().check(z.regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number"))),
+  email: z.union([z.optional(z.string().check(z.trim(), z.email("Enter a valid email address"))), z.literal("")]),
+  password: z.string().check(z.minLength(6, "Min 6 characters")),
+  ownerPin: z.string().check(z.length(4, "Must be exactly 4 digits"), z.regex(/^\d{4}$/, "Digits only")),
 });
 type FormData = z.infer<typeof schema>;
 
@@ -60,7 +57,7 @@ export default function Register() {
   const googlePrefill = useMemo(() => consumeGoogleSignupPrefill(), []);
 
   const form = useForm<FormData>({
-    resolver: zodResolver(schema),
+    resolver: formResolver(schema),
     defaultValues: {
       shopName: "",
       ownerName: googlePrefill?.name ?? "",

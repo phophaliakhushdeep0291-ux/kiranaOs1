@@ -323,7 +323,7 @@ assert.match(service, /CARD_TERMINAL_RECONCILIATION_REQUIRED/, "unknown outcomes
 assert.match(service, /confirmationSource: "owner_provider_reconciliation"/, "manual charged resolution must retain its weaker provenance");
 assert.match(service, /CARD_TERMINAL_UNCERTAIN_RECONCILED/, "every owner resolution must be audited");
 assert.match(service, /CARD_TERMINAL_PAYMENT_REFERENCE_REUSED/, "one acquirer reference must not confirm two intents");
-assert.match(schemas, /requestId: z\.string\(\)\.uuid\(\)\.optional\(\)/, "the client retry key must be a validated UUID");
+assert.match(schemas, /requestId: z\.guid\(\)\.optional\(\)/, "the client retry key must be a validated UUID");
 assert.match(routes, /terminal\/charges\/:id\/status/, "a cashier must be able to poll the terminal");
 assert.match(routes, /terminal\/charges\/:id\/cancel/, "a cashier must be able to abandon an unpaid charge");
 assert.match(routes, /terminal\/charges\/:id\/reconcile.*requireOwnerPin/, "only an owner-PIN decision may reconcile unknown money");

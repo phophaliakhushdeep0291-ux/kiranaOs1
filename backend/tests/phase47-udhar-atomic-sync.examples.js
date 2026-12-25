@@ -6,7 +6,7 @@ const billService = fs.readFileSync("src/modules/bills/bills.service.js", "utf8"
 const billSchema = fs.readFileSync("src/modules/bills/bills.schema.js", "utf8");
 const syncService = fs.readFileSync("src/modules/sync/sync.service.js", "utf8");
 
-assert.match(billSchema, /creditAmount:\s*moneyAmount\(\)\.default\(0\)\.optional\(\)/, "CREATE_BILL schema must accept creditAmount separately from payments");
+assert.match(billSchema, /creditAmount:\s*moneyAmount\(\)\.optional\(\)/, "CREATE_BILL schema must accept creditAmount separately from payments");
 assert.match(billSchema, /At least one real payment or credit amount required/, "Full udhar bills with zero tender payments must be accepted");
 
 assert.match(billService, /paymentRows\s*=\s*billPayments\s*[\s\S]*?\.filter\(\(payment\)\s*=>\s*payment\.mode\s*!==\s*"credit"\)/, "Credit must be filtered out of backend payment rows");
