@@ -1841,10 +1841,10 @@ async function applySyncEvent(shopId, event, user, context) {
       return applyStockSale(shopId, event, user, context);
     case SYNC_EVENT_TYPES.UPDATE_PURCHASE_BILL:
       await assertOwnerPermission(shopId, user, getEventOwnerPin(event), context);
-      return applyUpdatePurchaseBill(shopId, event, user, context);
+      return applyUpdatePurchaseBill(shopId, event, user);
     case SYNC_EVENT_TYPES.DELETE_PURCHASE_BILL:
       await assertOwnerPermission(shopId, user, getEventOwnerPin(event), context);
-      return applyDeletePurchaseBill(shopId, event, user, context);
+      return applyDeletePurchaseBill(shopId, event, user);
     case SYNC_EVENT_TYPES.RECORD_SUPPLIER_PAYMENT:
       return applyRecordSupplierPayment(shopId, event, user);
     case SYNC_EVENT_TYPES.REVERSE_SUPPLIER_PAYMENT:
@@ -3070,40 +3070,6 @@ function normalizedText(value) {
   return String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-function readPurchaseLocator(payload, key) {
-  return payload[key] ?? payload.match?.[key] ?? null;
-}
-
-async function resolvePurchaseLocatorIds(shopId, entityType, payload, keys, context) {
-  const resolved = [];
-  for (const key of keys) {
-    const raw = compactText(payload[key]);
-    if (!raw) continue;
-    try {
-      const id = await resolveEntityReference(shopId, entityType, raw, context);
-      if (id && !looksLikeClientLocalId(id)) resolved.push(id);
-    } catch (error) {
-      if (error?.code !== "SYNC_DEPENDENCY_PENDING") throw error;
-    }
-  }
-  return [...new Set(resolved)];
-}
-
-/**
- * The first of `ids` that actually exists, in caller priority order.
- *
- * `ids` is a short priority list of locator candidates — the earlier key wins —
- * so one `in` query beats walking it with a findFirst apiece. The priority is
- * re-applied in memory over the rows that came back.
- */
-async function findFirstExistingById(delegate, where, ids) {
-  if (ids.length === 0) return null;
-  const rows = await delegate.findMany({ where: { ...where, id: { in: ids } } });
-  if (rows.length === 0) return null;
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  return ids.map((id) => byId.get(id)).find(Boolean) ?? null;
-}
-
 function normalizeStockPurchaseSyncPayload(payload) {
   const source = payload && typeof payload === "object" ? payload : {};
   const billAmount = round2(Number(source.billAmount ?? source.bill_amount ?? source.purchaseBillAmount ?? source.purchase_bill_amount ?? 0));
@@ -3131,13 +3097,6 @@ function normalizeStockPurchaseSyncPayload(payload) {
   };
 }
 
-function purchaseDateBucket(value) {
-  if (!value) return null;
-  const time = new Date(value).getTime();
-  if (!Number.isFinite(time)) return null;
-  return new Date(time).toISOString().slice(0, 10);
-}
-
 function moneyClose(left, right) {
   const a = Number(left);
   const b = Number(right);
@@ -3145,83 +3104,125 @@ function moneyClose(left, right) {
   return Math.abs(a - b) <= 0.009;
 }
 
-function purchaseCandidateMatches(row, match, amountKey) {
-  if (!row || !match) return false;
-  const productId = compactText(match.productId);
-  if (productId && !looksLikeClientLocalId(productId) && row.productId !== productId) return false;
+const PURCHASE_REFERENCE_FIELDS = [
+  "purchaseHistoryId", "purchaseBillId", "localPurchaseHistoryId", "localPurchaseBillId",
+  "stockLedgerId", "inventoryMovementId", "movementId", "localMovementId", "localInventoryMovementId",
+];
 
-  const supplierId = compactText(match.supplierId);
-  if (supplierId && !looksLikeClientLocalId(supplierId) && row.supplierId && row.supplierId !== supplierId) return false;
-
-  const supplierName = compactText(match.supplierName);
-  if (supplierName && row.supplierName && normalizedText(row.supplierName) !== normalizedText(supplierName)) return false;
-
-  const invoiceNumber = compactText(match.invoiceNumber);
-  if (invoiceNumber && row.invoiceNumber && normalizedText(row.invoiceNumber) !== normalizedText(invoiceNumber)) return false;
-
-  const amount = match.billAmount ?? match.purchaseBillAmount ?? match.amount;
-  if (amount !== undefined && amount !== null && !moneyClose(row[amountKey], amount)) return false;
-
-  const date = purchaseDateBucket(match.date ?? match.createdAt ?? match.created_at);
-  if (date && purchaseDateBucket(row.createdAt) !== date) return false;
-
-  return true;
+/**
+ * Every id a payload names its purchase by. `match.displayId` is the row that was
+ * opened: when two purchases look alike, the till can send the other one's id.
+ */
+function purchaseReferences(payload) {
+  return [...new Set([...PURCHASE_REFERENCE_FIELDS.map((field) => payload[field]), payload.match?.displayId].map(compactText))].filter(Boolean);
 }
 
-async function findPurchaseHistoryTarget(shopId, payload, context) {
-  const ids = await resolvePurchaseLocatorIds(shopId, SYNC_ENTITY_TYPES.PURCHASE_HISTORY, payload, [
-    "purchaseHistoryId",
-    "purchaseBillId",
-    "localPurchaseHistoryId",
-    "localPurchaseBillId",
-    "serverId",
-    "id",
-  ], context);
-  const located = await findFirstExistingById(db.purchaseHistory, { shopId }, ids);
-  if (located) return located;
-
-  const match = payload.match ?? payload;
-  const productId = compactText(readPurchaseLocator(payload, "productId"));
-  const invoiceNumber = compactText(readPurchaseLocator(payload, "invoiceNumber"));
-  const candidates = await db.purchaseHistory.findMany({
-    where: {
-      shopId,
-      ...(productId && !looksLikeClientLocalId(productId) ? { productId } : {}),
-      ...(invoiceNumber ? { invoiceNumber } : {}),
-    },
-    orderBy: { updatedAt: "desc" },
-    take: 100,
+/**
+ * The purchase each id names, and the stock movements among them.
+ *
+ * The till does not keep ids in the field their name suggests. A purchase it
+ * knows only as a stock movement (always so on a cashier's device) arrives with
+ * the payment's or the movement's id in the purchase fields, sometimes with the
+ * product's id as the movement, and an edited purchase puts its own id in the
+ * movement fields. So each id is looked up as what it is.
+ */
+async function resolvePurchaseLocatorIds(client, shopId, refs) {
+  const mappings = await client.syncIdMapping.findMany({
+    where: { shopId, localId: { in: refs }, entityType: { in: [SYNC_ENTITY_TYPES.PURCHASE_HISTORY, SYNC_ENTITY_TYPES.STOCK_LEDGER] } },
   });
-  return candidates.find((row) => purchaseCandidateMatches(row, match, "billAmount")) ?? null;
+  const ids = [...refs, ...mappings.map((row) => row.serverId)];
+  const movements = await client.stockLedger.findMany({
+    where: { shopId, action: "purchase", id: { in: ids } },
+    select: { id: true, sourceType: true, sourceId: true },
+  });
+  // A direct purchase is its movement's source. A purchase-order movement has the
+  // whole receipt as its source, and the receipt line names the purchase.
+  const receiptLines = await client.purchaseReceiptItem.findMany({
+    where: { receipt: { shopId }, receiptId: { in: movements.map((row) => row.sourceId).filter(Boolean) }, stockLedgerId: { in: movements.map((row) => row.id) } },
+    select: { stockLedgerId: true, purchaseHistoryId: true },
+  });
+  const purchaseOfMovement = new Map(movements.map((row) => [row.id, row.sourceType === "purchase"
+    ? row.sourceId
+    : receiptLines.find((line) => line.stockLedgerId === row.id)?.purchaseHistoryId]));
+  const [purchaseRows, productRows] = await Promise.all([
+    client.purchaseHistory.findMany({ where: { shopId, id: { in: [...ids, ...purchaseOfMovement.values()].filter(Boolean) } }, select: { id: true } }),
+    client.product.findMany({ where: { shopId, id: { in: refs } }, select: { id: true } }),
+  ]);
+  const purchases = new Set(purchaseRows.map((row) => row.id));
+  const products = new Set(productRows.map((row) => row.id));
+
+  const purchaseOf = new Map();
+  const movementIds = new Set();
+  const unknown = [];
+  let waiting = false;
+  for (const ref of refs) {
+    const mapped = (entityType) => mappings.find((row) => row.localId === ref && row.entityType === entityType)?.serverId;
+    const movementId = [ref, mapped(SYNC_ENTITY_TYPES.STOCK_LEDGER)].find((id) => purchaseOfMovement.has(id));
+    // A movement answers only through its own link: edits used to match by
+    // resemblance, and left purchase mappings under movement ids.
+    const target = [ref, movementId ? purchaseOfMovement.get(movementId) : mapped(SYNC_ENTITY_TYPES.PURCHASE_HISTORY)].find((id) => purchases.has(id));
+    if (movementId && !purchases.has(ref)) movementIds.add(movementId);
+    if (target) purchaseOf.set(ref, target);
+    else if (movementId || products.has(ref)) continue; // Real, but does not say which purchase.
+    else if (looksLikeClientLocalId(ref) && !mappings.some((row) => row.localId === ref)) waiting = true;
+    else unknown.push(ref);
+  }
+  return { purchaseOf, movementIds, unknown, waiting };
 }
 
-async function findStockLedgerPurchaseTarget(shopId, payload, context) {
-  const ids = await resolvePurchaseLocatorIds(shopId, SYNC_ENTITY_TYPES.STOCK_LEDGER, payload, [
-    "stockLedgerId",
-    "inventoryMovementId",
-    "movementId",
-    "localMovementId",
-    "localInventoryMovementId",
-    "serverId",
-    "id",
-  ], context);
-  const located = await findFirstExistingById(db.stockLedger, { shopId, action: "purchase" }, ids);
-  if (located) return located;
+/**
+ * The purchase an edit or delete names, and that purchase's own stock movement.
+ *
+ * The till pairs rows that look alike, so even a purchase and a movement sent
+ * together can be of two different purchases. The movement therefore comes only
+ * from the link stored when the purchase was made, and both rows must agree on
+ * it. A purchase from before that link was stored has no `stockLedger`: which
+ * movement was its own can only be guessed, so its stock is left alone.
+ */
+async function findPurchaseLifecycleTarget(tx, shopId, payload) {
+  const sent = purchaseReferences(payload);
+  const [ownMovements, products] = await Promise.all([
+    tx.stockLedger.findMany({ where: { shopId, action: "purchase", clientMovementId: { in: sent } }, select: { id: true, clientMovementId: true } }),
+    tx.product.findMany({ where: { shopId, id: { in: sent } }, select: { id: true } }),
+  ]);
+  // The id a movement recorded as the till's own outranks a mapping. A product's id
+  // names no purchase, even where an earlier edit mapped it to a movement.
+  const idsFor = (ref) => {
+    const own = ownMovements.filter((row) => row.clientMovementId === ref).map((row) => row.id);
+    return own.length > 0 ? own : products.some((row) => row.id === ref) ? [] : [ref];
+  };
+  const { purchaseOf, movementIds, unknown, waiting } = await resolvePurchaseLocatorIds(tx, shopId, [...new Set(sent.flatMap(idsFor))]);
+  const targets = [...new Set(purchaseOf.values())];
 
-  const match = payload.match ?? payload;
-  const productId = compactText(readPurchaseLocator(payload, "productId"));
-  const invoiceNumber = compactText(readPurchaseLocator(payload, "invoiceNumber"));
-  const candidates = await db.stockLedger.findMany({
-    where: {
-      shopId,
-      action: "purchase",
-      ...(productId && !looksLikeClientLocalId(productId) ? { productId } : {}),
-      ...(invoiceNumber ? { invoiceNumber } : {}),
-    },
-    orderBy: { updatedAt: "desc" },
-    take: 100,
-  });
-  return candidates.find((row) => purchaseCandidateMatches(row, match, "purchaseBillAmount")) ?? null;
+  const review = (message, statusCode, code) => Object.assign(
+    new AppError(`${message} Check the purchase bills, then make the change again.`, statusCode, code),
+    { serverSnapshot: { purchaseHistoryIds: targets, stockLedgerIds: [...movementIds], unknownReferences: unknown } },
+  );
+  if (targets.length > 1) throw review("This change names more than one purchase, so it is not clear which purchase to change.", 409, "PURCHASE_BILL_UNCLEAR");
+  if (unknown.length > 0) throw review("This change names a purchase that this shop does not have.", 404, "PURCHASE_BILL_NOT_FOUND");
+  if (waiting) throw new AppError("This change depends on a purchase that has not synced yet", 425, "SYNC_DEPENDENCY_PENDING");
+  if (targets.length === 0) throw review("This change does not say which purchase it is for.", 409, "PURCHASE_BILL_UNCLEAR");
+
+  const purchaseHistory = await tx.purchaseHistory.findFirstOrThrow({ where: { id: targets[0], shopId } });
+  const receiptLines = await tx.purchaseReceiptItem.findMany({ where: { receipt: { shopId }, purchaseHistoryId: purchaseHistory.id } });
+  const receivedIds = receiptLines.map((line) => line.stockLedgerId).filter(Boolean);
+  const linked = await tx.stockLedger.findMany({ where: { shopId, OR: [{ sourceType: "purchase", sourceId: purchaseHistory.id }, { id: { in: receivedIds } }] } });
+  const [stockLedger = null] = linked;
+  if (stockLedger || receivedIds.length > 0) {
+    const [line] = receiptLines;
+    const claims = await tx.purchaseReceiptItem.count({ where: { receipt: { shopId }, stockLedgerId: { in: linked.map((row) => row.id) } } });
+    const agrees = linked.length === 1 && receiptLines.length <= 1 && claims === receiptLines.length
+      && stockLedger.action === "purchase"
+      && stockLedger.sourceType === (line ? "purchase_order_receipt" : "purchase")
+      && stockLedger.sourceId === (line ? line.receiptId : purchaseHistory.id)
+      && stockLedger.productId === purchaseHistory.productId
+      && stockLedger.locationId === purchaseHistory.locationId
+      && [...movementIds].every((id) => id === stockLedger.id);
+    if (!agrees) throw review("This purchase and its stock movement do not match, so its stock cannot be changed safely.", 409, "PURCHASE_STOCK_LINK_UNCLEAR");
+  }
+  // Only an id that led here may be remembered as this purchase's, or its movement's.
+  const provenAlias = (ref) => idsFor(ref).some((id) => purchaseOf.has(id));
+  return { purchaseHistory, stockLedger, provenAlias, review };
 }
 
 function parsePurchaseLifecycleDueDate(value, dueAmount) {
@@ -3318,16 +3319,8 @@ function purchaseLifecycleDataMatches(row, data) {
   });
 }
 
-async function applyPurchaseBillLifecycle(shopId, event, user, context, { deleted = false } = {}) {
+async function applyPurchaseBillLifecycle(shopId, event, user, { deleted = false } = {}) {
   const payload = purchaseBillLifecyclePayloadSchema.parse(getEventPayload(event));
-  const [purchaseHistory, stockLedger] = await Promise.all([
-    findPurchaseHistoryTarget(shopId, payload, context),
-    findStockLedgerPurchaseTarget(shopId, payload, context),
-  ]);
-  if (!purchaseHistory && !stockLedger) {
-    throw new AppError("Purchase bill not found for sync event", 404);
-  }
-
   const fields = normalizePurchaseLifecycleFields(payload, { deleted });
   // Optional quantity correction (editing a purchase's quantity). We SET the ledger to the new
   // base qty and move product stock by the difference from the ledger's CURRENT value, so a
@@ -3336,21 +3329,21 @@ async function applyPurchaseBillLifecycle(shopId, event, user, context, { delete
     ? Number(payload.quantity)
     : null;
   return db.$transaction(async (tx) => {
-    // Re-read inside the transaction. Target resolution happens before the transaction,
-    // but comparison and mutation must use one consistent snapshot so simultaneous
-    // owner corrections cannot overwrite each other based on stale values.
-    const [currentPurchaseHistory, currentStockLedger] = await Promise.all([
-      purchaseHistory ? tx.purchaseHistory.findUnique({ where: { id: purchaseHistory.id } }) : null,
-      stockLedger ? tx.stockLedger.findUnique({ where: { id: stockLedger.id } }) : null,
-    ]);
-    if (!currentPurchaseHistory && !currentStockLedger) {
-      throw new AppError("Purchase bill no longer exists", 409, "PURCHASE_BILL_CHANGED_RETRY");
-    }
+    // Found inside the transaction: the link that proves the pair, the comparison and
+    // the mutation must use one consistent snapshot, so simultaneous owner corrections
+    // cannot overwrite each other based on stale values.
+    const { purchaseHistory: currentPurchaseHistory, stockLedger: currentStockLedger, provenAlias, review } = await findPurchaseLifecycleTarget(tx, shopId, payload);
+
+    // The reply is saved as id mappings, so it repeats only ids proven to be these rows'.
+    const localPurchaseHistoryId = provenAlias(payload.localPurchaseHistoryId) ? payload.localPurchaseHistoryId : currentPurchaseHistory.id;
+    const localMovementId = provenAlias(payload.localMovementId) ? payload.localMovementId : currentStockLedger?.id ?? null;
 
     const purchaseHistoryData = purchaseHistoryUpdateData(fields);
 
     let stockLedgerData = stockLedgerPurchaseUpdateData(fields);
-    if (newQuantity != null && currentStockLedger?.productId) {
+    if (newQuantity != null) {
+      // The till sends a quantity only when the owner changed it.
+      if (!currentStockLedger) throw review("This older purchase does not record which stock it added, so its quantity cannot be changed here. Correct the stock from Inventory.", 409, "PURCHASE_STOCK_LINK_UNCLEAR");
       const product = await tx.product.findFirst({ where: { id: currentStockLedger.productId, shopId, deletedAt: null } });
       if (product) {
         const enteredUnit = pickString(payload.enteredUnit, payload.unit) ?? product.baseUnit;
@@ -3360,7 +3353,7 @@ async function applyPurchaseBillLifecycle(shopId, event, user, context, { delete
         if (delta !== 0) {
           const location = await resolveOperationalLocation(
             shopId,
-            currentStockLedger.locationId ?? payload.locationId ?? null,
+            currentStockLedger.locationId,
             tx,
             { allowInactive: true },
           );
@@ -3392,10 +3385,10 @@ async function applyPurchaseBillLifecycle(shopId, event, user, context, { delete
     if (!historyChanged && !stockLedgerChanged) {
       return {
         type: event.type,
-        purchaseHistoryId: currentPurchaseHistory?.id ?? null,
+        purchaseHistoryId: currentPurchaseHistory.id,
         stockLedgerId: currentStockLedger?.id ?? null,
-        localPurchaseHistoryId: payload.localPurchaseHistoryId ?? null,
-        localMovementId: payload.localMovementId ?? null,
+        localPurchaseHistoryId,
+        localMovementId,
         entity: toSyncJsonSafe(currentPurchaseHistory),
         purchaseHistory: toSyncJsonSafe(currentPurchaseHistory),
         stockLedger: toSyncJsonSafe(currentStockLedger),
@@ -3421,7 +3414,7 @@ async function applyPurchaseBillLifecycle(shopId, event, user, context, { delete
       deviceId: user?.deviceId ?? null,
       action: deleted ? "PURCHASE_BILL_DELETED" : "PURCHASE_BILL_UPDATED",
       entityType: "PurchaseHistory",
-      entityId: updatedPurchaseHistory?.id ?? updatedStockLedger?.id ?? null,
+      entityId: updatedPurchaseHistory.id,
       before: {
         purchaseHistory: currentPurchaseHistory ? {
           id: currentPurchaseHistory.id,
@@ -3457,10 +3450,10 @@ async function applyPurchaseBillLifecycle(shopId, event, user, context, { delete
 
     return {
       type: event.type,
-      purchaseHistoryId: updatedPurchaseHistory?.id ?? purchaseHistory?.id ?? null,
-      stockLedgerId: updatedStockLedger?.id ?? stockLedger?.id ?? null,
-      localPurchaseHistoryId: payload.localPurchaseHistoryId ?? null,
-      localMovementId: payload.localMovementId ?? null,
+      purchaseHistoryId: updatedPurchaseHistory.id,
+      stockLedgerId: updatedStockLedger?.id ?? null,
+      localPurchaseHistoryId,
+      localMovementId,
       entity: toSyncJsonSafe(updatedPurchaseHistory),
       purchaseHistory: toSyncJsonSafe(updatedPurchaseHistory),
       stockLedger: toSyncJsonSafe(updatedStockLedger),
@@ -3470,73 +3463,22 @@ async function applyPurchaseBillLifecycle(shopId, event, user, context, { delete
   });
 }
 
-function applyUpdatePurchaseBill(shopId, event, user, context) {
-  return applyPurchaseBillLifecycle(shopId, event, user, context, { deleted: false });
+function applyUpdatePurchaseBill(shopId, event, user) {
+  return applyPurchaseBillLifecycle(shopId, event, user, { deleted: false });
 }
 
-function applyDeletePurchaseBill(shopId, event, user, context) {
-  return applyPurchaseBillLifecycle(shopId, event, user, context, { deleted: true });
+function applyDeletePurchaseBill(shopId, event, user) {
+  return applyPurchaseBillLifecycle(shopId, event, user, { deleted: true });
 }
-
-const SUPPLIER_PAYMENT_PURCHASE_FIELDS = [
-  "purchaseHistoryId", "purchaseBillId", "localPurchaseHistoryId", "localPurchaseBillId",
-  "stockLedgerId", "inventoryMovementId", "movementId", "localMovementId", "localInventoryMovementId",
-];
 
 /**
  * The one purchase a supplier payment was made for, found by id and never by
  * product, supplier, invoice, amount or date: a shop can hold two purchases
  * alike in all of those, and a guess pays the wrong one.
- *
- * The till does not keep ids in the field their name suggests. A purchase it
- * knows only as a stock movement (always so on a cashier's device) arrives with
- * the payment's own id in the purchase fields, sometimes with the product's id as
- * the movement, and an edited purchase puts its own id in the movement fields. So
- * each id is looked up as what it is. `match.displayId` is the row that was
- * opened: when two purchases look alike, the till can send the other one's id.
  */
 async function resolveSupplierPaymentPurchase(shopId, payload) {
-  const refs = [...new Set([...SUPPLIER_PAYMENT_PURCHASE_FIELDS.map((field) => payload[field]), payload.match?.displayId].map(compactText))]
-    .filter((ref) => ref && ref !== payload.paymentId);
-
-  const mappings = await db.syncIdMapping.findMany({
-    where: { shopId, localId: { in: refs }, entityType: { in: [SYNC_ENTITY_TYPES.PURCHASE_HISTORY, SYNC_ENTITY_TYPES.STOCK_LEDGER] } },
-  });
-  const ids = [...refs, ...mappings.map((row) => row.serverId)];
-  const movements = await db.stockLedger.findMany({
-    where: { shopId, action: "purchase", id: { in: ids } },
-    select: { id: true, sourceType: true, sourceId: true },
-  });
-  // A direct purchase is its movement's source. A purchase-order movement has the
-  // whole receipt as its source, and the receipt line names the purchase.
-  const receiptLines = await db.purchaseReceiptItem.findMany({
-    where: { receipt: { shopId }, receiptId: { in: movements.map((row) => row.sourceId).filter(Boolean) }, stockLedgerId: { in: movements.map((row) => row.id) } },
-    select: { stockLedgerId: true, purchaseHistoryId: true },
-  });
-  const purchaseOfMovement = new Map(movements.map((row) => [row.id, row.sourceType === "purchase"
-    ? row.sourceId
-    : receiptLines.find((line) => line.stockLedgerId === row.id)?.purchaseHistoryId]));
-  const [purchaseRows, productRows] = await Promise.all([
-    db.purchaseHistory.findMany({ where: { shopId, id: { in: [...ids, ...purchaseOfMovement.values()].filter(Boolean) } }, select: { id: true } }),
-    db.product.findMany({ where: { shopId, id: { in: refs } }, select: { id: true } }),
-  ]);
-  const purchases = new Set(purchaseRows.map((row) => row.id));
-  const products = new Set(productRows.map((row) => row.id));
-
-  const targets = new Set();
-  const unknown = [];
-  let waiting = false;
-  for (const ref of refs) {
-    const mapped = (entityType) => mappings.find((row) => row.localId === ref && row.entityType === entityType)?.serverId;
-    const movementId = [ref, mapped(SYNC_ENTITY_TYPES.STOCK_LEDGER)].find((id) => purchaseOfMovement.has(id));
-    // A movement answers only through its own link: purchase edits still match by
-    // resemblance, and can leave a purchase mapping under a movement's id.
-    const target = [ref, movementId ? purchaseOfMovement.get(movementId) : mapped(SYNC_ENTITY_TYPES.PURCHASE_HISTORY)].find((id) => purchases.has(id));
-    if (target) targets.add(target);
-    else if (movementId || products.has(ref)) continue; // Real, but does not say which purchase.
-    else if (looksLikeClientLocalId(ref) && !mappings.some((row) => row.localId === ref)) waiting = true;
-    else unknown.push(ref);
-  }
+  const { purchaseOf, unknown, waiting } = await resolvePurchaseLocatorIds(db, shopId, purchaseReferences(payload).filter((ref) => ref !== payload.paymentId));
+  const targets = new Set(purchaseOf.values());
 
   const review = (message, statusCode, code) => Object.assign(
     new AppError(`${message} Check the purchase bills, then record the payment again.`, statusCode, code),
