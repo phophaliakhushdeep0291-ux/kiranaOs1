@@ -33,6 +33,12 @@ function targets(event: PendingSyncEvent, table: PurchaseTable, row: Row): boole
       .some((id) => typeof id === "string" && ids.has(id));
 }
 
+/** Whether a row this till changed is still showing that change. */
+function shows(row: Row, table: PurchaseTable, event: PendingSyncEvent): boolean {
+  const shown = row.local_purchase_operations;
+  return Array.isArray(shown) ? shown.includes(event.clientEventId) : targets(event, table, row);
+}
+
 /**
  * The row as the server has it, for a till whose edit or delete was refused.
  *
@@ -81,8 +87,7 @@ export async function acknowledgeCompletedPurchaseRows(): Promise<number> {
       const rows = await table.filter(rowMatchesCurrentScope).toArray();
       for (const row of rows) {
         if (!isLocalPurchaseOverride(row)) continue;
-        const shown = row.local_purchase_operations;
-        const related = purchaseEvents.filter((event) => Array.isArray(shown) ? shown.includes(event.clientEventId) : targets(event, tableName, row));
+        const related = purchaseEvents.filter((event) => shows(row, tableName, event));
         // Waiting and failed operations still own their optimistic changes.
         if (!related.length || related.some((event) => event.status !== "SYNCED" && event.status !== "CONFLICT")) continue;
         // Also preserve a separate stock mutation on the same physical row.
@@ -114,4 +119,20 @@ export async function acknowledgeCompletedPurchaseRows(): Promise<number> {
     }
   });
   return acknowledged;
+}
+
+/**
+ * Refused edits and deletes the owner may clear from review, by change id: the
+ * purchase is back on the server's figures, so nothing is lost with them. While a row
+ * still shows one, the release above needs it to know that it was refused. A refused
+ * payment or new purchase never qualifies: the server does not have that money or stock.
+ */
+export async function clearablePurchaseRefusals(): Promise<Set<unknown>> {
+  let refused = (await dexieDB.sync_outbox.filter(rowMatchesCurrentScope).toArray())
+    .filter((event) => event.status === "CONFLICT" && event.operation_type.endsWith("_PURCHASE_BILL"));
+  if (refused.length) for (const tableName of TABLES) {
+    const rows: Row[] = await dexieDB.table(tableName).filter((row) => rowMatchesCurrentScope(row) && isLocalPurchaseOverride(row)).toArray();
+    refused = refused.filter((event) => !rows.some((row) => shows(row, tableName, event)));
+  }
+  return new Set(refused.map((event) => event.clientEventId));
 }

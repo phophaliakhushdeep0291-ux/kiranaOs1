@@ -29,9 +29,10 @@ vi.mock("@/features/core/sync/api", async (original) => ({
   reportSyncConflict: vi.fn(async () => { throw new Error("offline"); }),
 }));
 
-import { dexieDB, type PendingSyncEvent } from "@/lib/offline/db";
+import { dexieDB, offlineDB, type PendingSyncEvent } from "@/lib/offline/db";
 import { FinancialAggregationService } from "@/features/core/finance/services/FinancialAggregationService";
 import { deletePurchaseLocal, recordPurchasePaymentLocal, updatePurchaseLocal } from "@/features/core/purchases/local-actions";
+import { clearablePurchaseRefusals } from "@/features/core/sync/purchase-acknowledgement";
 import { pullServerChanges } from "@/features/core/sync/sync-pull";
 import { pushPendingOutboxOperations } from "@/features/core/sync/sync-push";
 import { syncReviewRows } from "@/features/core/sync/sync-health";
@@ -269,5 +270,61 @@ describe("a purchase change the server refused", () => {
     // "Leave it" on the backup page closes this row. The change is still refused, and still listed.
     await dexieDB.sync_conflicts.toCollection().modify({ resolution: "ignored_by_owner", sync_status: "synced" });
     expect(syncReviewRows(await events() as never[], await dexieDB.sync_conflicts.toArray() as never[])).toMatchObject([review]);
+  });
+
+  describe("clearing it from review", () => {
+    const clearable = async () => [...await clearablePurchaseRefusals()];
+
+    it("is offered once the server's figures are back, and leaves the purchase alone", async () => {
+      await edit({ amount: 1200 });
+      const [{ clientEventId }] = await events();
+      expect(await clearable()).toEqual([]);
+      await push(changedTo({ bill: 1000, paid: 250 }));
+      expect(await clearable()).toEqual([clientEventId]);
+
+      // What the backup page does when the owner presses the button.
+      await dexieDB.sync_conflicts.toCollection().modify({ resolution: "dismiss", sync_status: "synced" });
+      await offlineDB.removePendingEvent(clientEventId);
+      await repairResolvedSyncStatusNoise();
+      expect(await readSyncQueueCounts()).toMatchObject({ conflict: 0, retryable: 0, totalBlocking: 0 });
+      expect(await shownMoney()).toEqual([PAID_250]);
+    });
+
+    it("clears the old refusal without touching the redone change that is still waiting", async () => {
+      await edit({ amount: 1200 });
+      const [first] = await events();
+      await push(changedTo({ bill: 1000, paid: 250 }));
+      await edit({ amount: 1300 });
+      expect(await clearable()).toEqual([first.clientEventId]);
+      await offlineDB.removePendingEvent(first.clientEventId);
+      await push(accepted);
+      expect(await shownMoney()).toEqual([{ amount: 1300, paid: 250, due: 1050, status: "partial" }]);
+    });
+
+    it("waits while a later payment keeps the refused figures on screen", async () => {
+      await edit({ amount: 1200 });
+      await recordPurchasePaymentLocal((await shown())[0], { amount: 100, mode: "cash" });
+      await push(changedTo({ bill: 1000, paid: 250 }), unavailable);
+      expect((await shownMoney())[0].amount).toBe(1200);
+      expect(await clearable()).toEqual([]);
+      await dexieDB.sync_outbox.toCollection().modify({ next_retry_at: null });
+      await push(accepted);
+      expect(await clearable()).toHaveLength(1);
+    });
+
+    it("is only for a refused edit or delete, not for money or stock the server lacks", async () => {
+      await edit({ amount: 1200 });
+      await recordPurchasePaymentLocal((await shown())[0], { amount: 100, mode: "cash" });
+      await push(changedTo({ bill: 1000, paid: 250 }), refused("SUPPLIER_PAYMENT_PURCHASE_NOT_FOUND", "This payment names a purchase that this shop does not have."));
+      // Both were refused, so the row has let go of both. A new purchase never had a row to hold.
+      expect(await markers()).toEqual([]);
+      const first = (await events()).find((event) => event.operation_type === "UPDATE_PURCHASE_BILL")!;
+      await dexieDB.sync_outbox.put({ ...first, clientEventId: "new-purchase", op_id: "new-purchase", operation_type: "STOCK_PURCHASE" });
+      expect(await events("CONFLICT")).toHaveLength(3);
+      expect(await clearable()).toEqual([first.clientEventId]);
+
+      await dexieDB.sync_outbox.update(first.clientEventId, { status: "FAILED" });
+      expect(await clearable()).toEqual([]);
+    });
   });
 });
