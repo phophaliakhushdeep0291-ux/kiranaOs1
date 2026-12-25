@@ -1,0 +1,19 @@
+{
+  "type": "till_client",
+  "phase": "rebuild",
+  "status": "passed",
+  "serverReadyMs": 1635,
+  "syncFeedTriggersVerifiedAtStartup": true,
+  "shopsRaised": 2,
+  "devicesStillAccepted": 0,
+  "beforeSigningIn": {
+    "pull": "DEVICE_REBOOTSTRAP_REQUIRED",
+    "push": "DEVICE_REBOOTSTRAP_REQUIRED",
+    "salesWritten": 0
+  },
+  "afterSigningIn": {
+    "billsOnServer": 1,
+    "billsDelivered": 1,
+    "newSale": "synced"
+  }
+}

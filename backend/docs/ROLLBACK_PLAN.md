@@ -50,6 +50,9 @@ Before database restore:
 3. Restore from the known backup into a separate restore-test DB first.
 4. Run money paise reconciliation.
 5. Only then restore production if absolutely required.
+6. Before starting the API again, follow
+   [make every till rebuild](DISASTER_RECOVERY.md#after-a-real-whole-database-restore-make-every-till-rebuild).
+   Save the tills' bills first: the rebuild erases them.
 
 ## Migration rollback rule
 

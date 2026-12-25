@@ -2,6 +2,7 @@
 //   seed      on the source, before the backup: a second shop, two tills, one synced credit sale
 //   late      on the source, after the backup: a sale the backup cannot contain
 //   restored  on the restored copy, in a freshly started server: replay, new sale, cursors
+//   rebuild   on a restored copy: the "make every till rebuild" step in backend/docs/DISASTER_RECOVERY.md
 // Run through drill-env.sh from backend/. State (synthetic logins only) stays in DRILL_WORK_DIR.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -142,7 +143,24 @@ try {
       await db.shop.update({ where: { id: state.shopId }, data: { dataEpoch: { increment: 1 } } });
       const refused = await call("GET", `/api/sync/pull?since=1970-01-01T00:00:00.000Z&afterSeq=${state.cursorAfterLateSale}`, { till: state.tillB, expect: [409] });
       record("sameTillAfterRaisingDataEpoch", { httpStatus: refused.status, code: refused.code });
-    } else throw new Error("phase must be seed, late or restored");
+    } else if (phase === "rebuild") {
+      const till = await signIn(state.owner, "drill-till-b");
+      await pull(till, 0);
+      const before = await shopFacts(state.shopId, state);
+      record("shopsRaised", await db.$executeRawUnsafe('UPDATE "Shop" SET "dataEpoch" = "dataEpoch" + 1'));
+      record("devicesStillAccepted", Number((await db.$queryRawUnsafe('SELECT count(*) AS n FROM "Device" d JOIN "Shop" s ON s.id = d."shopId" WHERE d."dataEpoch" = s."dataEpoch"'))[0].n));
+      const refusedPull = await call("GET", "/api/sync/pull?since=1970-01-01T00:00:00.000Z&afterSeq=0", { till, expect: [409] });
+      const refusedPush = await call("POST", "/api/sync/push", { till, body: { events: [creditSale(state, 9)] }, expect: [409] });
+      assert.deepEqual(await shopFacts(state.shopId, state), before, "a refused till must not write");
+      record("beforeSigningIn", { pull: refusedPull.code, push: refusedPush.code, salesWritten: 0 });
+      const again = await signIn(state.owner, "drill-till-b");
+      const full = await pull(again, 0);
+      const bills = full.changes.filter((change) => change.entity_type === "bill" && change.entity).length;
+      assert.equal(bills, before.bills);
+      const sale = await push(again, creditSale(state, 9));
+      assert.equal(sale.summary.synced, 1, JSON.stringify(sale.results));
+      record("afterSigningIn", { billsOnServer: before.bills, billsDelivered: bills, newSale: sale.results[0].status });
+    } else throw new Error("phase must be seed, late, restored or rebuild");
   }
   console.log(JSON.stringify({ type: "till_client", phase, status: "passed", ...output }, null, 2));
 } finally {

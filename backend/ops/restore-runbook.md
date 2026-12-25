@@ -8,7 +8,9 @@ the app has broken during trade.
 Scope: one shop's logical data (products, bills, bill items, payments, udhar ledger, stock
 ledger, inventory lots, suppliers, purchases, customers, audit log — 77 tables in all).
 This is not the Postgres-level disaster recovery path; for a lost *database* rather than a
-lost *shop's data*, see `scripts/disaster-recovery-proof.js`.
+lost *shop's data*, see `docs/DISASTER_RECOVERY.md`. That restore needs one extra step that this
+one does for you:
+[make every till rebuild](../docs/DISASTER_RECOVERY.md#after-a-real-whole-database-restore-make-every-till-rebuild).
 
 ---
 

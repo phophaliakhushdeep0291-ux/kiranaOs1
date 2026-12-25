@@ -58,19 +58,22 @@ not in the copy, as expected.
 off, changes silently stop reaching other tills; with the sequence behind, the next write
 fails on a duplicate key. Run `compare.sql` as well in a live drill.
 
-## Problems found, not fixed
+## Problems found
 
 1. **A till that synced after the backup point misses new changes after a whole-database
    restore.** The restored server reuses sequence numbers. In the drill, a till at 3147 got a
    successful, empty pull and never received the new sale through the feed. The later
    10-minute snapshot may repair this; that was not tested. The lost sale and the new sale
    also got the same bill number. The one-shop restore avoids the cursor problem by raising
-   `Shop.dataEpoch`; the whole-database path has no such step. Raising it by hand made the
-   till's next pull return `409 DEVICE_REBOOTSTRAP_REQUIRED`. The till's own rebuild was not
-   tested.
-2. **Whole-database dumps are not encrypted by the app**, although `DISASTER_RECOVERY.md`
+   `Shop.dataEpoch`; the whole-database path had no such step. **The step is now in
+   [DISASTER_RECOVERY.md](../backend/docs/DISASTER_RECOVERY.md#after-a-real-whole-database-restore-make-every-till-rebuild)**,
+   done by hand. Tested on a restored copy: no registered till was still accepted. The one tested
+   over the API got `409 DEVICE_REBOOTSTRAP_REQUIRED`, wrote nothing, and after signing in
+   received the full shop and could sell again. The rebuild erases the till's own data, so its bills must be saved
+   first. That part was read from the till's code, not tested on a till.
+2. **Not fixed: whole-database dumps are not encrypted by the app**, although `DISASTER_RECOVERY.md`
    asks for encrypted storage. Confirm encryption and access rules on the bucket.
-3. **Change-feed timestamps follow the database's time zone.** The triggers wrote local time
+3. **Not fixed: change-feed timestamps follow the database's time zone.** The triggers wrote local time
    (5 h 30 min ahead) here. Check that production runs in UTC, or the off-site drill's
    "newest record" will be wrong.
 
@@ -115,9 +118,9 @@ Nothing here writes to the production database.
       failure you are planning for. That gap is the trade you would lose.
 - [ ] Delete the drill database and any dump. They hold real customer data.
 
-For a real recovery, as opposed to a drill: save any bills the tills made after the backup
-first, and raise every shop's `dataEpoch` before any till reconnects (problem 1). Have an
-engineer do this.
+For a real recovery, as opposed to a drill, have an engineer follow
+[make every till rebuild](../backend/docs/DISASTER_RECOVERY.md#after-a-real-whole-database-restore-make-every-till-rebuild)
+before the API starts again.
 
 ## Commands
 
@@ -145,4 +148,6 @@ diff "$DRILL_WORK_DIR/source.txt" "$DRILL_WORK_DIR/restored.txt" && echo IDENTIC
 drill sh $D/prove-it-can-fail.sh "$DRILL_WORK_DIR/source.txt" release-artifacts/<run folder>/proof.json
 drill node $D/till-client.mjs late
 DRILL_APP_DATABASE=restore drill node $D/till-client.mjs restored
+# On a newly restored copy: the "make every till rebuild" step
+DRILL_APP_DATABASE=restore drill node $D/till-client.mjs rebuild
 ```

@@ -171,6 +171,41 @@ The restore proof refuses to run unless:
 - The restore database name contains a safe marker like `test`, `_ci`, `restore`, `drill`, or `staging`.
 - The restore database name does not contain production-looking words like `prod`, `production`, `live`, `primary`, or `main`.
 
+## After a real whole-database restore: make every till rebuild
+
+Do this whenever the live database is replaced with an older copy. A drill does not need it.
+
+The restored server gives out change-feed numbers that some tills have already passed. Those
+tills get a successful but empty pull and miss new sales, with no error. The one-shop restore
+prevents this by raising `Shop.dataEpoch`. A whole-database restore does not, so raise it by hand.
+
+**Rebuilding erases each till's local data for that shop, including unsent bills and its copy
+of bills made after the backup. That copy may be the only one left.** Keep this order:
+
+1. **Keep the API and worker stopped** until step 4.
+2. **Save the bills from every till.** On each till, open the bill list and Sync Status, and take
+   screenshots of everything made after the backup time and everything unsent. Do not sign out.
+   Wait until every shop confirms this is done.
+3. **Raise the epoch once, in the restored database:**
+
+   ```sql
+   BEGIN;
+   UPDATE "Shop" SET "dataEpoch" = "dataEpoch" + 1;
+   -- Must return 0: no till is still accepted without signing in again.
+   SELECT count(*) FROM "Device" d JOIN "Shop" s ON s.id = d."shopId"
+    WHERE d."dataEpoch" = s."dataEpoch";
+   COMMIT;
+   ```
+
+   Do not run it again after tills have signed in: that erases their data a second time.
+4. **Start the API and worker.** Each till's next request returns `409 DEVICE_REBOOTSTRAP_REQUIRED`.
+   The till clears its data and asks the user to sign in, then downloads the restored shop.
+5. **Re-enter the saved bills.** The server may give out bill numbers that were already printed,
+   so write the old number on the new bill.
+
+The server side of this was tested on a restored copy on 25 December 2026
+([report](../../docs/RESTORE_DRILL_2026-12-25.md)). It has not been tried with real tills.
+
 ## Production backup policy
 
 Minimum production policy:

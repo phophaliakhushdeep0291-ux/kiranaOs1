@@ -243,7 +243,8 @@ Run it **before the café goes live**, and again whenever the schema changes.
    before touching the live one. The cafe drill always creates a new backup.
 
 Roll back the apps freely. Roll back the database only with a verified restore
-in hand.
+in hand, and before restarting the API follow
+[make every till rebuild](../../backend/docs/DISASTER_RECOVERY.md#after-a-real-whole-database-restore-make-every-till-rebuild).
 
 ---
 
