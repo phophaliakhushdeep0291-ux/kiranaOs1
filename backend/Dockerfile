@@ -17,7 +17,8 @@ RUN apt-get update \
 
 # Scheduled backups and restore drills run inside this same image. Debian's
 # default client can be older than the deployed PostgreSQL 18 server and refuse
-# a dump. PostgreSQL 18 clients also support the PostgreSQL 16 CI database.
+# a dump. The release certification runs the same major: a PostgreSQL 18 client
+# can dump a PostgreSQL 16 server but cannot restore that dump into one.
 # Execute every required tool during the build so host-installed CI tools cannot
 # hide a missing binary or shared library in the deployed container.
 RUN pg_dump --version && pg_restore --version && psql --version
