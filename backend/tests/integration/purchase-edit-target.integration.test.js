@@ -76,6 +76,8 @@ if (ctx.skip) {
   const edit = (shop, ids, overrides = {}) => change("UPDATE_PURCHASE_BILL", shop, ids, { billAmount: 1500, purchaseDueAmount: 1500, quantity: 5, enteredUnit: "piece", ...overrides });
   const remove = (shop, ids, overrides = {}) => change("DELETE_PURCHASE_BILL", shop, ids, overrides);
   const actions = { edit, delete: remove };
+  /** The same change, from a screen that already shows these figures. */
+  const seeing = (event, figures) => ({ ...event, payload: { ...event.payload, match: { ...event.payload.match, ...figures } } });
 
   const purchaseRow = (id) => ({ purchaseHistoryId: id, purchaseBillId: id, localPurchaseHistoryId: id, localPurchaseBillId: id });
   // The till knows the purchase only as a stock movement, and the normalizer fills
@@ -103,10 +105,11 @@ if (ctx.skip) {
     const now = await books(shopId);
     const purchase = now.purchases[mine.id];
     const movement = now.movements[mine.stockId];
-    const [amount, status, quantity] = action === "edit" ? [1500, "due", 5] : [0, "deleted", 2];
+    const { purchasePaidAmount: paid } = before.purchases[mine.id];
+    const [amount, due, status, quantity] = action === "edit" ? [1500, 1500 - paid, paid > 0 ? "partial" : "due", 5] : [0, 0, "deleted", 2];
     assert.deepEqual(
       [purchase.billAmount, purchase.purchaseDueAmount, purchase.purchasePaymentStatus, movement.purchaseBillAmount, movement.purchaseDueAmount, movement.purchasePaymentStatus, movement.changeBaseQty],
-      [amount, amount, status, amount, amount, status, quantity],
+      [amount, due, status, amount, due, status, quantity],
     );
     for (const [table, id] of [["purchases", mine.id], ["movements", mine.stockId]]) {
       const { [id]: _mineBefore, ...othersBefore } = before[table];
@@ -283,7 +286,8 @@ if (ctx.skip) {
         const [paid] = await shop.push(envelope("RECORD_SUPPLIER_PAYMENT", "payment", paymentId, { localPurchaseHistoryId: paymentId, stockLedgerId: mine.stockId, paymentId, amount: 250, mode: "upi" }));
         assert.equal(paid.status, "synced", JSON.stringify(paid));
         const before = await books(shop.shopId);
-        const [applied] = await shop.push(build(shop, { ...purchaseRow(mine.id), localPurchaseHistoryId: paymentId }));
+        const event = build(shop, { ...purchaseRow(mine.id), localPurchaseHistoryId: paymentId }, { purchasePaidAmount: 250 });
+        const [applied] = await shop.push(seeing(event, { purchasePaidAmount: 250, purchaseDueAmount: 750 }));
         assert.deepEqual([applied.status, applied.stockLedgerId], ["synced", mine.stockId], JSON.stringify(applied));
         await assertOnlyChanged(action, before, shop.shopId, mine);
       });
@@ -325,7 +329,7 @@ if (ctx.skip) {
     const mine = await shop.buy();
     await shop.buy();
     const first = edit(shop, { ...movementRow(mine.stockId), stockLedgerId: mine.stockId, localMovementId: shop.product.id });
-    const second = edit(shop, purchaseRow(mine.id), { quantity: 7 });
+    const second = seeing(edit(shop, purchaseRow(mine.id), { quantity: 7 }), { billAmount: 1500, purchaseDueAmount: 1500 });
     const third = remove(shop, purchaseRow(mine.id));
     for (const [event, quantity, stock] of [[first, 5, 7], [second, 7, 9], [third, 7, 9]]) {
       const [applied] = await shop.push(event);

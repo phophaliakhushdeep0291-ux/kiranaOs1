@@ -6,6 +6,7 @@ import { AppError } from "../../shared/errors/index.js";
 import { moneyAmount } from "../../utils/validationSchemas.js";
 import { moneyShadows, round2, toPaiseBigInt, addMoney, subtractMoney, moneyEquals } from "../../utils/money.js";
 import { postFinancialLedgerRows } from "../finance/general-ledger.service.js";
+import { copyPurchaseMoneyToMovement } from "./purchase-money.js";
 import { createAuditLog } from "../audit/audit.service.js";
 import { assertLocationCapability } from "../stores/location-access.service.js";
 import { resolveOperationalLocation } from "../stores/location-context.service.js";
@@ -95,6 +96,8 @@ export async function recordSupplierPayment(shopId, input, actor = null, options
       data: { purchasePaidAmount: paid, purchaseDueAmount: due, ...moneyShadows({ purchasePaidAmount: paid, purchaseDueAmount: due }), purchasePaymentStatus: due <= 0 ? "paid" : "partial" },
     });
     if (changed.count !== 1) throw new AppError("Purchase balance changed. Refresh before recording payment.", 409, "SUPPLIER_PAYMENT_BALANCE_CHANGED");
+    const paidPurchase = await tx.purchaseHistory.findUniqueOrThrow({ where: { id: purchase.id } });
+    await copyPurchaseMoneyToMovement(tx, paidPurchase);
     const [ledger] = await postFinancialLedgerRows(tx, [{
       shopId, supplierId: purchase.supplierId, purchaseBillId: purchase.id, sourceType: "supplier_payment", sourceId: data.paymentId,
       entryType: "supplier_payment", direction: "debit", amountPaise: toPaiseBigInt(data.amount), paymentMode: mode, businessDate, idempotencyKey: paymentLedgerKey(data.paymentId),
@@ -107,6 +110,6 @@ export async function recordSupplierPayment(shopId, input, actor = null, options
       metadata: { paymentId: data.paymentId, purchaseHistoryId: purchase.id, amount: data.amount, mode, reference: data.reference ?? null }, client: tx });
     if (!audit) throw new AppError("Supplier payment was not saved because its audit record could not be stored", 503, "SUPPLIER_PAYMENT_AUDIT_WRITE_FAILED");
     return { paymentId: data.paymentId, ledgerEntryId: ledger.id, purchaseHistoryId: purchase.id, amountPaid: data.amount,
-      purchaseHistory: await tx.purchaseHistory.findUnique({ where: { id: purchase.id } }), paid, due };
+      purchaseHistory: paidPurchase, paid, due };
   });
 }

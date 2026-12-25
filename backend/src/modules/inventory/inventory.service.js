@@ -17,6 +17,7 @@ import { postPurchaseHistoryLedger, postStockDamageLedger } from "../finance/fin
 import { assertPeriodOpen } from "../finance/general-ledger.service.js";
 import { serializableTransaction } from "../../lib/transactions.js";
 import { stockLedgerProvenance } from "./stock-ledger-provenance.js";
+import { settledSinceBuying } from "../suppliers/purchase-money.js";
 
 async function writeRequiredInventoryAudit(entry, client) {
   const audit = await createAuditLog({ ...entry, client });
@@ -242,7 +243,14 @@ async function replayQuantityInBase(client, shopId, productId, quantity, entered
 
 async function assertCompatiblePurchaseReplay(client, shopId, existing, data, locationId) {
   const purchasePayment = normalizePurchasePayment(data);
-  assertCompatibleInventoryReplay(existing, {
+  // The movement repeats its purchase's paid and due, so a supplier payment since then
+  // has moved both. The purchase sent again still says what was paid while buying.
+  let settled = 0;
+  if (existing.sourceType === "purchase" && existing.sourceId && !sameReplayNumber(existing.purchasePaidAmount, purchasePayment.purchasePaidAmount)) {
+    settled = await settledSinceBuying(client, shopId, existing.sourceId);
+  }
+  const asBought = { ...existing, purchasePaidAmount: round2(existing.purchasePaidAmount - settled), purchaseDueAmount: round2(existing.purchaseDueAmount + settled) };
+  assertCompatibleInventoryReplay(asBought, {
     action: "purchase",
     productId: data.productId,
     locationId,
