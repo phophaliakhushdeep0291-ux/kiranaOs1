@@ -2187,16 +2187,40 @@ async function applyDeleteBill(shopId, event, user, context) {
 }
 
 
+/**
+ * The original sale a return reverses, or null for a standalone return.
+ *
+ * Null skips every check against that sale, so it is only ever returned for a
+ * payload that names no sale. A lookup that fails must throw: a sale that has
+ * not synced yet (SYNC_DEPENDENCY_PENDING) and a database error both retry, and
+ * an id the server does not have is refused by createSaleReturn and reviewed.
+ */
+async function resolveSaleReturnOriginal(shopId, payload, context) {
+  const originalRef = payload.returnOfBillId || payload.return_of_bill_id
+    || payload.originalBillId || payload.original_bill_id;
+  if (originalRef) return resolveEntityReference(shopId, SYNC_ENTITY_TYPES.BILL, originalRef, context);
+
+  // The till repeats the return's OWN new id as localBillId and clientBillId, so
+  // that pair is not a sale. Any other bill id here, or a line taken from an
+  // original bill, may be a link this payload failed to state: ask, never guess.
+  const ownId = payload.clientBillId ?? payload.client_bill_id;
+  const namesAnotherBill = [payload.localBillId, payload.local_bill_id, payload.serverBillId, payload.billId]
+    .some((id) => id && id !== ownId);
+  if (namesAnotherBill || payload.items?.some((item) => item?.originalBillItemId)) {
+    throw new AppError(
+      "This return does not say clearly which sale it reverses. Open the original bill and record the return from there.",
+      409,
+      "SALE_RETURN_ORIGINAL_UNCLEAR",
+    );
+  }
+  return null;
+}
+
 async function applyCreateSaleReturn(shopId, event, user, context) {
   const payload = getEventPayload(event);
   // Resolve client product/customer ids to server ids (reuses the CREATE_BILL resolver).
   const resolved = await resolveBillBodyReferences(shopId, payload, context);
-  // The original sale this return reverses (bill-linked); standalone returns omit it.
-  const originalRef = payload.returnOfBillId ?? payload.originalBillId ?? payload.serverBillId ?? payload.localBillId ?? payload.billId;
-  let returnOfBillId = null;
-  if (originalRef) {
-    returnOfBillId = await resolveEntityReference(shopId, SYNC_ENTITY_TYPES.BILL, originalRef, context).catch(() => null);
-  }
+  const returnOfBillId = await resolveSaleReturnOriginal(shopId, payload, context);
 
   const bill = await createSaleReturn(shopId, {
     ...resolved,
