@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { editSchema } from "../../utils/validationSchemas.js";
 
 const auditReason = z.string().trim().min(3).max(500).optional();
 
@@ -18,7 +19,7 @@ export const createOfferSchema = z.object({
   auditReason,
 });
 
-export const updateOfferSchema = createOfferSchema.partial();
+export const updateOfferSchema = editSchema(createOfferSchema);
 
 export const applyOfferSchema = z.object({
   subtotal: z.coerce.number().finite().nonnegative(),

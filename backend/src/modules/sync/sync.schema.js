@@ -77,10 +77,14 @@ export const syncEventSchema = z.object({
 // pushBodySchema accepts events[] or actions[] (backward-compatible alias).
 // The merged array is capped at PUSH_MAX_BATCH_SIZE before the Zod transform runs
 // so that the limit applies regardless of which field name the client uses.
+const batchTooLarge = `Sync batch too large. Please split into batches of ${PUSH_MAX_BATCH_SIZE} or fewer events.`;
+
 export const pushBodySchema = z.object({
-  events:  z.array(syncEventSchema).optional(),
+  // Capped on the arrays too: the superRefine below runs only after every event
+  // has been validated.
+  events:  z.array(syncEventSchema).max(PUSH_MAX_BATCH_SIZE, batchTooLarge).optional(),
   // Backward compatibility with the old placeholder name.
-  actions: z.array(syncEventSchema).optional(),
+  actions: z.array(syncEventSchema).max(PUSH_MAX_BATCH_SIZE, batchTooLarge).optional(),
 }).superRefine((data, ctx) => {
   const count = (data.events?.length ?? 0) + (data.actions?.length ?? 0);
   // events and actions are mutually exclusive in practice; the transform below
@@ -94,7 +98,7 @@ export const pushBodySchema = z.object({
       maximum: PUSH_MAX_BATCH_SIZE,
       inclusive: true,
       path: ["events"],
-      message: `Sync batch too large. Please split into batches of ${PUSH_MAX_BATCH_SIZE} or fewer events.`,
+      message: batchTooLarge,
     });
   }
 }).transform((data) => ({

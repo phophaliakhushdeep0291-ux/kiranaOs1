@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { resetPasswordSchema as schema, authValidationKey } from "@/features/core/auth/form-schemas";
 import { useAppLanguage } from "@/features/core/settings/i18n";
 import { LanguageToggle } from "@/features/core/settings/LanguageToggle";

@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { formResolver } from "@/lib/form-resolver";
+import { z } from "@/lib/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,16 +34,16 @@ const TONE_CLASS: Record<string, string> = {
 const TILE_COLORS = ["var(--brand)", "#16a34a", "#f59e0b", "#8b5cf6", "#ef4444", "#0891b2", "#db2777", "#ea580c"];
 
 const offerFormSchema = z.object({
-  title: z.string().trim().min(1, "Offer name is required").max(160),
-  code: z.string().trim().max(40).optional(),
+  title: z.string().check(z.trim(), z.minLength(1, "Offer name is required"), z.maxLength(160)),
+  code: z.optional(z.string().check(z.trim(), z.maxLength(40))),
   type: z.enum(["percentage", "flat"]),
-  value: z.coerce.number().positive("Enter a value"),
-  minBillAmount: z.coerce.number().min(0).default(0),
-  maxDiscount: z.coerce.number().min(0).default(0),
-  validFrom: z.string().optional(),
-  validTo: z.string().optional(),
-  usageLimit: z.coerce.number().int().min(0).default(0),
-  active: z.boolean().default(true),
+  value: z.coerce.number().check(z.positive("Enter a value")),
+  minBillAmount: z._default(z.coerce.number().check(z.gte(0)), 0),
+  maxDiscount: z._default(z.coerce.number().check(z.gte(0)), 0),
+  validFrom: z.optional(z.string()),
+  validTo: z.optional(z.string()),
+  usageLimit: z._default(z.coerce.number().check(z.int(), z.gte(0)), 0),
+  active: z._default(z.boolean(), true),
 });
 type OfferFormData = z.infer<typeof offerFormSchema>;
 
@@ -319,7 +319,7 @@ function OfferPanel({ open, editing, saving, width, onResizeStart, onClose, onSu
   onResizeStart: (e: React.MouseEvent) => void; onClose: () => void; onSubmit: (data: OfferInput) => void;
 }) {
   const form = useForm<OfferFormData>({
-    resolver: zodResolver(offerFormSchema),
+    resolver: formResolver(offerFormSchema),
     values: {
       title: editing?.title ?? "",
       code: editing?.code ?? "",

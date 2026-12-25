@@ -36,7 +36,7 @@ const caseSummarySchema = z.object({
 const evidenceClassificationSchema = z.object({
   evidenceType: z.string().min(2).max(80),
   confidence: z.coerce.number().min(0).max(1),
-  reasoning: z.string().min(3).max(1000).default(""),
+  reasoning: z.string().min(3).max(1000),
 }).strict();
 
 function exactAllowedSelections(values, allowed) {

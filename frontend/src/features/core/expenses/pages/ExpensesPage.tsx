@@ -2,8 +2,8 @@ import { useDataExport } from "@/features/core/reports/DataExportProvider";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { formResolver } from "@/lib/form-resolver";
+import { z } from "@/lib/zod";
 import { Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -77,17 +77,17 @@ function subscribeLocation(listener: () => void) {
 }
 
 const expenseFormSchema = z.object({
-  title: z.string().trim().min(1, "Description is required").max(160),
-  amount: z.coerce.number().positive("Enter an amount"),
-  category: z.string().min(1),
+  title: z.string().check(z.trim(), z.minLength(1, "Description is required"), z.maxLength(160)),
+  amount: z.coerce.number().check(z.positive("Enter an amount")),
+  category: z.string().check(z.minLength(1)),
   paymentMode: z.enum(["cash", "upi", "bank", "card", "other"]),
   status: z.enum(["paid", "pending"]),
-  spentAt: z.string().min(1, "Date is required"),
-  vendor: z.string().max(160).optional(),
-  notes: z.string().max(500).optional(),
+  spentAt: z.string().check(z.minLength(1, "Date is required")),
+  vendor: z.optional(z.string().check(z.maxLength(160))),
+  notes: z.optional(z.string().check(z.maxLength(500))),
   recurring: z.boolean(),
   recurringInterval: z.enum(["daily", "weekly", "monthly"]),
-  nextDueOn: z.string().optional(),
+  nextDueOn: z.optional(z.string()),
 });
 type ExpenseFormData = z.infer<typeof expenseFormSchema>;
 
@@ -555,7 +555,7 @@ function ExpensePanel({ open, editing, categories, saving, width, onResizeStart,
 }) {
   const [ownerPin, setOwnerPin] = useState("");
   const form = useForm<ExpenseFormData>({
-    resolver: zodResolver(expenseFormSchema),
+    resolver: formResolver(expenseFormSchema),
     values: {
       title: editing?.title ?? "",
       amount: editing?.amount ?? ("" as unknown as number),
