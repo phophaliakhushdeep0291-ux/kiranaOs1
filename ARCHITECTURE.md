@@ -326,6 +326,17 @@ the retries answers 503, never 409, because the till's sync engine parks any 4xx
 for a human. `tests/serializable-transaction.examples.js` fails on a raw
 Serializable `$transaction`.
 
+**On PostgreSQL, `$transaction(async tx => …)` is wrapped, because Prisma 5.14
+reports a failed COMMIT as success.** The server used to answer "synced" for a sale
+it had not saved, and the till dropped its only copy. `backend/src/lib/commit-outcome.js`,
+installed once in `backend/src/db.js`, throws instead: `COMMIT_NOT_SAVED`, or
+`COMMIT_OUTCOME_UNKNOWN` when the connection died and PostgreSQL could not be asked.
+Both are 503, so the till keeps the change and sends it again, and an unknown one may
+already be saved: every write a till can repeat needs its idempotency key. A callback
+that swallows a database error now fails too, since PostgreSQL has already abandoned
+that transaction. The price is one extra round trip per interactive transaction. A
+separate `new PrismaClient()` does not have this protection.
+
 **Roles are one catalogue, enforced in more than one place.** Four fixed roles —
 `owner`, `admin` (Manager), `staff` (Cashier), `viewer` (read-only) — and what
 each may do live in `backend/src/core/permissions/rbac.js`; the user object from

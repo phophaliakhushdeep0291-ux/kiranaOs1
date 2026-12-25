@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { confirmInteractiveCommits } from "./lib/commit-outcome.js";
 
 const require = createRequire(import.meta.url);
 const databaseUrl = String(process.env.DATABASE_URL || "");
@@ -122,5 +123,10 @@ const db = new PrismaClient({
   log: process.env.NODE_ENV === "development" ? ["query", "warn", "error"] : ["warn", "error"],
   ...(sqliteUrl ? { datasources: { db: { url: sqliteUrl } } } : {}),
 });
+
+// Prisma 5.14 resolves `$transaction(async tx => …)` even when COMMIT failed and
+// nothing was saved. Every interactive transaction in the app goes through this
+// client, so this one line covers them all.
+if (postgresDatasource) confirmInteractiveCommits(db, Prisma);
 
 export default db;
