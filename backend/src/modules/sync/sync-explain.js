@@ -46,6 +46,7 @@ const CAUSE_BY_CODE = {
   INVALID_EVENT: "the data did not pass validation",
   SYNC_DEPENDENCY_PENDING: "it depends on an earlier change that hasn't synced yet",
   SYNC_EVENT_IN_PROGRESS: "it is still being processed",
+  SYNC_EVENT_CONTENT_CHANGED: "an earlier copy of it had different details",
   DEVICE_NOT_FOUND: "this device is not registered",
   DEVICE_REQUIRED: "a registered device is required",
   SERVER_ERROR: "of a temporary server problem",

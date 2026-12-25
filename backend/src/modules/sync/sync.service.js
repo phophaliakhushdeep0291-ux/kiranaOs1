@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { recordSupplierPayment } from "../suppliers/supplierPayments.service.js";
 import { copyPurchaseMoneyToMovement, findPurchaseMovement, settledSinceBuying } from "../suppliers/purchase-money.js";
 import { serializableTransaction } from "../../lib/transactions.js";
@@ -39,6 +40,7 @@ import {
 import { describeZodError } from "../../utils/validationMessage.js";
 import { decodeCursor, encodeCursor, PULL_DEFAULT_LIMIT, PULL_MAX_LIMIT } from "./sync.schema.js";
 import { compactFeedRows, PULL_COMPACTION_MAX_SCAN, PULL_COMPACTION_SCAN_FACTOR } from "./sync-feed-compaction.js";
+import { compareWithFirstSyncEvent, SYNC_EVENT_COMPARISON } from "./sync-event-intent.js";
 import { explainSyncFailure } from "./sync-explain.js";
 import { EVENT_TOPICS, publishEvent } from "../../lib/eventBus.js";
 import { moneyAmount, quantityAmount } from "../../utils/validationSchemas.js";
@@ -676,6 +678,74 @@ async function recordSyncEventConflict(shopId, event, classified, error, user) {
     },
   });
   return publicSyncConflict(row);
+}
+
+const SYNC_EVENT_CONTENT_CHANGED = "SYNC_EVENT_CONTENT_CHANGED";
+// Installed tills hide a message that says "purchase" or "payment", or is over 160 characters.
+const SYNC_EVENT_CONTENT_CHANGED_MESSAGE = "An earlier copy of this entry had different details, so this one was not saved. Check both before entering it again.";
+
+/**
+ * A known event id came back with other content. It is parked for the owner in a review of
+ * its own: `sourceEventId` stays empty because that one belongs to the first event, whose
+ * row, result, mappings and conflict are not touched. The same change sent again finds the
+ * review it already has.
+ */
+async function refuseChangedSyncEvent(shopId, event, { existing, comparison }, user) {
+  const eventId = getClientEventId(event);
+  const { type } = event;
+  const sent = JSON.stringify([eventId, type, removeSensitiveSyncFields(getEventPayload(event))]);
+  const key = { shopId, clientConflictId: `changed-event-${crypto.createHash("sha256").update(sent).digest("hex")}` };
+  const about = {
+    source_event_id: eventId,
+    type: existing.type,
+    status: existing.status,
+    first_sent_at: existing.createdAt,
+    changed_fields: comparison.fields,
+    comparison_version: comparison.version,
+  };
+
+  let row = await db.syncConflict.findUnique({ where: { shopId_clientConflictId: key } });
+  if (!row) {
+    try {
+      row = await db.syncConflict.create({
+        data: {
+          ...key,
+          deviceId: user?.deviceId ?? null,
+          reportedByUserId: user?.userId ?? null,
+          ...conflictEntityFromEvent(event),
+          reasonCode: SYNC_EVENT_CONTENT_CHANGED,
+          message: SYNC_EVENT_CONTENT_CHANGED_MESSAGE,
+          localSnapshotJson: snapshotJson(event, "{}"),
+          // Beside it, what was sent first. Another type's content is not a version of this record.
+          serverSnapshotJson: existing.type === type ? snapshotJson(comparison.firstEvent?.payload) : null,
+          baseSnapshotJson: snapshotJson(about),
+          expiresAt: syncConflictExpiry(),
+        },
+      });
+      await createAuditLog({
+        shopId,
+        userId: user?.userId,
+        deviceId: user?.deviceId ?? null,
+        action: "OFFLINE_SYNC_CONFLICT",
+        entityType: "SyncConflict",
+        entityId: row.id,
+        metadata: { eventId, type, code: SYNC_EVENT_CONTENT_CHANGED, first: about },
+      });
+    } catch (error) {
+      if (!isUniqueConstraintError(error)) throw error;
+      row = await db.syncConflict.findUniqueOrThrow({ where: { shopId_clientConflictId: key } });
+    }
+  }
+
+  return buildSyncResult({
+    eventId,
+    type,
+    status: "conflict",
+    success: false,
+    code: SYNC_EVENT_CONTENT_CHANGED,
+    error: SYNC_EVENT_CONTENT_CHANGED_MESSAGE,
+    result: { code: SYNC_EVENT_CONTENT_CHANGED, retryable: false, conflict: publicSyncConflict(row), conflict_id: row.id },
+  });
 }
 
 // Bills cancelled/restored offline before their first sync have no server id yet, so the
@@ -1665,12 +1735,27 @@ async function processOneSyncEvent(shopId, event, user, context) {
     });
   }
 
-  const requestJson = JSON.stringify(removeSensitiveSyncFields(event));
-  const claim = await claimSyncEventForProcessing(shopId, eventId, type, requestJson);
+  const claim = await claimSyncEventForProcessing(shopId, eventId, type, removeSensitiveSyncFields(event));
+
+  if (claim.changed) return refuseChangedSyncEvent(shopId, event, claim, user);
+
+  const { comparison } = claim;
+  if (!claim.inProgress && [SYNC_EVENT_COMPARISON.FIRST_REQUEST_UNREADABLE, SYNC_EVENT_COMPARISON.ID_NOT_KNOWN].includes(comparison?.outcome)) {
+    await createAuditLog({
+      shopId,
+      userId: user?.userId,
+      deviceId: user?.deviceId ?? null,
+      action: "SYNC_EVENT_NOT_COMPARED",
+      entityType: "OfflineSyncEvent",
+      entityId: claim.existing.id,
+      metadata: { eventId, type, status: claim.existing.status, reason: comparison.outcome, fields: comparison.fields, comparisonVersion: comparison.version },
+    });
+  }
 
   if (claim.duplicate) {
     const existingResult = safeJsonParse(claim.existing.resultJson);
-    await rememberMappingsFromResult(shopId, event, existingResult, context);
+    // The ids the first send named. The repeat's may be the server's by now, or not its own.
+    await rememberMappingsFromResult(shopId, comparison.firstEvent ?? event, existingResult, context);
     return buildSyncResult({
       eventId,
       type,
@@ -3961,7 +4046,8 @@ async function validateBillProductExpectations(shopId, items) {
   }
 }
 
-async function claimSyncEventForProcessing(shopId, eventId, type, requestJson) {
+async function claimSyncEventForProcessing(shopId, eventId, type, event) {
+  const requestJson = JSON.stringify(event);
   try {
     await db.offlineSyncEvent.create({
       data: {
@@ -3983,11 +4069,16 @@ async function claimSyncEventForProcessing(shopId, eventId, type, requestJson) {
   });
 
   if (!existing) return { inProgress: true };
+
+  // Before any answer: the id alone does not make it the same event.
+  const comparison = await compareWithFirstSyncEvent(shopId, existing, event);
+  if (comparison.outcome === SYNC_EVENT_COMPARISON.CHANGED) return { changed: true, existing, comparison };
+
   if (existing.status === SYNC_EVENT_STATUSES.SYNCED) {
-    return { duplicate: true, existing };
+    return { duplicate: true, existing, comparison };
   }
   if (existing.status === SYNC_EVENT_STATUSES.CONFLICT) {
-    return { conflict: true, existing };
+    return { conflict: true, existing, comparison };
   }
 
   const isProcessing = existing.status === SYNC_EVENT_STATUSES.PROCESSING;
@@ -3995,6 +4086,9 @@ async function claimSyncEventForProcessing(shopId, eventId, type, requestJson) {
   const canRetry = existing.status === SYNC_EVENT_STATUSES.FAILED || isStaleProcessing;
   if (!canRetry) return { inProgress: true, existing };
 
+  // Once a repeat has been compared with the first request, that request stays the evidence.
+  // Where it was not, the row describes what is processed now.
+  const keepsFirstRequest = [SYNC_EVENT_COMPARISON.SAME, SYNC_EVENT_COMPARISON.ID_NOT_KNOWN].includes(comparison.outcome);
   const updated = await db.offlineSyncEvent.updateMany({
     where: {
       shopId,
@@ -4003,16 +4097,15 @@ async function claimSyncEventForProcessing(shopId, eventId, type, requestJson) {
       updatedAt: existing.updatedAt,
     },
     data: {
-      type,
       status: SYNC_EVENT_STATUSES.PROCESSING,
       attempts: { increment: 1 },
-      requestJson,
+      ...(keepsFirstRequest ? {} : { requestJson }),
       error: null,
     },
   });
 
   if (updated.count !== 1) return { inProgress: true, existing };
-  return { claimed: true, existing };
+  return { claimed: true, existing, comparison };
 }
 
 function isUniqueConstraintError(error) {

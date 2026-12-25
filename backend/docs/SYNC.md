@@ -188,6 +188,7 @@ The backend stores every processed event in `OfflineSyncEvent` keyed by `(shopId
 - If another request is currently processing the same event, the backend returns `SYNC_EVENT_IN_PROGRESS` with `retryable=true` instead of applying business logic twice.
 - If `status=FAILED` or stale `PROCESSING`: the event can be retried/reclaimed. This covers network failures where the frontend never received the response.
 - If `status=CONFLICT`: the event is not retried with the same ID. Fix the payload and queue a new event ID.
+- If the ID comes back with another operation type, or a `CREATE_BILL` or `REVERSE_SUPPLIER_PAYMENT` comes back with other content, none of the above applies: the answer is `status: "conflict"` with `code: "SYNC_EVENT_CONTENT_CHANGED"` and `retryable: false`. The first event keeps its row, result, mappings and bill, and the change gets a review of its own. What counts as other content, and what an honest retry may change, is listed in `src/modules/sync/sync-event-intent.js`.
 
 The frontend must treat `status: "duplicate"` as success and store the returned `serverId`.
 
