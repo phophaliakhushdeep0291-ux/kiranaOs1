@@ -92,6 +92,7 @@
     "test:restore-runtime": "node tests/postgres-restore-runtime.examples.js",
     "migration:safety": "node scripts/migration-safety-check.js",
     "check:barcode-uniqueness": "node scripts/check-barcode-uniqueness.js",
+    "check:supplier-payment-duplicates": "node scripts/check-supplier-payment-duplicates.js",
     "backup:drill": "node scripts/run-with-env.js PRISMA_CLIENT_VARIANT=integration -- node scripts/backup-drill.js",
     "backup:drill:verify": "node scripts/backup-drill-verify.js",
     "drill:restore": "node scripts/cafe-restore-drill.js",

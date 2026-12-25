@@ -3460,9 +3460,7 @@ async function applyRecordSupplierPayment(shopId, event, user, context) {
   const payload = supplierPaymentPayloadSchema.parse(getEventPayload(event));
   const purchase = await findPurchaseHistoryTarget(shopId, payload, context);
   if (!purchase) throw new AppError("Purchase bill not found for supplier payment", 404);
-  const result = await recordSupplierPayment(shopId, {
-    ...payload, purchaseHistoryId: purchase.id, idempotencyKey: `supplier-payment:${getClientEventId(event)}`,
-  }, user);
+  const result = await recordSupplierPayment(shopId, { ...payload, purchaseHistoryId: purchase.id }, user);
   return { type: event.type, ...toSyncJsonSafe(result) };
 }
 
