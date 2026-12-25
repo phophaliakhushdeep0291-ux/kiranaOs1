@@ -45,12 +45,12 @@ type Answer = (event: Row) => Row;
 const BOUGHT_AT = "2026-12-20T09:00:00.000Z";
 const statusOf = ({ bill, paid }: Money) => (bill <= paid ? "paid" : paid > 0 ? "partial" : "due");
 
-/** The server's copy of one purchase and of the stock movement it made. */
-function serverRows({ bill, paid }: Money, { id = "P1", stockId = "S1", ...extra }: Row = {}): Row[] {
+/** The server's copy of one purchase and of the stock movement it made. A movement's quantity is `changeBaseQty` there; `quantityDelta` is this till's own name for it, which the server never sends. */
+function serverRows({ bill, paid }: Money, { id = "P1", stockId = "S1", quantity = 2, ...extra }: Row = {}): Row[] {
   const shared = { shopId: "shop-a", productId: "sugar", supplierName: "Acme Traders", invoiceNumber: "INV-1", purchasePaidAmount: paid, purchaseDueAmount: bill - paid, purchasePaymentStatus: statusOf({ bill, paid }), purchasePaymentMode: paid > 0 ? "cash" : null, createdAt: BOUGHT_AT, updatedAt: new Date().toISOString(), ...extra };
   return [
     { entity_type: "purchase_history", entity: { ...shared, id, billAmount: bill, qtyBase: 2 } },
-    { entity_type: "stock_ledger", entity: { ...shared, id: stockId, action: "purchase", sourceType: "purchase", sourceId: id, purchaseBillAmount: bill, changeBaseQty: 2, quantityDelta: 2 } },
+    { entity_type: "stock_ledger", entity: { ...shared, id: stockId, action: "purchase", sourceType: "purchase", sourceId: id, purchaseBillAmount: bill, changeBaseQty: quantity } },
   ];
 }
 
@@ -92,6 +92,10 @@ async function edit(changes: { amount?: number; paid?: number; quantity?: number
   await updatePurchaseLocal(row, { supplierName: row.supplierName, invoiceNumber: row.invoiceNumber, paymentMode: "cash", status: "due", ownerPin: "1234", due: amount - paid, ...changes, amount, paid });
 }
 const stock = async () => (await dexieDB.products.get("sugar"))?.stockBaseQty;
+/** A movement's quantity as the till's screens read it: its own name first, then the server's. */
+const quantity = async (id = "S1") => { const row = await dexieDB.inventory_movements.get(id) as unknown as Row; return row.quantityDelta ?? row.quantity_delta ?? row.changeBaseQty; };
+/** The server's own count for the product, which a pull brings after any stock change. */
+const count = (stockBaseQty: number) => ({ entity_type: "product", entity: { id: "sugar", shopId: "shop-a", name: "Sugar", baseUnit: "piece", stockBaseQty, updatedAt: new Date().toISOString() } });
 const tables = [dexieDB.purchase_bills, dexieDB.inventory_movements];
 const rows = async () => (await Promise.all(tables.map((table) => table.toArray()))).flat() as Row[];
 const markers = async () => (await rows()).flatMap((row) => Object.keys(row).filter((key) => /^local_?purchase/i.test(key)));
@@ -100,18 +104,18 @@ const remove = async () => deletePurchaseLocal((await shown())[0], { ownerPin: "
 const DUE = { amount: 1000, paid: 0, due: 1000, status: "due" };
 const PAID_250 = { amount: 1000, paid: 250, due: 750, status: "partial" };
 
-describe("a purchase change the server refused", () => {
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    dexieDB.close();
-    await Dexie.delete(dexieDB.name);
-    await dexieDB.open();
-    await dexieDB.products.put({ ...scope, id: "sugar", server_id: "sugar", name: "Sugar", baseUnit: "piece", unit: "piece", stockBaseQty: 10, created_at: BOUGHT_AT, updated_at: BOUGHT_AT, sync_status: "synced" } as never);
-    await pull(...serverRows({ bill: 1000, paid: 0 }));
-    expect(await shownMoney()).toEqual([DUE]);
-  });
-  afterEach(async () => { dexieDB.close(); await Dexie.delete(dexieDB.name); });
+beforeEach(async () => {
+  vi.clearAllMocks();
+  dexieDB.close();
+  await Dexie.delete(dexieDB.name);
+  await dexieDB.open();
+  await dexieDB.products.put({ ...scope, id: "sugar", server_id: "sugar", name: "Sugar", baseUnit: "piece", unit: "piece", stockBaseQty: 10, created_at: BOUGHT_AT, updated_at: BOUGHT_AT, sync_status: "synced" } as never);
+  await pull(...serverRows({ bill: 1000, paid: 0 }));
+  expect(await shownMoney()).toEqual([DUE]);
+});
+afterEach(async () => { dexieDB.close(); await Dexie.delete(dexieDB.name); });
 
+describe("a purchase change the server refused", () => {
   it("shows the server's bill, paid and due after an edit, and accepts it when redone there", async () => {
     await edit({ amount: 1200 });
     // Another counter pays ₹250. This till is still waiting, so it keeps its own edit.
@@ -149,7 +153,7 @@ describe("a purchase change the server refused", () => {
     await push(unclear, unclear);
     expect(await shownMoney()).toEqual([DUE]);
     expect(await stock()).toBe(10);
-    expect((await dexieDB.inventory_movements.get("S1") as unknown as Row).quantityDelta).toBe(2);
+    expect(await quantity()).toBe(2);
     expect(await markers()).toEqual([]);
   });
 
@@ -325,6 +329,105 @@ describe("a purchase change the server refused", () => {
 
       await dexieDB.sync_outbox.update(first.clientEventId, { status: "FAILED" });
       expect(await clearable()).toEqual([]);
+    });
+  });
+});
+
+/**
+ * The till moves its own stock by the difference an edit makes, without waiting for
+ * the server's count. It read the old quantity under its own name only, so a purchase
+ * the server had sent counted as 0 and the whole new quantity was added: 2 to 5
+ * pieces took 12 to 17 instead of 15.
+ */
+describe("the stock after a quantity edit", () => {
+  it.each([["up", [5], 13], ["down", [1], 9], ["twice", [5, 3], 11], ["there and back", [5, 2], 10]] as [string, number[], number][])("moves by the difference when a pulled purchase goes %s", async (_way, edits, expected) => {
+    for (const each of edits) await edit({ quantity: each });
+    expect(await stock()).toBe(expected);
+    expect(await quantity()).toBe(edits.at(-1));
+    // The server is told the quantity itself, never a difference.
+    expect((await events("PENDING")).map((event) => event.payload.quantity).sort()).toEqual([...edits].sort());
+  });
+
+  it.each([["up", [5]], ["down", [1]], ["twice", [5, 3]]] as [string, number[]][])("is given back exactly when an edit %s is refused, and moves by the difference when redone", async (_way, edits) => {
+    for (const each of edits) await edit({ quantity: each });
+    await push(...edits.map(() => unclear));
+    expect(await stock()).toBe(10);
+    expect(await quantity()).toBe(2);
+    await edit({ quantity: 6 });
+    expect(await stock()).toBe(14);
+  });
+
+  it("moves by the difference again after an accepted edit, before and after the server's copy of it arrives", async () => {
+    await edit({ quantity: 5 });
+    await push(accepted);
+    expect(await markers()).toEqual([]);
+    await edit({ quantity: 6 });
+    expect(await stock()).toBe(14);
+    await push(accepted);
+    await pull(...serverRows({ bill: 1000, paid: 0 }, { quantity: 6 }), count(14));
+    await edit({ quantity: 4 });
+    expect(await stock()).toBe(12);
+  });
+
+  it("starts from another counter's quantity once that has come in, even on a purchase edited here before", async () => {
+    await edit({ quantity: 5 });
+    await push(accepted);
+    await pull(...serverRows({ bill: 1000, paid: 0 }, { quantity: 8 }), count(16));
+    expect(await quantity()).toBe(8);
+    await edit({ quantity: 9 });
+    expect(await stock()).toBe(17);
+  });
+
+  it("goes back to another counter's quantity when the edit here is refused", async () => {
+    await edit({ quantity: 5 });
+    await push(accepted);
+    await edit({ quantity: 6 });
+    await pull(...serverRows({ bill: 1000, paid: 0 }, { quantity: 8 }), count(16));
+    expect(await quantity()).toBe(6);
+    await push(unclear);
+    expect(await quantity()).toBe(8);
+    expect(await stock()).toBe(16);
+  });
+
+  it("moves by the difference on a purchase pulled before this till was updated", async () => {
+    await dexieDB.inventory_movements.toCollection().modify((row: Row) => { delete row.quantityDelta; delete row.quantity_delta; });
+    await edit({ quantity: 5 });
+    expect(await stock()).toBe(13);
+  });
+
+  describe("on a purchase made on this till", () => {
+    /** Two pieces, saved here and not yet sent: the row has the till's own name for the quantity only. */
+    const buyHere = async () => {
+      await dexieDB.purchase_bills.clear();
+      await dexieDB.inventory_movements.clear();
+      await dexieDB.inventory_movements.put({ ...scope, id: "local-1", local_id: "local-1", productId: "sugar", product_id: "sugar", type: "purchase", action: "purchase", unit: "piece", quantityDelta: 2, quantity_delta: 2, supplierName: "Acme Traders", supplier_name: "Acme Traders", invoiceNumber: "INV-1", invoice_number: "INV-1", ...figures({ bill: 1000, paid: 0 }), createdAt: BOUGHT_AT, created_at: BOUGHT_AT, updated_at: BOUGHT_AT, sync_status: "pending_sync" } as never);
+    };
+    /** The server's copy of that purchase as it was first saved, matched to it by the till's own id. */
+    const echo = (changes: Row = {}) => { const [, movement] = serverRows({ bill: 1000, paid: 0 }, changes); return { ...movement, entity: { ...movement.entity as Row, localId: "local-1" } }; };
+
+    it("moves by the difference before it is sent", async () => {
+      await buyHere();
+      await edit({ quantity: 5 });
+      expect(await stock()).toBe(13);
+      await edit({ quantity: 1 });
+      expect(await stock()).toBe(9);
+    });
+
+    it("keeps a waiting edit's quantity when the server's copy of the first save arrives", async () => {
+      await buyHere();
+      await edit({ quantity: 5 });
+      await pull(echo());
+      expect(await quantity()).toBe(5);
+      await edit({ quantity: 6 });
+      expect(await stock()).toBe(14);
+    });
+
+    it("starts from another counter's quantity once that has come in", async () => {
+      await buyHere();
+      await pull(echo());
+      await pull(echo({ quantity: 8 }), count(16));
+      await edit({ quantity: 9 });
+      expect(await stock()).toBe(17);
     });
   });
 });
