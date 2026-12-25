@@ -24,6 +24,9 @@ need a fix.
   the 11 tables and then alters it would fail with "pending trigger events", but only
   on a database that has rows. CI would pass and the production deploy would stop. Seven
   table changes in existing migrations have that shape.
+- **Do not alter a table inside `db.$transaction`** after changing its rows, for the same
+  reason. Run `SET CONSTRAINTS ALL IMMEDIATE` first. No app or script code does this today;
+  one test that replays a migration did.
 - **Keep the last statement in `feed-numbering.js`.** Without it, numbering can fail
   inside COMMIT, and Prisma 5.14 reports that as saved.
 - **A script with its own `PrismaClient` is safe but slower for others:** it holds the
