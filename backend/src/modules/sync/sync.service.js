@@ -1846,7 +1846,7 @@ async function applySyncEvent(shopId, event, user, context) {
       await assertOwnerPermission(shopId, user, getEventOwnerPin(event), context);
       return applyDeletePurchaseBill(shopId, event, user, context);
     case SYNC_EVENT_TYPES.RECORD_SUPPLIER_PAYMENT:
-      return applyRecordSupplierPayment(shopId, event, user, context);
+      return applyRecordSupplierPayment(shopId, event, user);
     case SYNC_EVENT_TYPES.REVERSE_SUPPLIER_PAYMENT:
       await assertOwnerPermission(shopId, user, getEventOwnerPin(event), context);
       return applyReverseSupplierPayment(shopId, event, user);
@@ -3456,11 +3456,81 @@ function applyDeletePurchaseBill(shopId, event, user, context) {
   return applyPurchaseBillLifecycle(shopId, event, user, context, { deleted: true });
 }
 
-async function applyRecordSupplierPayment(shopId, event, user, context) {
+const SUPPLIER_PAYMENT_PURCHASE_FIELDS = [
+  "purchaseHistoryId", "purchaseBillId", "localPurchaseHistoryId", "localPurchaseBillId",
+  "stockLedgerId", "inventoryMovementId", "movementId", "localMovementId", "localInventoryMovementId",
+];
+
+/**
+ * The one purchase a supplier payment was made for, found by id and never by
+ * product, supplier, invoice, amount or date: a shop can hold two purchases
+ * alike in all of those, and a guess pays the wrong one.
+ *
+ * The till does not keep ids in the field their name suggests. A purchase it
+ * knows only as a stock movement (always so on a cashier's device) arrives with
+ * the payment's own id in the purchase fields, sometimes with the product's id as
+ * the movement, and an edited purchase puts its own id in the movement fields. So
+ * each id is looked up as what it is. `match.displayId` is the row that was
+ * opened: when two purchases look alike, the till can send the other one's id.
+ */
+async function resolveSupplierPaymentPurchase(shopId, payload) {
+  const refs = [...new Set([...SUPPLIER_PAYMENT_PURCHASE_FIELDS.map((field) => payload[field]), payload.match?.displayId].map(compactText))]
+    .filter((ref) => ref && ref !== payload.paymentId);
+
+  const mappings = await db.syncIdMapping.findMany({
+    where: { shopId, localId: { in: refs }, entityType: { in: [SYNC_ENTITY_TYPES.PURCHASE_HISTORY, SYNC_ENTITY_TYPES.STOCK_LEDGER] } },
+  });
+  const ids = [...refs, ...mappings.map((row) => row.serverId)];
+  const movements = await db.stockLedger.findMany({
+    where: { shopId, action: "purchase", id: { in: ids } },
+    select: { id: true, sourceType: true, sourceId: true },
+  });
+  // A direct purchase is its movement's source. A purchase-order movement has the
+  // whole receipt as its source, and the receipt line names the purchase.
+  const receiptLines = await db.purchaseReceiptItem.findMany({
+    where: { receipt: { shopId }, receiptId: { in: movements.map((row) => row.sourceId).filter(Boolean) }, stockLedgerId: { in: movements.map((row) => row.id) } },
+    select: { stockLedgerId: true, purchaseHistoryId: true },
+  });
+  const purchaseOfMovement = new Map(movements.map((row) => [row.id, row.sourceType === "purchase"
+    ? row.sourceId
+    : receiptLines.find((line) => line.stockLedgerId === row.id)?.purchaseHistoryId]));
+  const [purchaseRows, productRows] = await Promise.all([
+    db.purchaseHistory.findMany({ where: { shopId, id: { in: [...ids, ...purchaseOfMovement.values()].filter(Boolean) } }, select: { id: true } }),
+    db.product.findMany({ where: { shopId, id: { in: refs } }, select: { id: true } }),
+  ]);
+  const purchases = new Set(purchaseRows.map((row) => row.id));
+  const products = new Set(productRows.map((row) => row.id));
+
+  const targets = new Set();
+  const unknown = [];
+  let waiting = false;
+  for (const ref of refs) {
+    const mapped = (entityType) => mappings.find((row) => row.localId === ref && row.entityType === entityType)?.serverId;
+    const movementId = [ref, mapped(SYNC_ENTITY_TYPES.STOCK_LEDGER)].find((id) => purchaseOfMovement.has(id));
+    // A movement answers only through its own link: purchase edits still match by
+    // resemblance, and can leave a purchase mapping under a movement's id.
+    const target = [ref, movementId ? purchaseOfMovement.get(movementId) : mapped(SYNC_ENTITY_TYPES.PURCHASE_HISTORY)].find((id) => purchases.has(id));
+    if (target) targets.add(target);
+    else if (movementId || products.has(ref)) continue; // Real, but does not say which purchase.
+    else if (looksLikeClientLocalId(ref) && !mappings.some((row) => row.localId === ref)) waiting = true;
+    else unknown.push(ref);
+  }
+
+  const review = (message, statusCode, code) => Object.assign(
+    new AppError(`${message} Check the purchase bills, then record the payment again.`, statusCode, code),
+    { serverSnapshot: { paymentId: payload.paymentId, purchaseHistoryIds: [...targets], unknownReferences: unknown } },
+  );
+  if (targets.size > 1) throw review("This payment names more than one purchase, so it is not clear which purchase was paid.", 409, "SUPPLIER_PAYMENT_PURCHASE_UNCLEAR");
+  if (unknown.length > 0) throw review("This payment names a purchase that this shop does not have.", 404, "SUPPLIER_PAYMENT_PURCHASE_NOT_FOUND");
+  if (waiting) throw new AppError("This payment depends on a purchase that has not synced yet", 425, "SYNC_DEPENDENCY_PENDING");
+  if (targets.size === 0) throw review("This payment does not say which purchase it was made for.", 409, "SUPPLIER_PAYMENT_PURCHASE_UNCLEAR");
+  return [...targets][0];
+}
+
+async function applyRecordSupplierPayment(shopId, event, user) {
   const payload = supplierPaymentPayloadSchema.parse(getEventPayload(event));
-  const purchase = await findPurchaseHistoryTarget(shopId, payload, context);
-  if (!purchase) throw new AppError("Purchase bill not found for supplier payment", 404);
-  const result = await recordSupplierPayment(shopId, { ...payload, purchaseHistoryId: purchase.id }, user);
+  const purchaseHistoryId = await resolveSupplierPaymentPurchase(shopId, payload);
+  const result = await recordSupplierPayment(shopId, { ...payload, purchaseHistoryId }, user);
   return { type: event.type, ...toSyncJsonSafe(result) };
 }
 
