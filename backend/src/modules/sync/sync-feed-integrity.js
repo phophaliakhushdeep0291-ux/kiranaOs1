@@ -16,7 +16,7 @@
  * The check is coverage per table rather than per trigger name, because the two
  * engines spell the same guarantee differently: SQLite needs a separate trigger
  * for insert, update and delete, while PostgreSQL covers all three in one
- * (see 20260714011000_monotonic_sync_feed and 000053_monotonic_sync_feed).
+ * (see 20260714011000_monotonic_sync_feed and 000147_sync_feed_commit_order).
  * Comparing names would report a false failure on whichever engine was not the
  * one the list was written against.
  */
@@ -72,7 +72,7 @@ export async function inspectSyncFeedTriggers(client, engine) {
 export function syncFeedRepairHint(engine) {
   return engine === "sqlite"
     ? "Run: node scripts/install-sqlite-sync-triggers.js"
-    : "Re-apply the monotonic sync feed migrations (000053, 000076).";
+    : "Re-apply the sync feed triggers and functions from the PostgreSQL migrations (000147).";
 }
 
 /**

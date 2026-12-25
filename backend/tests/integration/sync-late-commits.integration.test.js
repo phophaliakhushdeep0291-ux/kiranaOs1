@@ -1,22 +1,19 @@
 /**
- * Can a change that commits late fall behind the sync cursor and never reach
- * another till? On PostgreSQL, yes. See docs/SYNC_LATE_COMMITS.md.
+ * A change that commits late must still reach every till. See docs/SYNC_LATE_COMMITS.md.
  *
- * A change takes its feed number (`ChangeLog.seq`) when its row is written, not
- * when its transaction commits. Each case holds one transaction, the "late" one,
- * open after it has taken its number, lets another commit, and drives a till
- * through the real pull and acknowledge routes before and after the late commit.
+ * A till pulls `ChangeLog.seq > cursor`, so a shop's numbers have to follow commit
+ * order. PostgreSQL sequences do not. Migration 000147 makes the feed triggers hold a
+ * per-shop lock from a transaction's first number to its commit, and
+ * src/lib/feed-numbering.js takes the numbers in a transaction's last statement.
  *
- * The hold is a temporary trigger on ChangeLog that waits for an advisory lock
- * this test owns, so raw writes and unmodified service code are held the same
- * way. The test sees the wait in `pg_locks` before it moves on. Nothing sleeps
- * for a guessed time.
+ * Each case holds one transaction, the "late" one, open after it has taken its number,
+ * starts another, and drives a till through the real pull and acknowledge routes before
+ * and after the late commit. Without the fix the other commits first and the till reads
+ * past the late change; with it the other waits.
  *
- * "KNOWN GAP" tests are `todo`: their assertion is the behaviour a till needs, and
- * it fails today. The last test fails if one of them stopped before reaching that
- * assertion, so a broken barrier cannot pass for the finding. When a fix lands,
- * remove `todo`. The scenarios accept a fix that makes the second writer wait as
- * well as one that holds the till back.
+ * The hold is a temporary trigger on ChangeLog that waits for an advisory lock this
+ * test owns, so raw writes and unmodified service code are held the same way. The test
+ * sees the wait in `pg_locks` before it moves on. Nothing sleeps for a guessed time.
  */
 import test, { after, beforeEach, describe } from "node:test";
 import assert from "node:assert/strict";
@@ -24,6 +21,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createIntegrationContext, resetDatabase, assertSuccess, TEST_DATABASE_URL } from "./setup.js";
 import { activateDeviceViaApi, billPayload, createCustomer, createProduct, createTenant, customerPayload, login, unique } from "./factories.js";
 import { isSqliteTestDatabaseUrl } from "../../scripts/test-db-utils.js";
+import { SYNC_FEED_TABLES } from "../../src/modules/sync/sync-feed-integrity.js";
 
 const EPOCH = encodeURIComponent(new Date(0).toISOString());
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -45,7 +43,10 @@ if (ctx.skip) {
   const { PrismaClient } = await import("../../src/db.js");
   const { runChangeFeedRetention } = await import("../../src/workers/syncCleanup.worker.js");
 
-  /** A client with one connection of its own, so no two sides of a case share one. */
+  /**
+   * A client with one connection of its own, so no two sides of a case share one. It
+   * does not number its changes last as `ctx.db` does, like an ops script or psql.
+   */
   function connect(name) {
     const url = new URL(TEST_DATABASE_URL);
     url.searchParams.set("connection_limit", "1");
@@ -95,7 +96,8 @@ if (ctx.skip) {
   /**
    * Starts `work` and returns once its transaction is waiting with its feed number
    * already taken. `matching` picks the feed row that triggers the wait. By default
-   * the wait is inside COMMIT; `at: "write"` waits right after that feed row.
+   * the wait comes after all of the transaction's feed rows; `at: "write"` waits right
+   * after that one.
    */
   async function startLate(matching, work, { at = "commit", abort = false } = {}) {
     await observer.$queryRawUnsafe(`SELECT pg_advisory_lock(${HOLD_KEY})::text AS held`);
@@ -228,26 +230,17 @@ if (ctx.skip) {
     title: "Tea", amount: 10, category: "other", paymentMode: "cash", idempotencyKey: unique("late-expense"),
   }, shop.auth), 201);
 
-  /** A price change that commits after the till has read past its number. */
-  async function overtakenPriceChange(shop) {
+  /** A price change held open while a customer is added and the till pulls. */
+  async function latePriceChangeNextToCustomer(shop) {
     const late = await startLatePriceChange(shop);
+    let outcome;
     await whileLate(late, async () => {
       const second = await startSecond(late, () => createCustomer(ctx.db, shop.shopId));
       await shop.till.sync();
+      ({ outcome } = second);
       return second;
     });
-    return { late, overtakenAt: shop.till.cursor };
-  }
-
-  const knownGaps = new Map();
-  /** `scenario` returns the check a till needs to pass. Reaching it is recorded. */
-  function knownGap(name, scenario) {
-    knownGaps.set(name, false);
-    test(`KNOWN GAP: ${name}`, { skip: postgresOnly, todo: "docs/SYNC_LATE_COMMITS.md, not fixed" }, async (t) => {
-      const check = await scenario(t);
-      knownGaps.set(name, true);
-      check();
-    });
+    return { late, outcome, readTo: BigInt(shop.till.cursor) };
   }
 
   describe("a change that commits after a later one", () => {
@@ -279,31 +272,19 @@ if (ctx.skip) {
       }
     });
 
-    // This one describes today's mechanism, so a fix that numbers changes at commit
-    // is expected to change it.
-    test("a number is taken when the row is written and is visible only after commit", { skip: postgresOnly }, async () => {
-      const shop = await openShop();
-      const visible = async () => BigInt((await ctx.db.changeLog.aggregate({ _max: { seq: true } }))._max.seq);
-      const before = await visible();
-      await writer.$transaction(async (tx) => {
-        await setPrice(tx, shop.product, 25);
-        assert.equal(await lastNumberTaken(), before + 1n, "the number is gone although COMMIT has not been sent");
-        assert.equal(await visible(), before, "nobody else can see it");
-      });
-      assert.equal(await visible(), before + 1n, "it appears under the number it took while open");
-    });
+    // ── Nothing is skipped ──────────────────────────────────────────────────
 
-    // ── The finding ─────────────────────────────────────────────────────────
-
-    knownGap("a till never receives a change that commits after it read a later one in the same shop", async (t) => {
+    test("same shop: the second change waits, so the till receives both", { skip: postgresOnly }, async (t) => {
       const shop = await openShop();
-      const { late, overtakenAt } = await overtakenPriceChange(shop);
+      const { late, outcome, readTo } = await latePriceChangeNextToCustomer(shop);
       await shop.till.sync();
-      t.diagnostic(`late change holds number ${late.number}; the till had acknowledged ${overtakenAt} before it committed`);
-      return () => assert.equal(shop.till.entity("product", shop.product.id).defaultPricePerRateUnit, 25, "the till must receive the new price");
+      t.diagnostic(`late change holds number ${late.number}; the till had read to ${readTo} before it committed; the customer ${outcome}`);
+      assert.equal(outcome, "blocked", "the customer waits for the open change");
+      assert.ok(readTo < late.number, "the till did not read past the open change");
+      assert.equal(shop.till.entity("product", shop.product.id).defaultPricePerRateUnit, 25, "the till has the new price");
     });
 
-    knownGap("a late change is skipped when it commits between two pages of one pull", async (t) => {
+    test("pages: a change that commits between two pages of one pull is received", { skip: postgresOnly }, async (t) => {
       const shop = await openShop();
       const late = await startLatePriceChange(shop);
       let firstPage;
@@ -316,14 +297,14 @@ if (ctx.skip) {
       });
       await shop.till.sync(1);
       t.diagnostic(`late change holds number ${late.number}; page 1 ended at ${firstPage.cursor}, more pages: ${firstPage.hasMore}`);
-      return () => assert.equal(shop.till.entity("product", shop.product.id).defaultPricePerRateUnit, 25, "a later page must bring the new price");
+      assert.equal(shop.till.entity("product", shop.product.id).defaultPricePerRateUnit, 25, "a later page brings the new price");
     });
 
     for (const [what, entityType, write] of [
       ["a sale", "bill", (shop) => sell(shop, shop.product)],
       ["an expense", "expense", spend],
     ]) {
-      knownGap(`${what} that commits after a new customer never reaches the other till`, async (t) => {
+      test(`${what} that commits next to a new customer reaches the other till`, { skip: postgresOnly }, async (t) => {
         const shop = await openShop();
         const late = await startLate({ shopId: shop.shopId, entityType }, () => write(shop));
         await whileLate(late, async () => {
@@ -334,11 +315,11 @@ if (ctx.skip) {
         await shop.till.sync();
         const rows = await ctx.db.changeLog.findMany({ where: { shopId: shop.shopId, entityType }, orderBy: { seq: "asc" } });
         t.diagnostic(`${what} holds numbers ${rows.map((row) => row.seq).join(", ")}; the till is at ${shop.till.cursor}`);
-        return () => assert.ok(shop.till.entity(entityType, rows[0].entityId), `the till must receive ${what}`);
+        assert.ok(shop.till.entity(entityType, rows[0].entityId), `the till has ${what}`);
       });
     }
 
-    knownGap("a purchase overtaken by a sale leaves the other till with the old stock and no purchase", async (t) => {
+    test("a purchase next to a sale reaches the other till with its stock", { skip: postgresOnly }, async (t) => {
       const shop = await openShop();
       const late = await startLate({ shopId: shop.shopId, entityType: "purchase_history" }, () => buy(shop, shop.product), { at: "write" });
       await whileLate(late, async () => {
@@ -354,23 +335,23 @@ if (ctx.skip) {
         purchase: Boolean(shop.till.entity("purchase_history", purchase.id)),
       };
       t.diagnostic(`server stock ${stockBaseQty}, till stock ${onTill.stock}; purchase on the till: ${onTill.purchase}`);
-      return () => assert.deepEqual(onTill, { stock: stockBaseQty, purchase: true });
+      assert.deepEqual(onTill, { stock: stockBaseQty, purchase: true });
     });
 
-    knownGap("the fleet view calls a till current while it lacks a committed change", async (t) => {
+    test("the fleet view does not call a till current while it lacks a committed change", { skip: postgresOnly }, async (t) => {
       const shop = await openShop();
-      await overtakenPriceChange(shop);
+      await latePriceChangeNextToCustomer(shop);
       await shop.till.sync();
       const fleet = assertSuccess(await ctx.get("/api/sync/devices", shop.auth));
       const { state, lag } = fleet.devices.find((row) => row.device_id === shop.deviceId);
       const upToDate = shop.till.entity("product", shop.product.id).defaultPricePerRateUnit === 25;
       t.diagnostic(`fleet state "${state}", lag ${lag}; the till has the change: ${upToDate}`);
-      return () => assert.ok(upToDate || state !== "current", "a till that lacks a committed change must not be shown as current");
+      assert.ok(upToDate || state !== "current", "a till that lacks a committed change is not shown as current");
     });
 
-    knownGap("cleanup deletes a change that no till has received", async (t) => {
+    test("cleanup keeps a change until a till has received it", { skip: postgresOnly }, async (t) => {
       const shop = await openShop();
-      const { late } = await overtakenPriceChange(shop);
+      const { late } = await latePriceChangeNextToCustomer(shop);
       await shop.till.sync();
       // Past the 30-day retention, as every row of the feed becomes in time.
       await ctx.db.changeLog.updateMany({ where: { shopId: shop.shopId }, data: { createdAt: new Date(Date.now() - 60 * DAY_MS) } });
@@ -378,14 +359,14 @@ if (ctx.skip) {
       const kept = await ctx.db.changeLog.count({ where: { shopId: shop.shopId, seq: late.number } });
       const received = shop.till.entity("product", shop.product.id).defaultPricePerRateUnit === 25;
       t.diagnostic(`cleanup deleted ${cleanup.deletedChangeLogRows} rows up to ${cleanup.shops[0].watermark}; late change ${late.number} kept: ${kept === 1}`);
-      return () => assert.ok(received || kept === 1, "cleanup must keep a change until a till has received it");
+      assert.ok(received || kept === 1, "cleanup must keep a change until a till has received it");
     });
 
-    // ── What already holds ──────────────────────────────────────────────────
+    // ── What held before the fix, and still does ─────────────────────────────
 
-    test("a later change to the same row brings the missed one with it", { skip: postgresOnly }, async () => {
+    test("a later change to the same row brings both to the till", { skip: postgresOnly }, async () => {
       const shop = await openShop();
-      await overtakenPriceChange(shop);
+      await latePriceChangeNextToCustomer(shop);
       await ctx.db.product.update({ where: { id: shop.product.id }, data: { category: "repaired" } });
       await shop.till.sync();
       const { category, defaultPricePerRateUnit } = shop.till.entity("product", shop.product.id);
@@ -497,8 +478,99 @@ if (ctx.skip) {
       assert.ok(shop.till.entity("bill", bill.id));
     });
 
-    test("every known gap above ran as far as its own check", { skip: postgresOnly }, () => {
-      assert.deepEqual([...knownGaps].filter(([, reached]) => !reached).map(([name]) => name), []);
+    // ── How the fix behaves ─────────────────────────────────────────────────
+
+    test("every feed table numbers its changes through a deferrable trigger", { skip: postgresOnly }, async () => {
+      const triggers = await observer.$queryRaw`
+        SELECT c.relname AS "table", t.tgdeferrable AS deferrable, t.tginitdeferred AS deferred
+        FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+        WHERE NOT t.tgisinternal AND left(t.tgname, 5) = 'sync_' ORDER BY 1`;
+      assert.deepEqual(triggers, [...SYNC_FEED_TABLES].sort().map((table) => ({ table, deferrable: true, deferred: false })));
+    });
+
+    test("an open transaction takes its number last and holds nobody up", { skip: postgresOnly }, async () => {
+      const shop = await openShop();
+      const before = await lastNumberTaken();
+      let customer;
+      await ctx.db.$transaction(async (tx) => {
+        assert.equal(tx.$transaction, undefined, "services tell a transaction from the client by this");
+        await setPrice(tx, shop.product, 25);
+        assert.equal(await lastNumberTaken(), before, "the open transaction has no number yet");
+        customer = await createCustomer(writer, shop.shopId);
+        await shop.till.sync();
+        assert.ok(shop.till.entity("customer", customer.id), "a later change is not held back");
+      });
+      const [customerNumber] = await feedNumbers(shop.shopId, "customer", customer.id);
+      assert.ok((await feedNumbers(shop.shopId, "product", shop.product.id)).at(-1) > customerNumber, "numbers follow commit order");
+      await shop.till.sync();
+      assert.equal(shop.till.entity("product", shop.product.id).defaultPricePerRateUnit, 25);
+    });
+
+    test("a writer that does not number last takes its number at the write and is still not overtaken", { skip: postgresOnly }, async () => {
+      const shop = await openShop();
+      const before = await lastNumberTaken();
+      let second;
+      await writer.$transaction(async (tx) => {
+        await setPrice(tx, shop.product, 25);
+        assert.equal(await lastNumberTaken(), before + 1n);
+        const [{ pid }] = await tx.$queryRaw`SELECT pg_backend_pid() AS pid`;
+        second = await startSecond({ pid }, () => createCustomer(ctx.db, shop.shopId));
+        assert.equal(second.outcome, "blocked", "the shop waits for it");
+        await shop.till.sync();
+      });
+      const customer = await second.finish();
+      await shop.till.sync();
+      assert.equal(shop.till.entity("product", shop.product.id).defaultPricePerRateUnit, 25);
+      assert.ok(shop.till.entity("customer", customer.id));
+    });
+
+    test("a transaction that has locked the shop's row does not deadlock with one that is numbering", { skip: postgresOnly }, async () => {
+      const shop = await openShop();
+      let second;
+      await ctx.db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "Shop" WHERE "id" = ${shop.shopId} FOR UPDATE`;
+        await setPrice(tx, shop.product, 25);
+        const [{ pid }] = await tx.$queryRaw`SELECT pg_backend_pid() AS pid`;
+        second = await startSecond({ pid }, () => ctx.db.$transaction((other) => createCustomer(other, shop.shopId)));
+        assert.equal(second.outcome, "blocked", "numbering waits for the shop's row before it takes the feed lock");
+      });
+      const customer = await second.finish();
+      await shop.till.sync();
+      assert.equal(shop.till.entity("product", shop.product.id).defaultPricePerRateUnit, 25);
+      assert.ok(shop.till.entity("customer", customer.id));
+    });
+
+    test("a change whose numbering fails is refused, not answered as saved", { skip: postgresOnly }, async () => {
+      const shop = await openShop();
+      let response;
+      const late = await startLate({ shopId: shop.shopId, entityType: "expense" }, async () => {
+        response = await ctx.post("/api/expenses", {
+          title: "Tea", amount: 10, category: "other", paymentMode: "cash", idempotencyKey: unique("refused-expense"),
+        }, shop.auth);
+      }, { abort: true });
+      await late.finish();
+      assert.equal(await ctx.db.expense.count({ where: { shopId: shop.shopId } }), 0);
+      assert.ok(response.status >= 500, `nothing was saved, and the server answered ${response.status}`);
+    });
+
+    test("a transaction that swallowed a database error is refused, since PostgreSQL saves none of it", { skip: postgresOnly }, async () => {
+      const shop = await openShop();
+      await assert.rejects(ctx.db.$transaction(async (tx) => {
+        await setPrice(tx, shop.product, 25);
+        await tx.product.create({ data: { ...shop.product } }).catch(() => { /* the mistake under test */ });
+        return "saved";
+      }), /25P02/);
+      assert.notEqual((await ctx.db.product.findUniqueOrThrow({ where: { id: shop.product.id } })).defaultPricePerRateUnit, 25);
+    });
+
+    test("a later migration can update a feed table and then alter it", { skip: postgresOnly }, async () => {
+      await openShop();
+      const undo = new Error("rolled back by the test");
+      await assert.rejects(writer.$transaction(async (tx) => {
+        assert.ok(await tx.$executeRaw`UPDATE "Product" SET "category" = 'migrated'` > 0);
+        await tx.$executeRaw`ALTER TABLE "Product" ADD COLUMN "lateCommitProbe" TEXT`;
+        throw undo;
+      }), (error) => error === undo);
     });
   });
 }

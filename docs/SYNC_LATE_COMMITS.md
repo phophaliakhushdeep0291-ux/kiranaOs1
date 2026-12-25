@@ -1,11 +1,65 @@
 # Sync: changes that commit late
 
-Status, 2026-12-26: **the problem is real on PostgreSQL and is not fixed.** This
-document records the evidence and compares two fixes. Nothing here is built.
+Status, 2026-12-26: **the problem was real on PostgreSQL. Design 1 below is built** in
+migration `000147_sync_feed_commit_order` and `backend/src/lib/feed-numbering.js`.
+This document records the evidence, how the fix works, and why it was chosen.
 
-Tests: `backend/tests/integration/sync-late-commits.integration.test.js`.
+Tests: `backend/tests/integration/sync-late-commits.integration.test.js` (PostgreSQL) and
+`backend/tests/feed-numbering.examples.js`.
+
+## The fix
+
+- **The feed triggers** take a per-shop lock with a transaction's first number and keep
+  it until commit. The shop's next writer cannot take a number before this one is
+  visible, so numbers follow commit order.
+- **`backend/src/db.js`** makes each `$transaction(async tx => …)` take its numbers in
+  its last statement. A slow transaction therefore holds nobody up while it works.
+
+Pull, acknowledge, the fleet view, cleanup and the tills did not change. SQLite did not
+need a fix.
+
+### Rules to keep
+
+- **Do not make the triggers `INITIALLY DEFERRED`.** A migration that updates one of
+  the 11 tables and then alters it would fail with "pending trigger events", but only
+  on a database that has rows. CI would pass and the production deploy would stop. Seven
+  table changes in existing migrations have that shape.
+- **Keep the last statement in `feed-numbering.js`.** Without it, numbering can fail
+  inside COMMIT, and Prisma 5.14 reports that as saved.
+- **A script with its own `PrismaClient` is safe but slower for others:** it holds the
+  shop's lock from its first write to its commit. Import `db` from `src/db.js` for long
+  jobs.
+- **Swallowing a database error inside a transaction now fails the transaction.**
+  PostgreSQL never saved such a transaction; it used to look like a success.
+
+### Releasing and rolling back
+
+The code and the migration can ship together, in either order. While an old server is
+still running next to the new triggers, numbers are already in order. Its transactions
+hold the shop's lock for longer, and two of them could deadlock, in which case
+PostgreSQL refuses one with an error; nothing is lost silently.
+
+To roll back, copy `backend/ops/sync-feed-commit-order-rollback.sql` into a new
+migration. It restores the previous triggers and functions exactly (checked by comparing
+schema dumps) and changes no data. The server code can stay. The gap returns.
+
+### Cost
+
+One machine, old and new triggers alternating, with the new server code in both:
+
+| | Old triggers | New triggers |
+|---|---|---|
+| One sale, median of 50 | 16.5 ms | 17.3 ms |
+| Four simultaneous writes in one shop, median of 50 | 126 ms | 131 ms |
+| Write conflicts retried in those 50 rounds | 50 | 50 |
+| Errors | 0 | 0 |
+| Shop lock held to number 5,000 new rows | none | about 0.12 s |
+
+Every interactive transaction also sends two more short statements.
 
 ## The problem
+
+From here to "How long a change stayed missing", this describes the code before the fix.
 
 A till asks for every change with a number above the last one it read
 (`ChangeLog.seq > cursor`). PostgreSQL gives out the number when the row is
@@ -33,8 +87,7 @@ SQLite is not affected: it allows one writer at a time, so numbers follow commit
 | The pull reads `seq > cursor` and returns the last number it read | `backend/src/modules/sync/sync.service.js:1266-1320` |
 | The till stores that number and acknowledges it | `frontend/src/features/core/sync/sync-pull.ts:290-342` |
 
-`backend/docs/SYNC.md:377` says updates "cannot be missed". That is wrong for this
-case. `backend/src/modules/products/catalogue-read.js:3-5` already notes that
+`backend/src/modules/products/catalogue-read.js:3-5` already notes that
 PostgreSQL sequences are not commit-ordered.
 
 **Some pairs are safe by accident.** Two sales in one shop queue on the bill
@@ -54,7 +107,7 @@ more likely, because each commit prompts the other tills to pull about 150 ms la
 PostgreSQL 18.7, separate connections. Each test waits until the held lock is
 visible in `pg_locks`; none of them sleeps.
 
-| Case | Result today |
+| Case | Result before the fix |
 |---|---|
 | Two changes, same shop | **Missed** |
 | Late change commits between two pages of one pull | **Missed** |
@@ -71,18 +124,19 @@ visible in `pg_locks`; none of them sleeps.
 | Two sales | Safe (bill counter) |
 | Sale overtaken by a purchase | Safe (retried) |
 
-The seven failing cases are marked `todo` with `KNOWN GAP` in their names, so the
-suite stays green while their assertions stay strict.
+All fourteen cases are tests, and all pass now. With the rollback applied, the seven
+bold ones fail again.
 
-It also happens without any forced timing. In 100 rounds of four simultaneous
+It also happened without any forced timing. In 100 rounds of four simultaneous
 writes in one shop, 26 to 42 expenses never reached the other till. The same writes
-one at a time missed none. This is a deliberate stress run, **not** an estimate of
-how often a real shop would see it.
+one at a time missed none. This is a deliberate stress run, **not** an estimate of how
+often a real shop would see it. With the fix, the same writes at the same time, in two
+runs of 60 rounds, missed none.
 
 Cleanup is a possible loss, not a current one: nothing schedules
 `PRUNE_CHANGE_FEED`, and it only reports unless told to delete.
 
-## How long a change stays missing
+## How long a change stayed missing
 
 Any later change to the same row repairs it. Otherwise (read from the till's code,
 not run in a browser):
@@ -94,46 +148,44 @@ not run in a browser):
 | Suppliers, expenses | Only opening that page while online | No limit |
 | Stock movements | Nothing | No limit |
 
-## Design 1: publish in commit order
+## Design 1: publish in commit order (built)
 
 **How it works here.** Take the number at the end of the transaction instead of at
-the write. The same 11 triggers become deferred constraint triggers. Before
+the write. The same 11 triggers become deferrable constraint triggers. Before
 inserting, their functions take a shared lock on the `Shop` row, then a per-shop
 advisory lock held until commit. Within a shop, the next transaction cannot take a
 number until the previous one has committed, so numbers follow commit order.
 
-**A required companion change.** Prisma 5.14 reports success for
+**Why `db.js` is part of it.** Prisma 5.14 reports success for
 `$transaction(async tx => …)` when the final COMMIT fails, although nothing was
 saved. This was reproduced on the current schema by making COMMIT raise the error
 codes for a refused constraint, a deadlock and a full disk, and by closing the
 connection during COMMIT. Only a serialization failure is reported. Single writes and
-`$transaction([…])` report all of them. Moving work into COMMIT
-would make that far more likely to matter. So each interactive transaction must end
-with `SET CONSTRAINTS ALL IMMEDIATE`, which does the numbering in an ordinary
-statement whose errors are reported. With it, every one of those failures was
-reported in the trial. There are about 200 call sites, so this belongs in one place,
-`backend/src/db.js`, for PostgreSQL only.
+`$transaction([…])` report all of them. Moving work into COMMIT would make that far more
+likely to matter. So each interactive transaction ends with `SET CONSTRAINTS ALL
+IMMEDIATE`, which does the numbering in an ordinary statement whose errors are
+reported. There are about 200 call sites, so this is done in one place, for PostgreSQL
+only.
+
+**What changed from the first proposal.** The proposal had the triggers deferred by
+default. They are immediate by default instead, and the app defers them at the start of
+its own transactions. That costs one more statement and avoids the migration failure
+described under "Rules to keep".
 
 | Question | Answer |
 |---|---|
-| Write speed | One extra round trip per transaction, and two short locks per feed row. Writers in one shop queue only from numbering to commit. Not benchmarked |
+| Write speed | Two extra round trips per transaction, and two short locks per feed row. Writers in one shop queue only from numbering to commit. Measured above |
 | Long-running transaction | Blocks nobody while it is open; it is numbered when it finishes. A very large one holds the shop's lock while it inserts all its feed rows |
-| Migration | 1. Ship the `db.js` change, which does nothing under today's triggers. 2. In one migration, replace the functions and swap all 11 triggers; it waits for writes in progress on those tables. 3. If shops are live by then, recover changes already missed; see below |
+| Migration | One migration replaces the functions and swaps all 11 triggers; it waits for writes in progress on those tables. If shops are live by then, recover changes already missed; see below |
 | Old tills | No change. Pull, acknowledge, fleet view and cleanup keep their meaning |
 | Roll back | A migration that restores the old functions and triggers. No data changes, so it can be done at any time; the gap returns |
 | Restore problem | Not fixed; see below |
 
-**Trial.** Built in a throwaway database, then removed. All seven gaps closed and
-the stress run missed nothing. The existing `sync`, `billing`,
-`serializable-conflicts` and `production-concurrency` integration files passed on
-PostgreSQL. One new test fails under it, as it should: the one that records that a
-number is taken at the write.
-
-**Rejected variant.** Taking the lock at the write also closes the gap, but it holds
-the shop's lock for the whole transaction. One slow transaction then blocks the
+**Rejected variant.** Taking the lock at the write everywhere also closes the gap, but
+it holds the shop's lock for the whole transaction. One slow transaction then blocks the
 shop, and the trial produced a deadlock.
 
-## Design 2: a safe per-shop watermark
+## Design 2: a safe per-shop watermark (not built)
 
 **How it works here.** Numbers stay as they are, but a pull never goes past the
 highest number below which nothing is still open. An open transaction's number is
@@ -172,24 +224,20 @@ shop's backup already does this (`backend/src/modules/backups/backup.service.js:
 refuse a cursor above the highest number ever issued, but that only helps until the
 server passes the old cursor.
 
-## Recommendation
+## Why Design 1
 
-**Design 1, numbering at the end of the transaction, together with the `db.js`
-change.** It fixes the cause in one place, leaves every reader and every old till
+It fixes the cause in one place, leaves every reader and every old till
 alone, and a slow transaction delays only its own changes. Design 2 is cheaper for
 writers, but turns one slow transaction into a delay for the whole shop and has to be
 right in five places.
 
-Do not ship the triggers without the `db.js` change. If that change is not wanted,
-Design 2 is the safer choice.
-
 ## Not proven
 
-- How often this happens in a real shop.
+- How often this happened in a real shop.
 - The till's own repairs: read from code, not run in a browser.
-- Design 1's cost under load, for very large transactions, or for a transaction that
-  writes to two shops. Whether it causes more serialization retries was not measured.
-- The end-of-transaction step was tested from outside the app, not built into `db.js`.
-- A connection lost during the final COMMIT itself is still reported as saved, today
-  and under both designs. Whether a newer Prisma fixes that was not checked.
-- Anything about Design 2 beyond reasoning from the code.
+- The cost on production hardware or with many shops at once.
+- A transaction that writes to two shops. No table links two shops today, so none was
+  found. Two such transactions could deadlock; PostgreSQL would refuse one, and
+  `serializableTransaction` would retry it.
+- A connection lost during the final COMMIT itself is still reported as saved, as
+  before. That is separate work.
