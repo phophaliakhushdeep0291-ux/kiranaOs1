@@ -1,10 +1,18 @@
 import { dexieDB, rowMatchesCurrentScope, type PendingSyncEvent } from "@/lib/offline/db";
-import { isLocalPurchaseOverride } from "@/features/core/purchases/sync-guards";
+import { nowIso } from "@/lib/offline/context";
+import { roundMoney } from "@/lib/money";
+import { isLocalPurchaseOverride, serverPurchaseMoney } from "@/features/core/purchases/sync-guards";
 import { isRecord } from "@/features/core/sync/sync-types";
 
-const PURCHASE_OPERATIONS = new Set([
+/** Operations whose optimistic purchase/stock rows are released once they settle. */
+export const PURCHASE_OPERATIONS = new Set([
   "UPDATE_PURCHASE_BILL", "DELETE_PURCHASE_BILL", "RECORD_SUPPLIER_PAYMENT", "REVERSE_SUPPLIER_PAYMENT",
 ]);
+const MARKERS = [
+  "local_purchase_action", "localPurchaseAction", "local_purchase_override_at", "localPurchaseOverrideAt",
+  "local_purchase_previous_keys", "localPurchasePreviousKeys", "local_purchase_operation_id", "local_purchase_operations",
+  "local_purchase_base", "local_purchase_base_version", "local_purchase_stock_at", "local_purchase_stock_delta",
+];
 const TABLES = ["purchase_bills", "inventory_movements"] as const;
 type PurchaseTable = typeof TABLES[number];
 type Row = Record<string, unknown>;
@@ -25,13 +33,46 @@ function targets(event: PendingSyncEvent, table: PurchaseTable, row: Row): boole
       .some((id) => typeof id === "string" && ids.has(id));
 }
 
+/**
+ * The row as the server has it, for a till whose edit or delete was refused.
+ *
+ * The figures in a refusal are the newest there are, unless the pull has already
+ * brought a later version. They are used only on a row the refusal names: an edit can
+ * hold two look-alike purchases, and the figures are those of one. Null when there
+ * is nothing to go back to: a row changed by an earlier release, refused without figures.
+ */
+function serverCopy(row: Row, reviews: Row[]): Row | null {
+  let copy = isRecord(row.local_purchase_base) ? row.local_purchase_base : null;
+  for (const { server_snapshot: sent, server_version: version } of reviews) {
+    if (!isRecord(sent) || Number(version) <= Number(row.local_purchase_base_version)) continue;
+    const named = [sent.purchaseHistoryIds, sent.stockLedgerIds].flat();
+    if (![...identities(row), row.sourceId].some((id) => id && named.includes(id))) continue;
+    const money = serverPurchaseMoney(sent);
+    if ("billAmount" in money) copy = { ...(copy ?? row), ...money };
+  }
+  return copy && { ...copy, id: row.id, local_id: row.local_id, server_id: row.server_id ?? copy.server_id };
+}
+
+/** Takes back the stock a refused quantity change added here, if the product is still as that change left it. */
+async function returnStock(row: Row): Promise<void> {
+  const productId = row.productId ?? row.product_id;
+  if (!row.local_purchase_stock_at || typeof productId !== "string") return;
+  const product = await dexieDB.products.filter((item) => rowMatchesCurrentScope(item) && identities(item).includes(productId)).first();
+  if (product?.updated_at !== row.local_purchase_stock_at) return;
+  const now = nowIso();
+  await dexieDB.products.put({ ...product, stockBaseQty: roundMoney(Number(product.stockBaseQty) - Number(row.local_purchase_stock_delta)), updatedAt: now, updated_at: now });
+}
+
 /** A purchase operation updates two local projections as well as its primary entity.
- * Acknowledge them together, but only after every operation targeting that row has
- * completed. The transaction prevents a new local payment racing this cleanup.
+ * Release them together, but only after every operation the row shows has settled.
+ * Accepted ones leave the row as it is. If the server refused an edit or a delete,
+ * the row goes back to the server's figures, so that the owner can make the change
+ * again here; the refused one stays in review. The transaction prevents a new local
+ * payment racing this cleanup.
  */
 export async function acknowledgeCompletedPurchaseRows(): Promise<number> {
   let acknowledged = 0;
-  await dexieDB.transaction("rw", [dexieDB.sync_outbox, dexieDB.purchase_bills, dexieDB.inventory_movements], async () => {
+  await dexieDB.transaction("rw", [dexieDB.sync_outbox, dexieDB.sync_conflicts, dexieDB.products, dexieDB.purchase_bills, dexieDB.inventory_movements], async () => {
     const events = await dexieDB.sync_outbox.filter(rowMatchesCurrentScope).toArray();
     const purchaseEvents = events.filter((event) => PURCHASE_OPERATIONS.has(event.operation_type));
     if (!purchaseEvents.length) return;
@@ -40,21 +81,33 @@ export async function acknowledgeCompletedPurchaseRows(): Promise<number> {
       const rows = await table.filter(rowMatchesCurrentScope).toArray();
       for (const row of rows) {
         if (!isLocalPurchaseOverride(row)) continue;
-        const related = purchaseEvents.filter((event) => targets(event, tableName, row));
-        // Failed/conflicted operations still own their optimistic changes.
-        if (!related.length || related.some((event) => event.status !== "SYNCED")) continue;
-        const marker = row.local_purchase_operation_id;
-        const overrideAt = Date.parse(String(row.local_purchase_override_at ?? row.localPurchaseOverrideAt ?? ""));
-        const proof = related.some((event) => marker
-          ? marker === event.clientEventId
-          : Number.isFinite(overrideAt) && Date.parse(event.last_attempt_at ?? "") >= overrideAt);
-        if (!proof) continue;
+        const shown = row.local_purchase_operations;
+        const related = purchaseEvents.filter((event) => Array.isArray(shown) ? shown.includes(event.clientEventId) : targets(event, tableName, row));
+        // Waiting and failed operations still own their optimistic changes.
+        if (!related.length || related.some((event) => event.status !== "SYNCED" && event.status !== "CONFLICT")) continue;
         // Also preserve a separate stock mutation on the same physical row.
-        if (events.some((event) => event.status !== "SYNCED" && identities(row).includes(event.entity_id))) continue;
-        const clean: Row = { ...row, sync_status: "synced" };
-        for (const key of ["local_purchase_action", "localPurchaseAction", "local_purchase_override_at", "localPurchaseOverrideAt", "local_purchase_previous_keys", "localPurchasePreviousKeys", "local_purchase_operation_id"]) {
-          delete clean[key];
+        if (events.some((event) => event.status !== "SYNCED" && !PURCHASE_OPERATIONS.has(event.operation_type) && identities(row).includes(event.entity_id))) continue;
+        let released: Row | null = row;
+        const conflicts = related.filter((event) => event.status === "CONFLICT");
+        if (conflicts.length) {
+          // A refused payment is money that has left the shop: it stays on the bill
+          // until a person decides, unless an edit or delete was refused as well.
+          const refused = conflicts.filter((event) => event.operation_type.endsWith("_PURCHASE_BILL")).map((event) => event.clientEventId);
+          if (!refused.length) continue;
+          const reviews = await dexieDB.sync_conflicts.filter((review) => rowMatchesCurrentScope(review) && refused.includes(String(review.source_event_id))).toArray();
+          released = serverCopy(row, reviews.sort((a, b) => Number(a.server_version) - Number(b.server_version)));
+          if (!released) continue;
+          await returnStock(row);
+        } else {
+          const marker = row.local_purchase_operation_id;
+          const overrideAt = Date.parse(String(row.local_purchase_override_at ?? row.localPurchaseOverrideAt ?? ""));
+          const proof = related.some((event) => marker
+            ? marker === event.clientEventId
+            : Number.isFinite(overrideAt) && Date.parse(event.last_attempt_at ?? "") >= overrideAt);
+          if (!proof) continue;
         }
+        const clean: Row = { ...released, sync_status: "synced" };
+        for (const key of MARKERS) delete clean[key];
         await table.put(clean);
         acknowledged += 1;
       }

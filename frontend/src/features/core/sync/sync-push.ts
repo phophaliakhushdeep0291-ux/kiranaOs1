@@ -1,4 +1,4 @@
-import { acknowledgeCompletedPurchaseRows } from "@/features/core/sync/purchase-acknowledgement";
+import { acknowledgeCompletedPurchaseRows, PURCHASE_OPERATIONS } from "@/features/core/sync/purchase-acknowledgement";
 import {
   filterRowsForCurrentScope,
   offlineDB,
@@ -362,14 +362,6 @@ async function discardRejectedOptimisticAdjustment(
   }
 }
 
-/** Operations whose optimistic purchase/stock rows are released once they settle. */
-const PURCHASE_ACK_OPERATIONS = new Set([
-  "UPDATE_PURCHASE_BILL",
-  "DELETE_PURCHASE_BILL",
-  "RECORD_SUPPLIER_PAYMENT",
-  "REVERSE_SUPPLIER_PAYMENT",
-]);
-
 async function handlePushResults(
   prepared: PreparedOperation[],
   results: SyncPushEventResult[],
@@ -401,6 +393,10 @@ async function handlePushResults(
     const item = resultIds.map((key) => byId.get(key)).find(Boolean);
     if (!item) continue;
     handled.add(item.event.clientEventId);
+    // Deferred with the settle below: releasing a purchase row requires its
+    // operation to already read SYNCED or CONFLICT, and the row may show others
+    // from this batch, so it happens once the batch finishes rather than mid-loop.
+    if (PURCHASE_OPERATIONS.has(item.event.operation_type)) needsPurchaseAck = true;
 
     const normalized = normalizeResultStatus(result);
     const { entityType, localId, serverId, serverEntity } = extractIdPair(
@@ -440,10 +436,6 @@ async function handlePushResults(
         await markEntitySynced(item.event, serverEntity, serverId);
       }
       settled.push(item.event);
-      // Deferred with the settle below: acknowledging a purchase row requires
-      // its operation to already read SYNCED, which now happens once the batch
-      // finishes rather than mid-loop.
-      if (PURCHASE_ACK_OPERATIONS.has(item.event.operation_type)) needsPurchaseAck = true;
       pushed += 1;
       continue;
     }
@@ -480,6 +472,7 @@ async function handlePushResults(
         localSnapshot: item.event.payload,
         serverSnapshot,
         errorMessage: result.error_message ?? result.error ?? "Sync conflict",
+        reasonCode: readString(serverConflict?.reason_code) ?? readString(result.code),
         serverConflictId,
         serverRecordVersion: Number.isInteger(rawServerRecordVersion) ? rawServerRecordVersion : undefined,
         serverVersion: typeof rawServerVersion === "string" || typeof rawServerVersion === "number" ? rawServerVersion : null,
@@ -549,7 +542,7 @@ async function handlePushResults(
   // And one queue write for everything the server accepted. Last, so a row is
   // only called settled once its merge and its references have both landed.
   if (settled.length > 0) await updateOutboxStatus(settled, "SYNCED");
-  // Only now: a purchase row is released when its operation reads SYNCED, which
+  // Only now: a purchase row is released when its operations read SYNCED, which
   // is what the line above just made true.
   if (needsPurchaseAck) await acknowledgeCompletedPurchaseRows();
 

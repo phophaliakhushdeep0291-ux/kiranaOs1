@@ -378,7 +378,7 @@ function protectLocalUdharFields(
   };
 }
 
-function mergeServerIntoLocal(
+export function mergeServerIntoLocal(
   localRow: Record<string, unknown>,
   serverEntity: Record<string, unknown>,
   serverId: string,

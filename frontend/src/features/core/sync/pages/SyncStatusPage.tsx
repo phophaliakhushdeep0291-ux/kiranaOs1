@@ -73,6 +73,7 @@ interface ConflictRow extends OfflineRow {
   entity_id?: string;
   resolution?: string;
   error_message?: string;
+  reason_code?: string;
   local_snapshot?: unknown;
   server_snapshot?: unknown;
   server_conflict_id?: string;
@@ -309,7 +310,7 @@ function conflictSubject(loc: Loc, conflict: ConflictRow) {
   const parts = [name, billNo, moneyLabel(amount)].filter(Boolean);
   return {
     title: parts.length ? parts.join(" - ") : `${safeString(conflict.entity_type)} - ${safeString(conflict.entity_id)}`,
-    reason: userSafeSyncReason(loc.t, conflict.error_message),
+    reason: userSafeSyncReason(loc.t, conflict.error_message, undefined, conflict.reason_code),
   };
 }
 
