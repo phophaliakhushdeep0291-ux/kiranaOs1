@@ -344,7 +344,9 @@ function collectResultIdentityKeys(result: SyncPushEventResult): string[] {
  *
  * The event id decides: it names a single operation, and the server echoes it on
  * every result. A result naming an event that is not in this batch matches nothing,
- * whatever entity it mentions. Only a legacy result with no event id falls back to
+ * whatever entity it mentions, and neither does one whose event ids disagree: ids are
+ * compared by the operation they lead to, since `op_id` and `clientEventId` may
+ * differ and still name one. Only a legacy result with no event id falls back to
  * the other identities, and then only to keys a single operation owns — two edits
  * to one product share its id, so that id cannot say which of them was accepted.
  */
@@ -364,8 +366,9 @@ function createResultMatcher(
     const eventIds = [result.clientEventId, result.eventId, result.op_id, result.opId]
       .map(readString)
       .filter((id): id is string => Boolean(id));
-    if (eventIds.length > 0) return eventIds.map((id) => byEventId.get(id)).find(Boolean);
-    const owners = new Set(collectResultIdentityKeys(result).map((key) => byLegacyKey.get(key)).filter(Boolean));
+    const owners = new Set(eventIds.length > 0
+      ? eventIds.map((id) => byEventId.get(id))
+      : collectResultIdentityKeys(result).map((key) => byLegacyKey.get(key)).filter(Boolean));
     return owners.size === 1 ? [...owners][0] ?? undefined : undefined;
   };
 }

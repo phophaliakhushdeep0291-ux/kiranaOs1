@@ -30,7 +30,7 @@ const syncPush = vi.hoisted(() => vi.fn());
 vi.mock("@/features/core/sync/api", () => ({ syncPush }));
 
 import { dexieDB, offlineDB, type PendingSyncEvent } from "@/lib/offline/db";
-import { pushPendingOutboxOperations } from "@/features/core/sync/sync-push";
+import { applyRecoveredSyncEventResult, pushPendingOutboxOperations } from "@/features/core/sync/sync-push";
 import { readSyncQueueCounts } from "@/features/core/sync/sync-status-repair";
 
 type Json = Record<string, unknown>;
@@ -221,6 +221,76 @@ describe("matching a receipt to its operation", () => {
     await editProduct("evt_first", "product_local", 55);
     await editProduct("evt_second", "product_local", 60);
   };
+
+  // Remaps the product if it is ever applied, and names one edit by its legacy key too.
+  const verdicts = {
+    accepted: { status: "synced", success: true, result: { productId: "srv_wrong", localProductId: "product_local" } },
+    rejected: { status: "failed", success: false, error: "Price refused", result: { retryable: false } },
+    conflict: { status: "conflict", success: false, error: "Changed elsewhere", result: { retryable: false, conflict_id: "conflict_1", conflict: { id: "conflict_1", version: 1 } } },
+  };
+  const localState = async () => ({
+    products: await dexieDB.table("products").toArray(),
+    mappings: await dexieDB.id_mappings.toArray(),
+    conflicts: await dexieDB.sync_conflicts.toArray(),
+  });
+  const expectNeitherTouched = async (receipt: Json) => {
+    await twoEdits();
+    const before = await localState();
+    syncPush.mockResolvedValueOnce({ results: [{ idempotencyKey: "idem-evt_first", ...receipt }] });
+
+    expect(await pushPendingOutboxOperations()).toEqual({ pushed: 0, failed: 0, conflicts: 0, skipped: 2 });
+    for (const id of ["evt_first", "evt_second"]) {
+      expect(await row(id)).toMatchObject({
+        status: "PENDING", retry_count: 0, transient_failures: 1, error_message: "No sync result returned by server",
+        next_retry_at: new Date(START + 1_000).toISOString(), clientEventId: id, op_id: id, idempotency_key: `idem-${id}`,
+      });
+    }
+    expect(await localState()).toEqual(before);
+  };
+
+  describe.each(Object.entries(verdicts))("when the receipt says %s", (_verdict, body) => {
+    it.each([
+      [{ clientEventId: "evt_first", eventId: "evt_second" }],
+      [{ clientEventId: "evt_second", eventId: "evt_first" }],
+      [{ clientEventId: "evt_first", eventId: "evt_first", op_id: "evt_second" }],
+      [{ clientEventId: "evt_second", eventId: "evt_second", opId: "evt_first" }],
+    ])("touches neither edit when its event ids name both: %o", (ids) => expectNeitherTouched({ ...body, ...ids }));
+
+    it.each([
+      [{ clientEventId: "evt_first", eventId: "evt_from_elsewhere" }],
+      [{ clientEventId: "evt_from_elsewhere", eventId: "evt_first" }],
+    ])("touches neither edit when only one of its event ids is in the batch: %o", (ids) => expectNeitherTouched({ ...body, ...ids }));
+  });
+
+  it("sends both edits again under the same ids after a contradictory receipt, and settles them on honest ones", async () => {
+    await expectNeitherTouched({ ...verdicts.accepted, clientEventId: "evt_first", eventId: "evt_second" });
+
+    waitOutBackoff();
+    syncPush.mockResolvedValueOnce({ results: ["evt_first", "evt_second"].map((id) => accepted(id, { productId: "srv_product" })) });
+    expect(await pushPendingOutboxOperations()).toEqual({ pushed: 2, failed: 0, conflicts: 0, skipped: 0 });
+    const identity = (call: number) => sent(call).map(({ clientEventId, op_id, idempotency_key }) => ({ clientEventId, op_id, idempotency_key }));
+    expect(identity(1)).toEqual(identity(0));
+    expect(sent(1).map((operation) => operation.clientEventId)).toEqual(["evt_first", "evt_second"]);
+    expect([await statusOf("evt_first"), await statusOf("evt_second")]).toEqual(["SYNCED", "SYNCED"]);
+  });
+
+  it("settles an edit whose op id and client event id differ but both name it", async () => {
+    await twoEdits();
+    await dexieDB.sync_outbox.update("evt_first", { op_id: "op_first" });
+    syncPush.mockResolvedValueOnce({ results: [{ ...accepted("evt_first", { productId: "srv_product" }), op_id: "op_first" }] });
+
+    expect(await pushPendingOutboxOperations()).toMatchObject({ pushed: 1, failed: 0, skipped: 1 });
+    expect(sent(0)[0]).toMatchObject({ clientEventId: "evt_first", op_id: "op_first" });
+    expect([await statusOf("evt_first"), await statusOf("evt_second")]).toEqual(["SYNCED", "PENDING"]);
+  });
+
+  it("settles a recovered conflict, whose replay the server ran under a fresh event id", async () => {
+    await editProduct("evt_price", "srv_product", 55);
+    const event = (await dexieDB.sync_outbox.get("evt_price"))!;
+
+    expect(await applyRecoveredSyncEventResult(event, accepted("evt_price:recovery:2", { productId: "srv_product" }) as never)).toBe(true);
+    expect(await statusOf("evt_price")).toBe("SYNCED");
+  });
 
   it.each([["evt_first", "evt_second"], ["evt_second", "evt_first"]])(
     "settles only %s when two edits to one product are queued and only it is acknowledged",
