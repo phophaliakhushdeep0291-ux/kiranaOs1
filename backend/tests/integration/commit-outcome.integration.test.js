@@ -4,8 +4,9 @@
  * Prisma 5.14 resolved it when COMMIT failed, so a sale that was never saved was
  * answered as saved and the till dropped its only copy. See src/lib/commit-outcome.js.
  *
- * Every failure here is a real one. A temporary deferred trigger runs inside
- * COMMIT and raises an error, waits on a lock this test holds, or marks the reply.
+ * Every failure here is a real one. A temporary trigger runs inside COMMIT and
+ * raises an error, waits on a lock this test holds, or marks the reply. It stays
+ * inside COMMIT even when a transaction ends with SET CONSTRAINTS ALL IMMEDIATE.
  * The app reaches PostgreSQL through a relay in this file, which can lose the
  * reply to a COMMIT that succeeded. Nothing sleeps for a guessed time.
  */
@@ -35,8 +36,9 @@ if (isSqliteTestDatabaseUrl(TEST_DATABASE_URL)) {
   process.env.DATABASE_URL = relayed.toString();
 
   const ctx = await createIntegrationContext();
-  const { default: db, PrismaClient } = await import("../../src/db.js");
-  const { serializableTransaction } = await import("../../src/lib/transactions.js");
+  const { default: db, Prisma, PrismaClient } = await import("../../src/db.js");
+  const { confirmInteractiveCommits } = await import("../../src/lib/commit-outcome.js");
+  const { isWriteConflict, serializableTransaction } = await import("../../src/lib/transactions.js");
 
   // Its own direct connection: it must see the truth while the app's is broken.
   const direct = new URL(TEST_DATABASE_URL);
@@ -54,7 +56,8 @@ if (isSqliteTestDatabaseUrl(TEST_DATABASE_URL)) {
     await db.$disconnect();
   });
   after(async () => {
-    await observer.$executeRawUnsafe(`DROP FUNCTION IF EXISTS "${PROBE}"() CASCADE`);
+    for (const name of [PROBE, `${PROBE}_queue`]) await observer.$executeRawUnsafe(`DROP FUNCTION IF EXISTS "${name}"() CASCADE`);
+    await observer.$executeRawUnsafe(`DROP TABLE IF EXISTS "${PROBE}"`);
     await observer.$disconnect();
     await ctx.close();
     await relay.close();
@@ -62,22 +65,41 @@ if (isSqliteTestDatabaseUrl(TEST_DATABASE_URL)) {
 
   // ── Making COMMIT fail ────────────────────────────────────────────────────
 
-  /** `action` runs inside the COMMIT of any transaction that writes to `table`. */
+  /**
+   * `action` runs inside the COMMIT of any transaction that writes to `table`.
+   *
+   * Two steps, because SET CONSTRAINTS ALL IMMEDIATE fires deferred triggers in a
+   * statement before COMMIT. The first trigger then only queues the action, on a
+   * constraint it defers again, and that one is left for COMMIT itself.
+   */
   async function duringCommit(table, action) {
     await disarm();
+    await observer.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS "${PROBE}" (action text NOT NULL)`);
     await observer.$executeRawUnsafe(`
       CREATE OR REPLACE FUNCTION "${PROBE}"() RETURNS trigger AS $probe$
       BEGIN
-        IF TG_ARGV[0] = 'wait' THEN PERFORM pg_advisory_xact_lock(${HOLD_KEY});
-        ELSIF TG_ARGV[0] = 'lose reply' THEN RAISE NOTICE '${LOST_REPLY}';
-        ELSE RAISE EXCEPTION 'forced COMMIT failure' USING ERRCODE = TG_ARGV[0];
+        IF NEW.action = 'wait' THEN PERFORM pg_advisory_xact_lock(${HOLD_KEY});
+        ELSIF NEW.action = 'lose reply' THEN RAISE NOTICE '${LOST_REPLY}';
+        ELSE RAISE EXCEPTION 'forced COMMIT failure' USING ERRCODE = NEW.action;
         END IF;
         RETURN NULL;
       END;
       $probe$ LANGUAGE plpgsql`);
     await observer.$executeRawUnsafe(`
+      CREATE OR REPLACE FUNCTION "${PROBE}_queue"() RETURNS trigger AS $probe$
+      BEGIN
+        SET CONSTRAINTS "${PROBE}_in_commit" DEFERRED;
+        INSERT INTO "${PROBE}" VALUES (TG_ARGV[0]);
+        RETURN NULL;
+      END;
+      $probe$ LANGUAGE plpgsql`);
+    await observer.$executeRawUnsafe(`DROP TRIGGER IF EXISTS "${PROBE}_in_commit" ON "${PROBE}"`);
+    await observer.$executeRawUnsafe(`
+      CREATE CONSTRAINT TRIGGER "${PROBE}_in_commit" AFTER INSERT ON "${PROBE}"
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "${PROBE}"()`);
+    await observer.$executeRawUnsafe(`
       CREATE CONSTRAINT TRIGGER "${PROBE}" AFTER INSERT OR UPDATE ON "${table}"
-      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "${PROBE}"('${action}')`);
+      DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "${PROBE}_queue"('${action}')`);
     probedTable = table;
   }
 
@@ -209,6 +231,26 @@ if (isSqliteTestDatabaseUrl(TEST_DATABASE_URL)) {
     assert.equal(await savedName(supplier), "before");
   });
 
+  test("an error in a statement another layer adds before COMMIT is not taken for a failed COMMIT", async () => {
+    const supplier = await supplierNamed("before");
+    const layered = new PrismaClient({ log: [] });
+    const runTransaction = layered.$transaction.bind(layered);
+    layered.$transaction = (work, options) => runTransaction(async (tx) => {
+      const value = await work(tx);
+      await tx.$executeRawUnsafe("DO $$ BEGIN RAISE EXCEPTION 'deadlock detected' USING ERRCODE = '40P01'; END $$");
+      return value;
+    }, options);
+    confirmInteractiveCommits(layered, Prisma);
+    try {
+      let attempts = 0;
+      await assert.rejects(serializableTransaction((tx) => { attempts += 1; return rename(supplier)(tx); }, { client: layered }), isWriteConflict);
+      assert.equal(attempts, 3, "a write conflict is retried, whichever statement met it");
+      assert.equal(await savedName(supplier), "before");
+    } finally {
+      await layered.$disconnect();
+    }
+  });
+
   describe("what already worked is unchanged", () => {
     test("a serialization failure at COMMIT is still a write conflict, and still retried", async () => {
       const supplier = await supplierNamed("before");
@@ -298,6 +340,7 @@ if (isSqliteTestDatabaseUrl(TEST_DATABASE_URL)) {
         changes,
         push: (event) => ctx.post("/api/sync/push", { events: [event] }, auth),
         serverRecord: (eventId) => observer.offlineSyncEvent.findUniqueOrThrow({ where: { shopId_eventId: { shopId, eventId } } }),
+        idMappings: () => observer.syncIdMapping.count({ where: { shopId } }),
         /** What two minutes do to an event whose first request died with the database. */
         abandonFirstAttempt: (eventId) => observer.offlineSyncEvent.update({
           where: { shopId_eventId: { shopId, eventId } }, data: { updatedAt: new Date(Date.now() - 60 * 60_000) },
@@ -306,24 +349,40 @@ if (isSqliteTestDatabaseUrl(TEST_DATABASE_URL)) {
     }
     const nothing = (once) => Object.fromEntries(Object.keys(once).map((key) => [key, 0]));
 
+    /** The event and mapping rows are written after the change's own transaction, so they can make its loss permanent. */
+    async function assertRefusedThenSavedOnce(till, kind, event, response) {
+      const { effect, once } = till.changes[kind];
+      const [refused] = assertSuccess(response).results;
+      assert.deepEqual(await effect(), nothing(once), "COMMIT failed, so nothing was saved");
+      assert.equal(refused.success, false, `the server answered "${refused.status}" for a ${kind} it did not save`);
+      assert.equal(refused.status, "failed");
+      assert.equal(refused.result.retryable, true);
+      assert.equal((await till.serverRecord(event.eventId)).status, "failed");
+      assert.equal(await till.idMappings(), 0, "no server id for something that does not exist");
+
+      await disarm();
+      const [accepted] = assertSuccess(await till.push(event)).results;
+      assert.equal(accepted.status, "synced", JSON.stringify(accepted));
+      assert.deepEqual(await effect(), once);
+    }
+
+    test("sale: the connection killed during COMMIT, then saved once by the retry", async () => {
+      const till = await openTill();
+      const event = { eventId: unique("event-killed"), ...till.changes.sale.event };
+      const held = await holdCommit("Bill", () => till.push(event));
+      await observer.$queryRaw`SELECT pg_terminate_backend(${held.pid}::int)`;
+      const response = await held.result;
+      await releaseCommits();
+      await assertRefusedThenSavedOnce(till, "sale", event, response);
+    });
+
     for (const kind of ["sale", "purchase", "expense", "udhar payment"]) {
       test(`${kind}: not saved, so not acknowledged, then saved once by the retry`, async () => {
         const till = await openTill();
-        const { table, event: change, effect, once } = till.changes[kind];
+        const { table, event: change } = till.changes[kind];
         const event = { eventId: unique(`event-${change.type}`), ...change };
         await duringCommit(table, "53100");
-
-        const [refused] = assertSuccess(await till.push(event)).results;
-        assert.deepEqual(await effect(), nothing(once), "COMMIT failed, so nothing was saved");
-        assert.equal(refused.success, false, `the server answered "${refused.status}" for a ${kind} it did not save`);
-        assert.equal(refused.status, "failed");
-        assert.equal(refused.result.retryable, true);
-        assert.equal((await till.serverRecord(event.eventId)).status, "failed");
-
-        await disarm();
-        const [accepted] = assertSuccess(await till.push(event)).results;
-        assert.equal(accepted.status, "synced", JSON.stringify(accepted));
-        assert.deepEqual(await effect(), once);
+        await assertRefusedThenSavedOnce(till, kind, event, await till.push(event));
       });
 
       test(`${kind}: saved but unconfirmed, and the retry does not save it twice`, async () => {

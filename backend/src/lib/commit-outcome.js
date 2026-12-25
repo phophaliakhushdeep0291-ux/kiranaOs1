@@ -10,22 +10,24 @@ import { setTimeout as delay } from "node:timers/promises";
  * dropped its only copy, and sending the sale again was answered "already synced".
  * Prisma fixed that part in 6.3.0 (github.com/prisma/prisma/issues/17303).
  *
- * No Prisma version covers the second way. When a callback swallows a database
- * error, PostgreSQL has already abandoned the transaction and answers COMMIT with
- * a rollback, which is not an error at all.
+ * There is a second way, which Prisma 6.3.1 still has. When a callback swallows a
+ * database error, PostgreSQL has already abandoned the transaction and answers
+ * COMMIT with a rollback, which is not an error at all.
  *
  * So, for every interactive transaction:
  *
- * 1. The last statement asks for the transaction's id. An abandoned transaction
- *    refuses it, which closes the second way. This is the only added cost: one
- *    round trip.
+ * 1. After the callback, one statement asks for the transaction's id. An abandoned
+ *    transaction refuses it, which closes the second way. This is the only added
+ *    cost: one round trip.
  * 2. A failure the engine reports for COMMIT is thrown.
  * 3. Only then is PostgreSQL asked what became of that id, because an error does
  *    not always mean "not saved": the reply to a successful COMMIT can be lost.
  *    Saved returns the callback's value. Anything else throws a 503, which the
  *    till's sync engine keeps and sends again.
  *
- * Installed by db.js for PostgreSQL only.
+ * Installed by db.js for PostgreSQL only, as the outermost layer around
+ * `$transaction`: a layer that adds its own statements before COMMIT goes inside,
+ * and an error in one of those is an ordinary error, passed on unchanged.
  */
 
 // Long enough to outlast a dropped connection or a COMMIT that is still being
@@ -47,7 +49,7 @@ export class CommitOutcomeError extends Error {
 }
 
 export function confirmInteractiveCommits(client, Prisma) {
-  throwUncodedEngineErrors(client, Prisma);
+  const commitErrors = reportEngineErrors(client, Prisma);
   const runTransaction = client.$transaction.bind(client);
 
   client.$transaction = (work, options) => (
@@ -58,17 +60,15 @@ export function confirmInteractiveCommits(client, Prisma) {
   async function runConfirmed(work, options) {
     let value;
     let transactionId = null;
-    let committing = false;
     try {
       return await runTransaction(async (tx) => {
         value = await work(tx);
         // Null when nothing was written.
         [{ id: transactionId }] = await tx.$queryRaw`SELECT pg_current_xact_id_if_assigned()::text AS id`;
-        committing = true;
         return value;
       }, options);
     } catch (error) {
-      if (!committing || KNOWN_NOT_SAVED.has(error?.code)) throw error;
+      if (!commitErrors.has(error) || KNOWN_NOT_SAVED.has(error.code)) throw error;
       const outcome = transactionId ? await transactionOutcome(client, transactionId) : "aborted";
       if (outcome === "committed") return value;
       if (outcome === "aborted") {
@@ -80,23 +80,33 @@ export function confirmInteractiveCommits(client, Prisma) {
 }
 
 /**
- * The check Prisma 6.3.0 added, on the engine this client already has. It also
- * covers BEGIN, where the same silence would run the callback outside any
- * transaction. Delete this function when Prisma is upgraded past 6.3.0.
+ * Throws every failure the engine reports for BEGIN and COMMIT, and returns the
+ * set of errors that came from COMMIT itself.
+ *
+ * The check on `message` is the one Prisma 6.3.0 added, on the engine this client
+ * already has. It matters for BEGIN too, where the same silence would run the
+ * callback outside any transaction.
  */
-function throwUncodedEngineErrors(client, Prisma) {
+function reportEngineErrors(client, Prisma) {
   const engine = client._engine;
   if (typeof engine?.transaction !== "function") {
     throw new Error("This Prisma version runs transactions differently. Update src/lib/commit-outcome.js before using it, or a failed COMMIT may be answered as saved.");
   }
+  const commitErrors = new WeakSet();
   const runStep = engine.transaction.bind(engine);
-  engine.transaction = async (...step) => {
-    const response = await runStep(...step);
-    if (typeof response?.message === "string") {
-      throw new Prisma.PrismaClientUnknownRequestError(response.message, { clientVersion: Prisma.prismaVersion.client });
+  engine.transaction = async (step, ...details) => {
+    try {
+      const response = await runStep(step, ...details);
+      if (typeof response?.message === "string") {
+        throw new Prisma.PrismaClientUnknownRequestError(response.message, { clientVersion: Prisma.prismaVersion.client });
+      }
+      return response;
+    } catch (error) {
+      if (step === "commit") commitErrors.add(error);
+      throw error;
     }
-    return response;
   };
+  return commitErrors;
 }
 
 /** "committed", "aborted", or "unknown" when PostgreSQL cannot say in time. */
