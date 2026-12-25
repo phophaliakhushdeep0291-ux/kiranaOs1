@@ -1,0 +1,207 @@
+== fresh databases
+DROP DATABASE
+DROP DATABASE
+CREATE DATABASE
+CREATE DATABASE
+== migrations on source
+All migrations have been successfully applied.
+== per-shop drill, 12 months (also seeds the source)
+exit 0
+{"type":"backup_drill","status":"passed","seed":20260808,"durationSeconds":15.5,"restoreDurationSeconds":0.798,"bills":216,"records":4032,"totalSalesPaise":"7767200","gstTotalPaise":"683097","tablesReconciled":108}
+== second shop: synced credit sale, two tills
+{
+  "type": "till_client",
+  "phase": "seed",
+  "status": "passed",
+  "serverReadyMs": 1112,
+  "syncFeedTriggersVerifiedAtStartup": true,
+  "firstPush": {
+    "received": 1,
+    "synced": 1,
+    "duplicates": 0,
+    "failed": 0,
+    "conflicts": 0,
+    "retryable": 0
+  },
+  "tillBAck": {
+    "device_id": "drill-till-b",
+    "accepted": true,
+    "stale_ack_ignored": false,
+    "applied_server_seq": "3140",
+    "server_seq": "3140",
+    "lag": "0",
+    "acknowledged_at": "2026-12-25T10:30:14.260Z"
+  },
+  "facts": {
+    "bills": 1,
+    "payments": 1,
+    "ledgerRows": 5,
+    "stock": 97,
+    "customerDuePaise": "6003",
+    "lastBillNumber": 1,
+    "maxSeq": "3140"
+  },
+  "trialBalance": {
+    "status": "balanced",
+    "totalDebitPaise": 17655,
+    "totalCreditPaise": 17655,
+    "differencePaise": 0
+  },
+  "cursorAtBackup": "3140"
+}
+exit 0
+== facts of the source
+exit 0 lines      263
+== whole-database backup and restore
+exit 0
+{
+ "status": "passed",
+ "startedAt": "2026-12-25T10:30:14.762Z",
+ "completedAt": "2026-12-25T10:30:17.526Z",
+ "durationMs": 2764,
+ "commit": "cb4957308b19c26f3e0f7cc6adec8cb4cb4283cd",
+ "backendDirty": false,
+ "backup": {
+  "format": "custom",
+  "filename": "kiranaos-dr-752943e9-3e3a-44d1-8ddc-3695f5411e55.dump",
+  "bytes": 823486,
+  "sha256": "32e9f4d326888803ee4f1846a84b26a2197236b531e65199d32c2b67f1e1a113",
+  "generatedByThisProof": true,
+  "retainedAfterProof": true
+ },
+ "fidelity": {
+  "tableCount": 148,
+  "totalRows": "7400",
+  "migrationRows": "147",
+  "businessWorkloadVerified": true,
+  "exactMatch": true,
+  "contentHashesMatched": true
+ },
+ "stagesMs": {
+  "source-snapshot": 205,
+  "create-backup": 271,
+  "reset-restore-schema": 22,
+  "restore-backup": 1163,
+  "exact-restore-fidelity": 0,
+  "money-paise-reconciliation": 689
+ }
+}
+== facts of the restored copy, compared
+exit 0
+IDENTICAL:      263 facts
+== can the comparison fail?
+comparing against database artha_test_21_restore
+DETECTED one paise added to one customer's due
+    176c176
+    < customer_due.cmy2un7kt0000jvf8wn654xvi.Drill Customer | 6003
+    ---
+    > customer_due.cmy2un7kt0000jvf8wn654xvi.Drill Customer | 6004
+    existing row-content check: RESTORE_FIDELITY_MISMATCH Customer
+DETECTED one sync trigger disabled
+    232c232
+    < trigger.Bill.sync_bill_change | enabled=O def=2ae86c23c4c553fbdc0e759dff0a19f8
+    ---
+    > trigger.Bill.sync_bill_change | enabled=D def=2ae86c23c4c553fbdc0e759dff0a19f8
+    existing row-content check: no difference seen
+DETECTED sync sequence moved back by one
+    246c246
+    < sequence.ChangeLog_seq | last_value=3140 is_called=t
+    ---
+    > sequence.ChangeLog_seq | last_value=3139 is_called=t
+    existing row-content check: no difference seen
+PASSED: every change was detected and every undo matched the source again
+exit 0
+== source: one sale after the backup
+{
+  "type": "till_client",
+  "phase": "late",
+  "status": "passed",
+  "serverReadyMs": 1329,
+  "syncFeedTriggersVerifiedAtStartup": true,
+  "lateSale": {
+    "received": 1,
+    "synced": 1,
+    "duplicates": 0,
+    "failed": 0,
+    "conflicts": 0,
+    "retryable": 0
+  },
+  "cursorAfterLateSale": "3147",
+  "facts": {
+    "bills": 2,
+    "payments": 2,
+    "ledgerRows": 10,
+    "stock": 94,
+    "customerDuePaise": "12006",
+    "lastBillNumber": 2,
+    "maxSeq": "3147"
+  }
+}
+exit 0
+== restored copy, freshly started server
+{
+  "type": "till_client",
+  "phase": "restored",
+  "status": "passed",
+  "serverReadyMs": 1485,
+  "syncFeedTriggersVerifiedAtStartup": true,
+  "shopEqualsBackupPoint": true,
+  "trialBalance": {
+    "status": "balanced",
+    "totalDebitPaise": 17655,
+    "totalCreditPaise": 17655,
+    "differencePaise": 0
+  },
+  "replay": {
+    "summary": {
+      "received": 1,
+      "synced": 0,
+      "duplicates": 1,
+      "failed": 0,
+      "conflicts": 0,
+      "retryable": 0
+    },
+    "resultStatus": "duplicate"
+  },
+  "replayChangedNothing": true,
+  "nextSale": {
+    "summary": {
+      "received": 1,
+      "synced": 1,
+      "duplicates": 0,
+      "failed": 0,
+      "conflicts": 0,
+      "retryable": 0
+    },
+    "cursorBefore": "3140",
+    "changesDelivered": 5,
+    "billsDelivered": 1,
+    "facts": {
+      "bills": 2,
+      "payments": 2,
+      "ledgerRows": 10,
+      "stock": 94,
+      "customerDuePaise": "12006",
+      "lastBillNumber": 2,
+      "maxSeq": "3147"
+    }
+  },
+  "trialBalanceAfterNewSale": {
+    "status": "balanced",
+    "totalDebitPaise": 35310,
+    "totalCreditPaise": 35310,
+    "differencePaise": 0
+  },
+  "tillAheadOfRestoredServer": {
+    "tillCursor": "3147",
+    "serverSeq": "3147",
+    "httpStatus": 200,
+    "changesDelivered": 0,
+    "newSaleDelivered": false
+  },
+  "sameTillAfterRaisingDataEpoch": {
+    "httpStatus": 409,
+    "code": "DEVICE_REBOOTSTRAP_REQUIRED"
+  }
+}
+exit 0

@@ -1,0 +1,263 @@
+Output format is unaligned.
+Field separator is " | ".
+BEGIN
+SET
+rows.AccountantAccess | 0
+rows.AccountingDocument | 0
+rows.AccountingDocumentEvent | 0
+rows.AccountingPeriod | 0
+rows.ActivityAggregate | 0
+rows.ActivityEvent | 0
+rows.AiActionLog | 0
+rows.AuditBaseline | 0
+rows.AuditCase | 0
+rows.AuditCaseFinding | 0
+rows.AuditEvaluation | 0
+rows.AuditEvidence | 0
+rows.AuditEvidenceRequirement | 0
+rows.AuditFinding | 0
+rows.AuditFindingRule | 0
+rows.AuditFindingStatusHistory | 0
+rows.AuditLog | 297
+rows.AuditReview | 0
+rows.AuditRule | 0
+rows.AuditRun | 0
+rows.AuthToken | 0
+rows.BackupArtifact | 2
+rows.BankReconciliationAllocation | 0
+rows.BankReconciliationEvent | 0
+rows.BankStatementImport | 0
+rows.BankStatementTransaction | 0
+rows.Bill | 217
+rows.BillCounter | 2
+rows.BillItem | 217
+rows.BillItemAddon | 0
+rows.BillItemLotAllocation | 0
+rows.BinPlacement | 0
+rows.BookList | 0
+rows.BookListItem | 0
+rows.ChangeLog | 3140
+rows.ChannelSettlementEvent | 0
+rows.ChannelSettlementImport | 0
+rows.ChannelSettlementRow | 0
+rows.ChartOfAccount | 50
+rows.ComplianceDocument | 0
+rows.Customer | 7
+rows.CustomerOrder | 0
+rows.DailyClosingSnapshot | 0
+rows.Device | 3
+rows.DeviceCommand | 0
+rows.DeviceHealthSnapshot | 0
+rows.DeviceLicense | 3
+rows.DeviceReplacementChallenge | 0
+rows.DishRecipeComponent | 0
+rows.ErrorEvent | 0
+rows.ErrorGroup | 0
+rows.Expense | 0
+rows.FinancialLedger | 1271
+rows.FootwearSizeProfile | 0
+rows.FurnitureOrder | 0
+rows.FurnitureOrderItem | 0
+rows.FurnitureOrderPayment | 0
+rows.GiftCard | 0
+rows.GiftCardTransaction | 0
+rows.IntegrationApiKey | 0
+rows.InventoryLot | 0
+rows.JournalEntry | 245
+rows.JournalLine | 1271
+rows.KioskTerminal | 0
+rows.KitchenTicket | 0
+rows.LocationStock | 0
+rows.LoyaltyAccount | 0
+rows.LoyaltyProgram | 0
+rows.LoyaltyTransaction | 0
+rows.ManufacturingBom | 0
+rows.ManufacturingBomItem | 0
+rows.MenuAddonGroup | 0
+rows.MenuAddonOption | 0
+rows.MenuComboComponent | 0
+rows.Offer | 0
+rows.OfflineSyncEvent | 1
+rows.OnboardingPurchase | 0
+rows.PartCrossReference | 0
+rows.PartFitment | 0
+rows.Payment | 179
+rows.PaymentProviderConnection | 0
+rows.PaymentProviderEvent | 0
+rows.PaymentTransaction | 0
+rows.Plan | 4
+rows.Prescription | 0
+rows.PrescriptionItem | 0
+rows.PricingDecisionEvent | 0
+rows.PricingRule | 0
+rows.Product | 9
+rows.ProductAddonGroup | 0
+rows.ProductSellingUnit | 9
+rows.ProductUnit | 0
+rows.ProductionConsumption | 0
+rows.ProductionOutput | 0
+rows.ProductionRun | 0
+rows.PurchaseHistory | 18
+rows.PurchaseOrder | 0
+rows.PurchaseOrderItem | 0
+rows.PurchaseReceipt | 0
+rows.PurchaseReceiptItem | 0
+rows.PurchaseReturn | 0
+rows.PurchaseReturnItem | 0
+rows.ReminderDeliveryEvent | 0
+rows.ReminderLog | 0
+rows.ReminderTemplate | 0
+rows.RentalBooking | 0
+rows.RentalBookingItem | 0
+rows.ReportExportJob | 0
+rows.RestaurantGuestRequest | 0
+rows.RestaurantMarketplaceCommand | 0
+rows.RestaurantMarketplaceConnection | 0
+rows.RestaurantMarketplaceEvent | 0
+rows.RestaurantMarketplaceOrder | 0
+rows.RestaurantTable | 0
+rows.RetailPaymentIntent | 0
+rows.Session | 3
+rows.Shop | 2
+rows.ShopMaintenanceLock | 0
+rows.StaffShift | 0
+rows.StockCountLine | 0
+rows.StockCountSession | 0
+rows.StockLedger | 244
+rows.StockTransfer | 0
+rows.StockTransferItem | 0
+rows.StockTransferLotAllocation | 0
+rows.StorageBin | 0
+rows.StoreLocation | 2
+rows.Subscription | 2
+rows.Supplier | 3
+rows.SupportRequest | 0
+rows.SupportSession | 0
+rows.SyncCommand | 0
+rows.SyncConflict | 0
+rows.SyncIdMapping | 1
+rows.TableReservation | 0
+rows.TallyPost | 0
+rows.TesterUnit | 0
+rows.TradeDispatch | 0
+rows.TradeOrder | 0
+rows.TradeOrderAllocation | 0
+rows.TradeOrderItem | 0
+rows.TransferDocumentCounter | 0
+rows.UdharLedger | 49
+rows.User | 2
+rows.UserLocationAccess | 0
+rows.WebhookDelivery | 0
+rows.WebhookEndpoint | 0
+rows._prisma_migrations | 147
+stock.cmy2umup100005cmciv10fraz.Aashirvaad Atta 5kg | 595
+stock.cmy2umup100005cmciv10fraz.Amul Butter 100g | 492
+stock.cmy2umup100005cmciv10fraz.Colgate 200g | 527
+stock.cmy2umup100005cmciv10fraz.Fortune Oil 1L | 531
+stock.cmy2umup100005cmciv10fraz.Maggi 12-pack | 569
+stock.cmy2umup100005cmciv10fraz.Parle-G 800g | 493
+stock.cmy2umup100005cmciv10fraz.Surf Excel 1kg | 514
+stock.cmy2umup100005cmciv10fraz.Tata Salt 1kg | 549
+stock.cmy2un7kt0000jvf8wn654xvi.Drill Rice | 97
+stock_ledger_net.cmy2umup100005cmciv10fraz | 4270
+stock_ledger_net.cmy2un7kt0000jvf8wn654xvi | 97
+bills.cmy2umup100005cmciv10fraz.active | count=216 total=7767200 paid=6425600 due=1341600
+bills.cmy2un7kt0000jvf8wn654xvi.active | count=1 total=10005 paid=4002 due=6003
+payments.cmy2umup100005cmciv10fraz.bank | 2043900
+payments.cmy2umup100005cmciv10fraz.cash | 2599500
+payments.cmy2umup100005cmciv10fraz.upi | 1782200
+payments.cmy2un7kt0000jvf8wn654xvi.cash | 4002
+customer_due.cmy2umup100005cmciv10fraz.Anita Sharma | 62496
+customer_due.cmy2umup100005cmciv10fraz.Gurpreet Singh | 245004
+customer_due.cmy2umup100005cmciv10fraz.Imran Khan | 108800
+customer_due.cmy2umup100005cmciv10fraz.Lakshmi Iyer | 78756
+customer_due.cmy2umup100005cmciv10fraz.Ramesh Kumar | 260100
+customer_due.cmy2umup100005cmciv10fraz.Sita Devi | 91812
+customer_due.cmy2un7kt0000jvf8wn654xvi.Drill Customer | 6003
+supplier.cmy2umup100005cmciv10fraz.Jodhpur Wholesale | billed=4003800 paid=2963100 due=1040700
+supplier.cmy2umup100005cmciv10fraz.Marwar Traders | billed=2052200 paid=1847000 due=205200
+supplier.cmy2umup100005cmciv10fraz.Rajasthan FMCG | billed=2154500 paid=1932500 due=222000
+trial_balance.cmy2umup100005cmciv10fraz.1000 | debit=3094132 credit=6742600
+trial_balance.cmy2umup100005cmciv10fraz.1010 | debit=1782200 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.1020 | debit=2043900 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.1030 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.1100 | debit=1341600 credit=494632
+trial_balance.cmy2umup100005cmciv10fraz.1110 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.1200 | debit=8210500 credit=6988200
+trial_balance.cmy2umup100005cmciv10fraz.1300 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.2000 | debit=0 credit=1467900
+trial_balance.cmy2umup100005cmciv10fraz.2100 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.2200 | debit=0 credit=683097
+trial_balance.cmy2umup100005cmciv10fraz.2210 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.2300 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.2400 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.2410 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.2420 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.2900 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.3000 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.3100 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.4000 | debit=683097 credit=7767200
+trial_balance.cmy2umup100005cmciv10fraz.4100 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.5000 | debit=6988200 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.6000 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.6100 | debit=0 credit=0
+trial_balance.cmy2umup100005cmciv10fraz.6200 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.1000 | debit=4002 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.1010 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.1020 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.1030 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.1100 | debit=6003 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.1110 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.1200 | debit=0 credit=7650
+trial_balance.cmy2un7kt0000jvf8wn654xvi.1300 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.2000 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.2100 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.2200 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.2210 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.2300 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.2400 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.2410 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.2420 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.2900 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.3000 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.3100 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.4000 | debit=0 credit=10005
+trial_balance.cmy2un7kt0000jvf8wn654xvi.4100 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.5000 | debit=7650 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.6000 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.6100 | debit=0 credit=0
+trial_balance.cmy2un7kt0000jvf8wn654xvi.6200 | debit=0 credit=0
+trial_balance_total.cmy2umup100005cmciv10fraz | debit=24143629 credit=24143629 difference=0
+trial_balance_total.cmy2un7kt0000jvf8wn654xvi | debit=17655 credit=17655 difference=0
+trigger.Bill.sync_bill_change | enabled=O def=2ae86c23c4c553fbdc0e759dff0a19f8
+trigger.BillItem.sync_bill_item_change | enabled=O def=b0f2176232dd07df558f8694c8b77a21
+trigger.Customer.sync_customer_change | enabled=O def=f5476cda0c0486995b9584d5053a4ab6
+trigger.Expense.sync_expense_change | enabled=O def=68408d7c1efa4b65c3066d164a575818
+trigger.Payment.sync_payment_change | enabled=O def=585afcfb3ea7b3be9ccbdbcc571f8c39
+trigger.Product.sync_product_change | enabled=O def=4b4f6773e0c12ccec5f6c4ec9349813f
+trigger.ProductSellingUnit.sync_product_selling_unit_change | enabled=O def=6452db44a3fcba31cb9f9ecae0076181
+trigger.PurchaseHistory.sync_purchasehistory_change | enabled=O def=fc58952dcc63766b6654de06e6d96d49
+trigger.StockLedger.sync_stockledger_change | enabled=O def=cd899c1183e88cc4664b7c9f6d63c00c
+trigger.Supplier.sync_supplier_change | enabled=O def=27b61444f913db0a80a9d313dd10d7a9
+trigger.UdharLedger.sync_udharledger_change | enabled=O def=74217e9bc8b732f2cd95bbd402530022
+function.kirana_log_bill_child | 56d92c05a6256d06e9019901629de439
+function.kirana_log_product_child | 9f8ade3799a9dc1cac11503b9d65dd5a
+function.kirana_log_sync_root | f9ad855aac32b6663da76423a13818fd
+sequence.ChangeLog_seq | last_value=3140 is_called=t
+change_feed.cmy2umup100005cmciv10fraz | rows=3129 max_seq=3129
+change_feed.cmy2un7kt0000jvf8wn654xvi | rows=11 max_seq=3140
+device_cursor.cmy2umup100005cmciv10fraz.integration-device-2BL1WQoECSF8-1798194596997 | applied= status=active epoch=0
+device_cursor.cmy2un7kt0000jvf8wn654xvi.drill-till-a | applied= status=active epoch=0
+device_cursor.cmy2un7kt0000jvf8wn654xvi.drill-till-b | applied=3140 status=active epoch=0
+shop_epoch.cmy2umup100005cmciv10fraz | 1
+shop_epoch.cmy2un7kt0000jvf8wn654xvi | 0
+bill_counter.cmy2umup100005cmciv10fraz | bill=216 estimate=0 return=0
+bill_counter.cmy2un7kt0000jvf8wn654xvi | bill=1 estimate=0 return=0
+sync_event.cmy2un7kt0000jvf8wn654xvi.drill-sale-1 | type=CREATE_BILL status=synced attempts=1 result=67e8248b9c4801e6b7158d426d6dc24c
+indexes | count=635 md5=3963a5ac981ad964981ff784761bf952
+constraints | count=1860 md5=2a640263a64c89f05eb8f65fb9f96734
+columns | count=2395 md5=1baa45c8ac565e8b65cd3c60e6e17803
+migrations | count=147 unfinished=0 last=000146_accountant_access
+newest.Bill | 2026-12-25 10:30:14.093
+newest.ChangeLog | seq=3140
+ROLLBACK
