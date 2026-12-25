@@ -176,6 +176,15 @@ export function purchaseMatchKeys(row: MutableRow): string[] {
   ];
 }
 
+/**
+ * A stock movement's quantity in base units: below zero is stock out. The pull gives
+ * a purchase the till's own name for it. One pulled by an earlier release has only
+ * the server's, `changeBaseQty`, and is not sent again until it changes.
+ */
+export function movementBaseQty(row: MutableRow): number {
+  return readNumber(row, ["quantityDelta", "quantity_delta", "changeBaseQty"]);
+}
+
 /** One purchase's money, under every name a screen may read it by. */
 export function purchaseMoneyFields(bill: number, paid: number, due: number, status: unknown): MutableRow {
   return {

@@ -3,7 +3,7 @@ import { mergeSupplierPaymentHistory, supplierPurchaseKeys } from "@/features/co
 import { filterRowsForCurrentScope, offlineDB } from "@/lib/offline/db";
 import { emitLocalDataChanged } from "@/lib/offline/instant-cache";
 import type { SupplierDueRow } from "@/features/core/finance/services/FinancialAggregationService";
-import { purchaseMoneyFields, withLocalPurchaseOverride } from "@/features/core/purchases/sync-guards";
+import { movementBaseQty, purchaseMoneyFields, withLocalPurchaseOverride } from "@/features/core/purchases/sync-guards";
 import { buildOutboxOperation, createOutboxId } from "@/features/core/sync/outbox";
 import { getOfflineScope } from "@/lib/offline/context";
 import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
@@ -289,7 +289,7 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
         const baseUnit = readString(product, ["baseUnit", "base_unit"]) || undefined;
         const enteredUnit = input.enteredUnit || readString(movementMatch.row, ["unit"]) || baseUnit || "piece";
         const newBase = toInventoryBaseQty(input.quantity, enteredUnit, baseUnit);
-        const signedRaw = readNumber(movementMatch.row, ["quantityDelta", "quantity_delta"]);
+        const signedRaw = movementBaseQty(movementMatch.row);
         const oldBase = Math.abs(signedRaw);
         const delta = roundMoney(newBase - oldBase);
         newBaseSigned = signedRaw < 0 ? -newBase : newBase;

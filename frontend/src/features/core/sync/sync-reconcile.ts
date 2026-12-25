@@ -484,8 +484,13 @@ export async function mergeServerChange(
   // nothing else to show that purchase by.
   if (tableName === "purchase_bills" || (tableName === "inventory_movements" && isPurchaseMovement(entity))) {
     Object.assign(entity, serverPurchaseMoney(entity));
+    const edited = existing && isLocalPurchaseOverride(existing);
     // A movement's own create echo still has to give it its server id, below.
-    const pinned = existing && isLocalPurchaseOverride(existing) && !(isCreateEcho && tableName === "inventory_movements");
+    const pinned = edited && !(isCreateEcho && tableName === "inventory_movements");
+    // Screens and edits read the till's own name for a quantity first, so a row made or
+    // edited here would go on showing the old one. That echo is the exception: it has
+    // the quantity as first saved, and an edit is already waiting on top of it.
+    if ("changeBaseQty" in entity && (pinned || !edited)) entity.quantityDelta = entity.quantity_delta = entity.changeBaseQty;
     const localOverrideWins = pinned ||
       (tableName === "purchase_bills" &&
         rowMatchesPurchaseOverride(
