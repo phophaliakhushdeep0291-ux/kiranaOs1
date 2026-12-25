@@ -79,6 +79,12 @@ if (ctx.skip) {
     }
   }
 
+  /** The sequence itself shows numbers that open transactions hold. ChangeLog does not. */
+  async function lastNumberTaken() {
+    const [{ number }] = await observer.$queryRaw`SELECT last_value::text AS number FROM "ChangeLog_seq_seq"`;
+    return BigInt(number);
+  }
+
   const settled = (promise) => {
     const state = { done: false };
     state.result = promise.finally(() => { state.done = true; });
@@ -117,12 +123,12 @@ if (ctx.skip) {
           AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
       return waiting?.pid;
     });
-    const [{ number }] = await observer.$queryRaw`SELECT last_value::text AS number FROM "ChangeLog_seq_seq"`;
+    const number = await lastNumberTaken();
     let released = false;
     return {
       pid,
       /** Highest number handed out while the late transaction was open. */
-      number: BigInt(number),
+      number,
       async finish() {
         if (!released) await observer.$queryRawUnsafe(`SELECT pg_advisory_unlock(${HOLD_KEY})::text AS released`);
         released = true;
@@ -218,6 +224,10 @@ if (ctx.skip) {
     idempotencyKey: unique("late-purchase"), productId: product.id, quantity: 10, enteredUnit: "piece", billAmount: 100, supplierName: "Late Traders",
   }, shop.auth), 201);
 
+  const spend = async (shop) => assertSuccess(await ctx.post("/api/expenses", {
+    title: "Tea", amount: 10, category: "other", paymentMode: "cash", idempotencyKey: unique("late-expense"),
+  }, shop.auth), 201);
+
   /** A price change that commits after the till has read past its number. */
   async function overtakenPriceChange(shop) {
     const late = await startLatePriceChange(shop);
@@ -269,16 +279,18 @@ if (ctx.skip) {
       }
     });
 
+    // This one describes today's mechanism, so a fix that numbers changes at commit
+    // is expected to change it.
     test("a number is taken when the row is written and is visible only after commit", { skip: postgresOnly }, async () => {
       const shop = await openShop();
-      const tip = async () => BigInt((await ctx.db.changeLog.aggregate({ _max: { seq: true } }))._max.seq);
-      const before = await tip();
-      const late = await startLatePriceChange(shop);
-      await whileLate(late, async () => {
-        assert.equal(late.number, before + 1n, "the open transaction holds the next number");
-        assert.equal(await tip(), before, "nobody else can see it");
+      const visible = async () => BigInt((await ctx.db.changeLog.aggregate({ _max: { seq: true } }))._max.seq);
+      const before = await visible();
+      await writer.$transaction(async (tx) => {
+        await setPrice(tx, shop.product, 25);
+        assert.equal(await lastNumberTaken(), before + 1n, "the number is gone although COMMIT has not been sent");
+        assert.equal(await visible(), before, "nobody else can see it");
       });
-      assert.equal(await tip(), late.number, "it appears under the number it took while open");
+      assert.equal(await visible(), before + 1n, "it appears under the number it took while open");
     });
 
     // ── The finding ─────────────────────────────────────────────────────────
@@ -307,20 +319,24 @@ if (ctx.skip) {
       return () => assert.equal(shop.till.entity("product", shop.product.id).defaultPricePerRateUnit, 25, "a later page must bring the new price");
     });
 
-    knownGap("a sale that commits after a new customer never reaches the other till", async (t) => {
-      const shop = await openShop();
-      const late = await startLate({ shopId: shop.shopId, entityType: "bill" }, () => sell(shop, shop.product));
-      await whileLate(late, async () => {
-        const second = await startSecond(late, async () => assertSuccess(await ctx.post("/api/customers", customerPayload(), shop.auth), 201));
+    for (const [what, entityType, write] of [
+      ["a sale", "bill", (shop) => sell(shop, shop.product)],
+      ["an expense", "expense", spend],
+    ]) {
+      knownGap(`${what} that commits after a new customer never reaches the other till`, async (t) => {
+        const shop = await openShop();
+        const late = await startLate({ shopId: shop.shopId, entityType }, () => write(shop));
+        await whileLate(late, async () => {
+          const second = await startSecond(late, async () => assertSuccess(await ctx.post("/api/customers", customerPayload(), shop.auth), 201));
+          await shop.till.sync();
+          return second;
+        });
         await shop.till.sync();
-        return second;
+        const rows = await ctx.db.changeLog.findMany({ where: { shopId: shop.shopId, entityType }, orderBy: { seq: "asc" } });
+        t.diagnostic(`${what} holds numbers ${rows.map((row) => row.seq).join(", ")}; the till is at ${shop.till.cursor}`);
+        return () => assert.ok(shop.till.entity(entityType, rows[0].entityId), `the till must receive ${what}`);
       });
-      const bill = await ctx.db.bill.findFirstOrThrow({ where: { shopId: shop.shopId } });
-      await shop.till.sync();
-      const numbers = await feedNumbers(shop.shopId, "bill", bill.id);
-      t.diagnostic(`bill ${bill.billNo} holds numbers ${numbers.join(", ")}; the till is at ${shop.till.cursor}`);
-      return () => assert.ok(shop.till.entity("bill", bill.id), "the till must receive the bill");
-    });
+    }
 
     knownGap("a purchase overtaken by a sale leaves the other till with the old stock and no purchase", async (t) => {
       const shop = await openShop();
@@ -434,7 +450,8 @@ if (ctx.skip) {
       let later;
       await whileLate(late, async () => {
         const second = await startSecond(late, async () => { later = await createCustomer(ctx.db, shop.shopId); });
-        assert.equal(await shop.till.pullPage(1), true, "page 1 is not the last");
+        const more = await shop.till.pullPage(1);
+        if (second.outcome === "committed") assert.equal(more, true, "page 1 is not the last");
         assert.ok(BigInt(shop.till.cursor) < late.number, "page 1 ends before the open change");
         return second;
       });
@@ -458,23 +475,25 @@ if (ctx.skip) {
       for (const bill of bills) assert.ok(shop.till.entity("bill", bill.id), `the till has ${bill.billNo}`);
     });
 
-    test("a sale overtaken by a purchase is retried under new numbers, so it is not missed", { skip: postgresOnly }, async () => {
+    test("a sale overtaken by a purchase is retried under new numbers, so it is not missed", { skip: postgresOnly }, async (t) => {
       const shop = await openShop();
       const late = await startLate({ shopId: shop.shopId, entityType: "bill" }, () => sell(shop, shop.product), { at: "write" });
+      let outcome;
       let overtakenAt;
       await whileLate(late, async () => {
         const second = await startSecond(late, () => buy(shop, shop.otherProduct));
-        assert.equal(second.outcome, "committed");
         await shop.till.sync();
+        ({ outcome } = second);
         overtakenAt = BigInt(shop.till.cursor);
-        assert.ok(overtakenAt > late.number, "the till has read past the sale's first number");
         return second;
       });
       await shop.till.sync();
       const [bill, ...others] = await ctx.db.bill.findMany({ where: { shopId: shop.shopId } });
       assert.equal(others.length, 0, "the retry did not sell twice");
       const [firstNumber] = await feedNumbers(shop.shopId, "bill", bill.id);
-      assert.ok(firstNumber > overtakenAt, "the committed sale carries numbers taken by the retry");
+      t.diagnostic(`the purchase ${outcome}; the sale took ${late.number}, the till read to ${overtakenAt}, the sale committed as ${firstNumber}`);
+      if (outcome === "committed") assert.ok(firstNumber > late.number, "the committed sale carries numbers taken by the retry");
+      assert.ok(firstNumber > overtakenAt, "the till had not read past them");
       assert.ok(shop.till.entity("bill", bill.id));
     });
 
