@@ -1,13 +1,13 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import type { CompletionDraft } from "./production-run";
 
-const quantity = z.object({ key: z.string().min(1).max(64), amount: z.string().max(32), sellingUnitId: z.string().max(64), inventoryLotId: z.string().max(64).optional() });
+const quantity = z.object({ key: z.string().check(z.minLength(1), z.maxLength(64)), amount: z.string().check(z.maxLength(32)), sellingUnitId: z.string().check(z.maxLength(64)), inventoryLotId: z.optional(z.string().check(z.maxLength(64))) });
 const storedDraft = z.object({
   version: z.literal(1),
   draft: z.object({
-    outputs: z.array(quantity).min(1).max(50), materials: z.record(z.array(quantity).min(1).max(50)),
-    batch: z.string().max(80), manufacturedOn: z.string().max(10), expiresOn: z.string().max(10),
-    qcStatus: z.enum(["passed", "conditional", "failed"]), notes: z.string().max(1000),
+    outputs: z.array(quantity).check(z.minLength(1), z.maxLength(50)), materials: z.record(z.string(), z.array(quantity).check(z.minLength(1), z.maxLength(50))),
+    batch: z.string().check(z.maxLength(80)), manufacturedOn: z.string().check(z.maxLength(10)), expiresOn: z.string().check(z.maxLength(10)),
+    qcStatus: z.enum(["passed", "conditional", "failed"]), notes: z.string().check(z.maxLength(1000)),
   }),
 });
 export type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;

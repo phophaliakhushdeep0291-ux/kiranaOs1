@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import type { Product, ProductInput, ProductSellingUnit } from "@/lib/api/client";
 import { getStoredBusinessType, type BusinessType } from "@/features/core/settings/business-type-store";
 import { BUSINESS_TYPE_DEFS, defaultCategoryFor } from "@/features/core/settings/business-types";
@@ -8,32 +8,32 @@ import { averageCost, baseUnitFor, fromBaseQty, isScaleUnit, sellingUnitCode, se
 import { roundMoney } from "@/lib/money";
 
 const sellingUnitFormSchema = z.object({
-  id: z.string().optional(),
+  id: z.optional(z.string()),
   name: z.string(),
   unitType: z.string(),
   unitCode: z.string(),
-  packSizeValue: z.number().nullable().optional(),
-  packSizeUnit: z.string().nullable().optional(),
+  packSizeValue: z.optional(z.nullable(z.number())),
+  packSizeUnit: z.optional(z.nullable(z.string())),
   conversionToBase: z.number(),
-  barcode: z.string().nullable().optional(),
+  barcode: z.optional(z.nullable(z.string())),
   defaultPrice: z.number(),
-  minimumPrice: z.number().nullable().optional(),
-  maximumPrice: z.number().nullable().optional(),
-  costPrice: z.number().nullable().optional(),
+  minimumPrice: z.optional(z.nullable(z.number())),
+  maximumPrice: z.optional(z.nullable(z.number())),
+  costPrice: z.optional(z.nullable(z.number())),
   // Only meaningful when the product is "per_pack": how many of THIS pack are on
   // the shelf, and the level at which this size alone needs reordering. Pooled
   // products leave them null and keep using the single shared stock number.
-  onHandQty: z.number().nullable().optional(),
-  lowStockThreshold: z.number().nullable().optional(),
+  onHandQty: z.optional(z.nullable(z.number())),
+  lowStockThreshold: z.optional(z.nullable(z.number())),
   // Named here for the same reason the variant values below are: this schema
   // STRIPS anything it does not list, so a reorder level typed against a pack or
   // a size would be silently dropped between the form and the server.
-  reorderLevel: z.number().nullable().optional(),
+  reorderLevel: z.optional(z.nullable(z.number())),
   // Where this row sits on the product's variant axes. Carried through the form
   // explicitly: anything not named here is dropped on save, which would strip
   // every size and colour off a garment the moment it was edited.
-  variantValue1: z.string().nullable().optional(),
-  variantValue2: z.string().nullable().optional(),
+  variantValue1: z.optional(z.nullable(z.string())),
+  variantValue2: z.optional(z.nullable(z.string())),
   isDefault: z.boolean(),
   isActive: z.boolean(),
 });
@@ -44,61 +44,61 @@ const variantAxisFormSchema = z.object({
 });
 
 export const productFormSchema = z.object({
-  name: z.string().trim().min(1, "Product name required"),
-  category: z.string().trim().min(1).default("general"),
-  brand: z.string().trim().optional(),
-  unit: z.string().trim().min(1).default("piece"),
-  packSizeValue: z.coerce.number().positive("Pack size must be greater than zero").default(1),
-  packSizeUnit: z.string().trim().min(1).default("piece"),
-  sellingUnits: z.array(sellingUnitFormSchema).default([]),
+  name: z.string().check(z.trim(), z.minLength(1, "Product name required")),
+  category: z._default(z.string().check(z.trim(), z.minLength(1)), "general"),
+  brand: z.optional(z.string().check(z.trim())),
+  unit: z._default(z.string().check(z.trim(), z.minLength(1)), "piece"),
+  packSizeValue: z._default(z.coerce.number().check(z.positive("Pack size must be greater than zero")), 1),
+  packSizeUnit: z._default(z.string().check(z.trim(), z.minLength(1)), "piece"),
+  sellingUnits: z._default(z.array(sellingUnitFormSchema), []),
   // The size × colour grid. Empty for every ordinary product, which is what
   // keeps a kirana shop's form exactly as it was.
-  variantAxes: z.array(variantAxisFormSchema).max(2).default([]),
+  variantAxes: z._default(z.array(variantAxisFormSchema).check(z.maxLength(2)), []),
   // "pooled": every pack draws on one shared stock number — loose rice, where 1 kg
   // and a 5 kg bag come out of the same sack. "per_pack": each pack is counted and
   // reordered on its own, so the shopkeeper can see WHICH size has run low.
-  packagingMode: z.enum(["pooled", "per_pack"]).default("pooled"),
-  barcode: z.string().trim().optional(),
-  hsn: z.string().trim().optional(),
-  aliasesText: z.string().optional(),
-  mrp: z.coerce.number().min(0).default(0),
-  costPrice: z.coerce.number().min(0).default(0),
-  sellingPrice: z.coerce.number().positive("Selling price required"),
-  gstRate: z.coerce.number().min(0).max(100).default(0),
-  minimumSellingPrice: z.coerce.number().min(0).default(0),
-  retailPrice: z.coerce.number().min(0).default(0),
-  retailFromQuantity: z.coerce.number().min(0).default(1),
-  wholesalePrice: z.coerce.number().min(0).default(0),
-  wholesaleFromQuantity: z.coerce.number().min(0).default(10),
-  stockQuantity: z.coerce.number().min(0).default(0),
-  lowStockAlert: z.coerce.number().min(0).default(0),
-  batchTrackingEnabled: z.boolean().default(false),
+  packagingMode: z._default(z.enum(["pooled", "per_pack"]), "pooled"),
+  barcode: z.optional(z.string().check(z.trim())),
+  hsn: z.optional(z.string().check(z.trim())),
+  aliasesText: z.optional(z.string()),
+  mrp: z._default(z.coerce.number().check(z.gte(0)), 0),
+  costPrice: z._default(z.coerce.number().check(z.gte(0)), 0),
+  sellingPrice: z.coerce.number().check(z.positive("Selling price required")),
+  gstRate: z._default(z.coerce.number().check(z.gte(0), z.lte(100)), 0),
+  minimumSellingPrice: z._default(z.coerce.number().check(z.gte(0)), 0),
+  retailPrice: z._default(z.coerce.number().check(z.gte(0)), 0),
+  retailFromQuantity: z._default(z.coerce.number().check(z.gte(0)), 1),
+  wholesalePrice: z._default(z.coerce.number().check(z.gte(0)), 0),
+  wholesaleFromQuantity: z._default(z.coerce.number().check(z.gte(0)), 10),
+  stockQuantity: z._default(z.coerce.number().check(z.gte(0)), 0),
+  lowStockAlert: z._default(z.coerce.number().check(z.gte(0)), 0),
+  batchTrackingEnabled: z._default(z.boolean(), false),
   // Whether this product's own stock is a number anybody counts. Almost
   // everything a shop sells is, hence the default; a cooked dish is not,
   // because its ingredients are what leave the store room.
-  stockTrackingEnabled: z.boolean().default(true),
+  stockTrackingEnabled: z._default(z.boolean(), true),
   // h | h1 | x | otc, or null for anything that is not a scheduled drug — which
   // is every product until a pharmacy classifies it. Setting h/h1/x is what
   // makes billing demand a prescription for this medicine.
-  drugSchedule: z.enum(["h", "h1", "x", "otc"]).nullable().default(null),
+  drugSchedule: z._default(z.nullable(z.enum(["h", "h1", "x", "otc"])), null),
   // Trade details — the facts this shop type needs and no other does. Held as a
   // bag rather than as named fields because the set changes with the business
   // type; product-attributes.ts is the catalogue that says which keys are real.
   // Values a previous trade left behind ride along here untouched, so re-saving
   // a product after switching shop type cannot silently drop them.
-  attributes: z.record(z.union([z.string(), z.number(), z.boolean()])).default({}),
-  reorderLevel: z.coerce.number().min(0).default(0),
-  description: z.string().trim().max(500).optional(),
-  imageUrl: z.string().optional(),
-  isLooseItem: z.boolean().default(false),
-  isActive: z.boolean().default(true),
-}).superRefine((value, ctx) => {
+  attributes: z._default(z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])), {}),
+  reorderLevel: z._default(z.coerce.number().check(z.gte(0)), 0),
+  description: z.optional(z.string().check(z.trim(), z.maxLength(500))),
+  imageUrl: z.optional(z.string()),
+  isLooseItem: z._default(z.boolean(), false),
+  isActive: z._default(z.boolean(), true),
+}).check(z.superRefine((value, ctx) => {
   if (!value.isLooseItem && ["packet", "pack", "pouch"].includes(value.unit.toLowerCase())) {
     if (!(value.packSizeValue > 0) || !value.packSizeUnit) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["packSizeValue"], message: "Tell us what one packet contains" });
+      ctx.addIssue({ code: "custom", path: ["packSizeValue"], message: "Tell us what one packet contains" });
     }
   }
-});
+}));
 
 export type ProductFormData = z.infer<typeof productFormSchema>;
 

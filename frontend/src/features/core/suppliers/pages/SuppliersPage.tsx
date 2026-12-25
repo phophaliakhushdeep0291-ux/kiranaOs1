@@ -6,7 +6,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,12 +27,12 @@ import { formatMoney } from "@/lib/money";
 // would be frozen in whichever language happened to load first.
 function supplierSchema(message: (key: "nameRequired" | "gstinInvalid") => string) {
   return z.object({
-    name: z.string().min(1, message("nameRequired")),
-    mobile: z.string().optional(),
-    address: z.string().optional(),
+    name: z.string().check(z.minLength(1, message("nameRequired"))),
+    mobile: z.optional(z.string()),
+    address: z.optional(z.string()),
     // Validated here too so a typo is caught at the keyboard, not by the server:
     // the first two digits pick which government receives the input tax credit.
-    gstin: z.string().trim().optional().refine((v) => !v || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v.toUpperCase()), message("gstinInvalid")),
+    gstin: z.optional(z.string().check(z.trim())).check(z.refine((v) => !v || /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v.toUpperCase()), message("gstinInvalid"))),
   });
 }
 type FormData = z.infer<ReturnType<typeof supplierSchema>>;
