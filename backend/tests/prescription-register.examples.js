@@ -165,7 +165,7 @@ assert.throws(() => createPrescriptionSchema.parse({ ...minimal, items: [{ name:
 // A PATCH may leave everything alone, but an items array that is present must
 // still list a medicine — clearing the lines would empty the record silently.
 assert.doesNotThrow(() => updatePrescriptionSchema.parse({}), "an empty correction is allowed");
-assert.throws(() => updatePrescriptionSchema.parse({ items: [] }), /Array must contain at least 1/i);
+assert.throws(() => updatePrescriptionSchema.parse({ items: [] }), /at least one medicine/i);
 assert.doesNotThrow(() => updatePrescriptionSchema.parse({ notes: "Patient allergic to sulpha" }));
 
 console.log("prescription-register: all checks passed");

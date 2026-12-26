@@ -132,7 +132,10 @@ its device (`nudgeDevice`) instead of waiting for the backstop.
 
 **Database triggers populate the incremental feed.** Core mutations write
 `ChangeLog` in the same transaction; a rollback also rolls back its feed entries.
-PostgreSQL installs these through migrations (`000053`, `000076`, `000101`).
+PostgreSQL installs these through migrations (`000053`, `000076`, `000101`, `000147`).
+Its sequences are not commit-ordered, so there the triggers also hold a per-shop lock
+until commit and `src/db.js` numbers a transaction's changes in its last statement;
+`docs/SYNC_LATE_COMMITS.md` says why neither half can go.
 SQLite schema push does not run migrations, so both local setup/reset and the
 test setup explicitly run `backend/scripts/install-sqlite-sync-triggers.js`.
 Use the repository's `db:push` command, not a bare Prisma push. The 10-minute

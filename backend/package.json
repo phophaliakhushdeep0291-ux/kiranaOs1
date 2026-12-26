@@ -146,8 +146,8 @@
     "test:shop-onboarding": "node scripts/run-db-example-tests.js tests/auth-email-recovery.examples.js tests/shop-phone-from-registration.examples.js tests/business-profiles.examples.js tests/business-profile-middleware.examples.js tests/gst-primary-location-inheritance.examples.js tests/plan-enforcement.examples.js tests/subscription-coupon.examples.js tests/bill-whatsapp.examples.js",
     "test:stock-traceability": "node scripts/run-db-example-tests.js tests/stock-ledger-traceability.examples.js tests/purchase-stock-source-link.examples.js tests/stock-purchase-sync-identity.examples.js tests/per-pack-sale-deduction.examples.js tests/product-tier-pricing.examples.js tests/price-above-mrp-refused.examples.js tests/bill-list-carries-what-the-counter-needs.examples.js",
     "test:sync-rejection": "node scripts/run-db-example-tests.js tests/owner-pin-verified-once-per-push.examples.js tests/phase47-udhar-atomic-sync.examples.js tests/validation-message-names-the-field.examples.js tests/sync-pull-role-cursor.examples.js tests/sync-pull-carries-the-same-replica.examples.js tests/plan-lookup-is-not-paid-per-request.examples.js",
-    "test:source-contracts": "node scripts/run-db-example-tests.js tests/layered-source-architecture.examples.js tests/health-deploy-commit.examples.js tests/test-database-guard-path.examples.js tests/restore-fidelity.examples.js tests/general-ledger.examples.js tests/zoned-date-formatter-is-cached.examples.js",
-    "test:sync-feed": "node tests/sync-feed-compaction.examples.js && node scripts/run-db-example-tests.js tests/change-feed-retention.examples.js",
+    "test:source-contracts": "node scripts/run-db-example-tests.js tests/layered-source-architecture.examples.js tests/health-deploy-commit.examples.js tests/test-database-guard-path.examples.js tests/restore-fidelity.examples.js tests/general-ledger.examples.js tests/zoned-date-formatter-is-cached.examples.js tests/validation-contract.examples.js",
+    "test:sync-feed": "node tests/sync-feed-compaction.examples.js && node tests/feed-numbering.examples.js && node scripts/run-db-example-tests.js tests/change-feed-retention.examples.js",
     "index-audit:local": "node scripts/run-index-audit-stack.js",
     "index-audit:postgres": "node scripts/run-index-audit-stack.js --postgres",
     "test:entitlements-db": "node scripts/run-db-example-tests.js tests/free-access-window.examples.js tests/free-window-credit.examples.js",
@@ -169,9 +169,9 @@
     "helmet": "^8.2.0",
     "ioredis": "^5.4.1",
     "jsonwebtoken": "^9.0.2",
-    "openai": "^4.52.7",
+    "openai": "^6.49.0",
     "twilio": "6.0.2",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "overrides": {
     "qs": "6.16.3",

@@ -12,7 +12,7 @@ import {
 } from "@/lib/api/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { formResolver } from "@/lib/form-resolver";
 import { useOfflineStatus } from "@/features/core/sync";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -168,7 +168,7 @@ export default function ProductsPage() {
   const productRows = products.data === undefined ? localProductRows : products.data;
 
   const form = useForm<ProductFormData>({
-    resolver: zodResolver(productFormSchema),
+    resolver: formResolver(productFormSchema),
     defaultValues: productToForm(),
   });
 

@@ -1,5 +1,5 @@
 import { roundMoney } from "@/lib/money";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { ApiClientError } from "@/lib/api/http";
 import { getOfflineScope, nowIso } from "@/lib/offline/context";
 import { createLocalId } from "@/lib/offline/instant-cache";
@@ -57,7 +57,7 @@ export function touchLocalEntity<T extends { id: string; updatedAt?: string; ver
   };
 }
 
-export function validationError(error: z.ZodError): ApiClientError {
+export function validationError(error: z.core.$ZodError): ApiClientError {
   const issue = error.issues[0];
   const base = issue?.message ?? "Invalid input";
   // Name the offending field. A bare "Expected boolean, received number" on a
@@ -71,7 +71,7 @@ export function validationError(error: z.ZodError): ApiClientError {
   return new ApiClientError(message, 400, { message, code: "LOCAL_VALIDATION_FAILED" });
 }
 
-export function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown): T {
+export function parseOrThrow<T>(schema: z.ZodMiniType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (!result.success) throw validationError(result.error);
   return result.data;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { replaySafetyViolations } from '../scripts/replay-safety.js';
 import {
   describeSyncFeedFailure,
   shouldRefuseStartup,
@@ -38,6 +39,22 @@ function run() {
       `${table} is checked at startup but no PostgreSQL migration puts a trigger on it`,
     );
   }
+
+  // The repair hint names one migration, so that one has to restore every table. Its
+  // triggers stay INITIALLY IMMEDIATE: deferred by default, a later migration that
+  // updates and then alters one of these tables fails on "pending trigger events",
+  // and only on a database that has rows.
+  const commitOrder = readFileSync('prisma-postgres/migrations/000147_sync_feed_commit_order/migration.sql', 'utf8');
+  const rollback = readFileSync('ops/sync-feed-commit-order-rollback.sql', 'utf8');
+  for (const table of SYNC_FEED_TABLES) {
+    assert.ok(
+      commitOrder.includes(`AFTER INSERT OR UPDATE OR DELETE ON "${table}" DEFERRABLE INITIALLY IMMEDIATE FOR EACH ROW`),
+      `000147 must put a deferrable, initially immediate trigger on ${table}`,
+    );
+    assert.ok(rollback.includes(`AFTER INSERT OR UPDATE OR DELETE ON "${table}" FOR EACH ROW`), `the rollback must cover ${table}`);
+  }
+  // It is meant to be copied into a new migration, so it has to pass that gate too.
+  assert.deepEqual(replaySafetyViolations('000999_rollback', rollback), []);
 
   // A datasource this cannot inspect must not read as a pass. "We did not look"
   // and "we looked and it was fine" are the two answers the check exists to

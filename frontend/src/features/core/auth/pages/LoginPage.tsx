@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { loginSchema as schema, authValidationKey } from "@/features/core/auth/form-schemas";
 import { useMutation } from "@tanstack/react-query";
 import { useLogin, type AuthResponse } from "@/lib/api/client";

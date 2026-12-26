@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Router } from "wouter";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,10 +23,23 @@ vi.mock("@/features/core/subscription/access", () => ({
 }));
 vi.mock("@/features/core/subscription/local-actions", () => ({ subscriptionRefreshLocalFirst: vi.fn() }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+// The real dialog opens in a portal, which a static render leaves out.
+vi.mock("@/components/ui/dialog", () => {
+  const Passthrough = ({ children }: { children?: ReactNode }) => createElement("div", null, children);
+  return {
+    Dialog: ({ open, children }: { open?: boolean; children?: ReactNode }) => (open ? createElement("div", null, children) : null),
+    DialogContent: Passthrough,
+    DialogDescription: Passthrough,
+    DialogFooter: Passthrough,
+    DialogHeader: Passthrough,
+    DialogTitle: Passthrough,
+  };
+});
 
 import PlansPage from "@/features/core/subscription/pages/PlansPage";
 import SubscriptionPage from "@/features/core/subscription/pages/SubscriptionPage";
 import { SubscriptionStatusBanner } from "@/features/core/subscription/components/SubscriptionStatusBanner";
+import { UpgradeModal } from "@/features/core/subscription/components/UpgradeModal";
 
 const WINDOW_END = "2026-12-31T18:30:00.000Z";
 // The screens read the real clock and change their wording 31 days before the
@@ -64,6 +77,8 @@ function render(page: () => ReturnType<typeof createElement> | null, snapshot: S
   state.snapshot = snapshot;
   return renderToStaticMarkup(createElement(Router, { ssrPath: "/plans" }, createElement(page)));
 }
+
+const CheckoutDialog = () => createElement(UpgradeModal, { open: true, onOpenChange: vi.fn(), targetPlanCode: "growth" });
 
 function pinClock(now: Date) {
   vi.useFakeTimers();
@@ -117,6 +132,25 @@ describe("screens during the launch promotion", () => {
     expect(subscription).toContain("Starts on 1 January 2027");
     expect(subscription).not.toMatch(/<button[^>]*disabled=""/);
     expect(subscription).toContain("Choose a plan now and it starts on 1 January 2027");
+  });
+
+  it("opens a checkout in the last month only, and says when what it sells begins", () => {
+    pinClock(MID_WINDOW);
+    const early = render(CheckoutDialog, snapshotFor(WINDOW_END));
+    pinClock(PRESALE);
+    const presale = render(CheckoutDialog, snapshotFor(WINDOW_END));
+    pinClock(AFTER_WINDOW);
+    const after = render(CheckoutDialog, snapshotFor(null));
+
+    expect(early).toContain("Nothing to pay yet");
+    expect(early).toContain("Everything is free until 1 January 2027.");
+    expect(early).not.toContain("Pay and upgrade");
+    expect(presale).toContain("Starts on 1 January 2027");
+    expect(presale).toContain("Pay and upgrade");
+    expect(presale).not.toContain("Nothing to pay yet");
+    // Bought once the window has shut, a plan starts at once, so no later date is promised.
+    expect(after).toContain("Pay and upgrade");
+    expect(after).not.toContain("Starts on");
   });
 
   it("warns that free access is ending while there is still time to act", () => {
