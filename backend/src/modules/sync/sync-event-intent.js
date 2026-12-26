@@ -1,5 +1,5 @@
 import db from "../../db.js";
-import { toPaise } from "../../utils/money.js";
+import { subtractMoney, toPaise } from "../../utils/money.js";
 import { getEventPayload } from "../../utils/syncRules.js";
 
 // An event that comes back under a known id is either an honest retry or something else.
@@ -12,6 +12,9 @@ import { getEventPayload } from "../../utils/syncRules.js";
 //
 // Refusing an honest retry strands a real sale, which is worse than what this prevents.
 // What cannot be compared is therefore said to be so, and never guessed.
+//
+// A bill can also come back under another event id, or over the counter's own connection, and
+// is then found by its own key. `compareWithSavedBill` asks the same question of that copy.
 
 /**
  * Raise this whenever the rule below changes. It goes on every review and audit entry, to say
@@ -29,6 +32,8 @@ export const SYNC_EVENT_COMPARISON = Object.freeze({
   FIRST_REQUEST_UNREADABLE: "first_request_unreadable",
   /** Alike in all else, but an id names a record this server cannot place. */
   ID_NOT_KNOWN: "id_not_known",
+  /** A saved bill, or a copy of one, without lines to compare. */
+  NO_LINES: "no_lines",
 });
 
 const isRecord = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -148,20 +153,20 @@ const INTENT_BY_TYPE = {
 
 /** The saved records that `ids` may name, each with the id the till gave it. Deleted ones count. */
 const SAVED_RECORDS = {
-  customer: async (shopId, ids) => (await db.customer.findMany({ where: { shopId, id: { in: ids } }, select: { id: true } })),
-  product: async (shopId, ids) => (await db.product.findMany({ where: { shopId, OR: [{ id: { in: ids } }, { clientProductId: { in: ids } }] }, select: { id: true, clientProductId: true } }))
+  customer: async (client, shopId, ids) => (await client.customer.findMany({ where: { shopId, id: { in: ids } }, select: { id: true } })),
+  product: async (client, shopId, ids) => (await client.product.findMany({ where: { shopId, OR: [{ id: { in: ids } }, { clientProductId: { in: ids } }] }, select: { id: true, clientProductId: true } }))
     .map((row) => ({ id: row.id, tillId: row.clientProductId })),
-  bill: async (shopId, ids) => (await db.bill.findMany({ where: { shopId, OR: [{ id: { in: ids } }, { clientBillId: { in: ids } }] }, select: { id: true, clientBillId: true } }))
+  bill: async (client, shopId, ids) => (await client.bill.findMany({ where: { shopId, OR: [{ id: { in: ids } }, { clientBillId: { in: ids } }] }, select: { id: true, clientBillId: true } }))
     .map((row) => ({ id: row.id, tillId: row.clientBillId })),
-  supplier_payment: async (shopId, ids) => (await db.financialLedger.findMany({ where: { shopId, sourceType: "supplier_payment", OR: [{ id: { in: ids } }, { sourceId: { in: ids } }] }, select: { id: true, sourceId: true } }))
+  supplier_payment: async (client, shopId, ids) => (await client.financialLedger.findMany({ where: { shopId, sourceType: "supplier_payment", OR: [{ id: { in: ids } }, { sourceId: { in: ids } }] }, select: { id: true, sourceId: true } }))
     .map((row) => ({ id: row.id, tillId: row.sourceId })),
 };
 
 /** Says of two ids whether they name one record: true, false, or null when this server cannot tell. */
-async function recordMatcher(shopId, kind, ids) {
+async function recordMatcher(client, shopId, kind, ids) {
   const [records, mappings] = await Promise.all([
-    SAVED_RECORDS[kind](shopId, ids),
-    db.syncIdMapping.findMany({ where: { shopId, entityType: kind, localId: { in: ids } }, select: { localId: true, serverId: true } }),
+    SAVED_RECORDS[kind](client, shopId, ids),
+    client.syncIdMapping.findMany({ where: { shopId, entityType: kind, localId: { in: ids } }, select: { localId: true, serverId: true } }),
   ]);
   const saved = new Set(records.map((record) => record.id));
   const mapped = new Map(mappings.map((mapping) => [mapping.localId, mapping.serverId]));
@@ -180,7 +185,7 @@ async function recordMatcher(shopId, kind, ids) {
   };
 }
 
-async function compareRecords(shopId, first, second) {
+async function compareRecords(client, shopId, first, second) {
   const pairs = first.flatMap((record, index) => {
     const other = second[index];
     if (!other) return []; // More lines, or fewer: `items` already differs.
@@ -192,7 +197,7 @@ async function compareRecords(shopId, first, second) {
   const open = pairs.filter((pair) => pair.one && pair.two);
   for (const kind of new Set(open.map((pair) => pair.kind))) {
     const ofKind = open.filter((pair) => pair.kind === kind);
-    const sameRecord = await recordMatcher(shopId, kind, [...new Set(ofKind.flatMap((pair) => [pair.one, pair.two]))]);
+    const sameRecord = await recordMatcher(client, shopId, kind, [...new Set(ofKind.flatMap((pair) => [pair.one, pair.two]))]);
     for (const pair of ofKind) {
       const same = sameRecord(pair.one, pair.two);
       if (same === false) changed.push(pair.field);
@@ -232,7 +237,7 @@ export async function compareWithFirstSyncEvent(shopId, stored, event) {
   if (!second) return answer(SYNC_EVENT_COMPARISON.CHANGED, ["payload"]);
 
   const differs = (one, two) => Object.keys(one ?? {}).filter((field) => JSON.stringify(one[field]) !== JSON.stringify(two[field]));
-  const records = await compareRecords(shopId, first.records, second.records);
+  const records = await compareRecords(db, shopId, first.records, second.records);
   const changed = [
     ...differs(first.fields, second.fields),
     ...differs(first.whenBothNameIt, second.whenBothNameIt).filter((field) => first.whenBothNameIt[field] !== null && second.whenBothNameIt[field] !== null),
@@ -241,4 +246,150 @@ export async function compareWithFirstSyncEvent(shopId, stored, event) {
   if (changed.length > 0) return answer(SYNC_EVENT_COMPARISON.CHANGED, changed);
   if (records.notKnown.length > 0) return answer(SYNC_EVENT_COMPARISON.ID_NOT_KNOWN, records.notKnown);
   return answer(SYNC_EVENT_COMPARISON.SAME);
+}
+
+/**
+ * The saved bill, as the request that made it. Nothing changes these rows afterwards: a cancel
+ * or a delete only marks the bill. The first request itself is no better evidence. A bill made
+ * at the counter has none, and a synced one loses it when old events are cleaned up.
+ *
+ * What the server added is taken off again: loyalty from the discount, and a provider's own
+ * reference from a payment. A line's name and HSN come from the product when it has one, so
+ * they say nothing about what was sent.
+ */
+function requestOfSavedBill(bill) {
+  return {
+    payload: {
+      ...bill,
+      discount: subtractMoney(bill.discount, bill.loyaltyDiscount),
+      loyaltyPointsToRedeem: bill.loyaltyPointsRedeemed,
+      payments: bill.payments.map((payment) => ({
+        mode: payment.mode,
+        amount: payment.amount,
+        retailPaymentIntentId: payment.retailPaymentIntentId,
+        upiReference: payment.mode === "upi" && !payment.retailPaymentIntentId ? payment.providerReference : null,
+      })),
+    },
+  };
+}
+
+const alike = (one, other) => JSON.stringify(one) === JSON.stringify(other);
+/** For a detail that one copy may leave out: it counts when both name it. */
+const contradicts = (one, other) => given(one) !== undefined && given(other) !== undefined && !alike(one, other);
+
+/** The options on a line, in no order; `null` when one was since removed from the menu. */
+function chosenOptions(addons) {
+  if (addons.some(([option]) => !option)) return null;
+  const quantities = new Map();
+  for (const [option, quantity] of addons) quantities.set(option, (quantities.get(option) ?? 0) + quantity);
+  return JSON.stringify([...quantities].sort());
+}
+
+function sameLine(saved, sent) {
+  const packs = ["sellingUnitId", "sellingUnitCode"].map((key) => [saved.line[key], sent.line[key]]);
+  // The server prices a line with options, or from a guest's order, by its own menu.
+  const pricedHere = saved.line.addons.length > 0 || sent.line.guestOrder.some(Boolean);
+  return ["quantity", "enteredUnit", "gstRate"].every((key) => saved.line[key] === sent.line[key])
+    && (pricedHere || saved.line.rate === sent.line.rate)
+    // The server cuts a discount above its line down to the line.
+    && (saved.line.lineDiscount === sent.line.lineDiscount || (saved.free && sent.line.lineDiscount > saved.line.lineDiscount))
+    && !contradicts(chosenOptions(saved.line.addons), chosenOptions(sent.line.addons))
+    && !contradicts(saved.line.trackedUnitId, sent.line.trackedUnitId)
+    // A pack goes by its id or its code, and the server fills one in when none is named.
+    && (packs.some(([one, other]) => one && one === other) || !packs.some(([one, other]) => contradicts(one, other)))
+    && (saved.lots.length === 0 || !sent.lots[0] || saved.lots.includes(sent.lots[0]));
+}
+
+/** Whether two lines sell one product: true, false, or null when this server cannot tell. */
+function sameGoods(saved, sent, sameProduct) {
+  if (saved.product && sent.product) return saved.product === sent.product || sameProduct(saved.product, sent.product);
+  if (saved.product) return false;
+  const named = saved.line.name === sent.line.name;
+  if (!sent.product) return named && !contradicts(saved.line.hsn, sent.line.hsn);
+  // An item typed in by hand, or a product that was since deleted for good.
+  return named ? null : false;
+}
+
+const samePayment = (saved, sent) => saved.mode === sent.mode && saved.amount === sent.amount
+  && !contradicts(saved.upiReference, sent.upiReference) && !contradicts(saved.intent, sent.intent);
+
+/** Gives every row of one list a row of its own in the other. Neither keeps an order that means anything. */
+function pairs(saved, sent, fits) {
+  const takenBy = new Map();
+  const place = (row, tried) => saved.some((candidate) => {
+    if (tried.has(candidate) || !fits(candidate, row)) return false;
+    tried.add(candidate);
+    if (takenBy.has(candidate) && !place(takenBy.get(candidate), tried)) return false;
+    takenBy.set(candidate, row);
+    return true;
+  });
+  return saved.length === sent.length && sent.every((row) => place(row, new Set()));
+}
+
+/** The batch the counter chose for a product. The server takes the last one named for it. */
+function chosenLots(lines, products) {
+  const lots = new Map(lines.flatMap((line, index) => (line.inventoryLotId ? [[products[index], line.inventoryLotId]] : [])));
+  return products.map((product) => (lots.has(product) ? [lots.get(product)] : []));
+}
+
+/**
+ * Compares a copy of a bill with the bill that was saved, however each of them came.
+ *
+ * The till's queue and the counter's own request are built by different code, and each leaves
+ * things out: the queue drops a serial number, a batch and a UPI reference, the counter names
+ * the branch in a header. So the goods, the money, the customer and the kind of bill must be
+ * alike, and any other detail counts when both name it. The keys are not compared: they are
+ * how the bill was found, and the two ways write them differently.
+ *
+ * @param {object} client - the open transaction, or `db`
+ * @param {object} event - what came now: `{ payload }`, with ids of the till or the server
+ */
+export async function compareWithSavedBill(client, shopId, billId, event) {
+  const answer = (outcome, fields = []) => ({ outcome, fields: [...new Set(fields)].sort(), version: SYNC_EVENT_COMPARISON_VERSION });
+  const bill = await client.bill.findFirstOrThrow({
+    where: { id: billId, shopId },
+    include: { items: { include: { addons: true, lotAllocations: true } }, payments: true, giftCardTransactions: { where: { type: "redeem" }, include: { giftCard: true } } },
+  });
+  const [saved, sent] = [createBillIntent(requestOfSavedBill(bill)), createBillIntent(event)];
+  if (!sent || bill.items.length === 0) return answer(SYNC_EVENT_COMPARISON.NO_LINES);
+
+  const idsOf = ({ records }, kind) => records.filter((record) => record.kind === kind).map((record) => text(record.id));
+  const [savedProducts, sentProducts] = [idsOf(saved, "product"), idsOf(sent, "product")];
+  const sentLots = chosenLots(sent.fields.items, sentProducts);
+  const savedLines = saved.fields.items.map((line, index) => ({
+    line,
+    product: savedProducts[index],
+    free: bill.items[index].lineTotal === 0,
+    lots: bill.items.filter((item) => item.productId === savedProducts[index]).flatMap((item) => item.lotAllocations.map((lot) => lot.inventoryLotId)),
+  }));
+  const sentLines = sent.fields.items.map((line, index) => ({ line, product: sentProducts[index], lots: sentLots[index] }));
+
+  const customer = await compareRecords(client, shopId, saved.records.filter(({ kind }) => kind === "customer"), sent.records.filter(({ kind }) => kind === "customer"));
+  const sameProduct = await recordMatcher(client, shopId, "product", [...new Set([...savedProducts, ...sentProducts].filter(Boolean))]);
+  const sameItem = (atLeast) => (one, other) => sameLine(one, other) && atLeast.includes(sameGoods(one, other, sameProduct));
+
+  // The last four of each card, which is all that is kept. One card may pay twice.
+  const cards = (codes) => [...new Set(codes.filter(Boolean).map((code) => code.replace(/[^a-z0-9]/gi, "").slice(-4).toUpperCase()))].sort().join() || null;
+  const savedCards = cards(bill.giftCardTransactions.map((row) => row.giftCard.codeLast4));
+  const sentCards = cards(sent.fields.payments.map((payment) => payment.giftCard));
+  const named = ({ fields, whenBothNameIt }) => ({
+    locationId: fields.locationId,
+    offer: fields.offer[0],
+    loyaltyPointsToRedeem: fields.loyaltyPointsToRedeem || null,
+    actualAmount: whenBothNameIt.actualAmount,
+  });
+  const [savedDetails, sentDetails] = [named(saved), named(sent)];
+
+  const changed = [
+    ...["billType", "gstMode", "discount", "waivedAmount", "buyerPaidAmount", "creditAmount"].filter((field) => !alike(saved.fields[field], sent.fields[field])),
+    ...Object.keys(savedDetails).filter((field) => contradicts(savedDetails[field], sentDetails[field])),
+    ...customer.changed,
+    // With a customer on the bill the name is only how that customer is called today.
+    ...(!bill.customerId && !alike(saved.fields.customerName, sent.fields.customerName) ? ["customerName"] : []),
+    ...(pairs(savedLines, sentLines, sameItem([true, null])) ? [] : ["items"]),
+    ...(pairs(saved.fields.payments, sent.fields.payments, samePayment) && !contradicts(savedCards, sentCards) ? [] : ["payments"]),
+  ];
+  if (changed.length > 0) return answer(SYNC_EVENT_COMPARISON.CHANGED, changed);
+  const notKnown = [...customer.notKnown, ...(pairs(savedLines, sentLines, sameItem([true])) ? [] : ["items"])];
+  return notKnown.length > 0 ? answer(SYNC_EVENT_COMPARISON.ID_NOT_KNOWN, notKnown) : answer(SYNC_EVENT_COMPARISON.SAME);
 }

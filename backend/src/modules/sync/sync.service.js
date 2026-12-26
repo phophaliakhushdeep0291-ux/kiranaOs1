@@ -11,6 +11,7 @@ import { verifyOwnerPinProof } from "../../middleware/permissions.js";
 import { isReadOnlyRole, roleHasPermission } from "../../core/permissions/rbac.js";
 import { confirmBillSchema } from "../bills/bills.schema.js";
 import { assertSensitiveBillReason, deriveSensitiveBillActions } from "../bills/bill-sensitive-approval.js";
+import { assertCopyOfSavedBill } from "../bills/saved-bill-copy.js";
 import { BILL_REPLICA_ITEM_COLUMNS, BILL_REPLICA_PAYMENT_SELECT, cancelBill, confirmBill, createSaleReturn, restoreCancelledBill, restoreDeletedBill, softDeleteBill } from "../bills/bills.service.js";
 import { createCustomerSchema, updateCustomerSchema, udharPaymentSchema } from "../customers/customers.schema.js";
 import { createCustomer, getCustomer, recordUdharPayment, restoreCustomer, reverseUdharPayment, softDeleteCustomer, updateCustomer } from "../customers/customers.service.js";
@@ -1995,7 +1996,7 @@ async function applyRecordDrawerCount(shopId, event, user) {
 async function applyCreateBill(shopId, event, user, context) {
   const payload = getEventPayload(event);
   const billBody = payload.bill ?? payload;
-  const existingResult = await findExistingCreateBillResultByIdempotency(shopId, event, payload, billBody);
+  const existingResult = await findExistingCreateBillResultByIdempotency(shopId, event, payload, billBody, user);
   if (existingResult) {
     assertAccountingMarketClaim(billBody, accountingMarketSnapshot(existingResult.bill ?? {}));
     return existingResult;
@@ -2031,6 +2032,7 @@ async function applyCreateBill(shopId, event, user, context) {
     // Preserve the optimistic ledger row identity so push and pull echoes replace
     // that row instead of posting the same udhar effect a second time locally.
     creditLedgerClientId,
+    localBillId: getLocalBillId(payload, billBody),
     syncEventId: getClientEventId(event),
   });
   await recordBillLoyalty(shopId, bill).catch(() => null);
@@ -2069,10 +2071,15 @@ function getCreateBillCreditLedgerClientId(...sources) {
   return null;
 }
 
-async function findExistingCreateBillResultByIdempotency(shopId, event, payload, billBody) {
+async function findExistingCreateBillResultByIdempotency(shopId, event, payload, billBody, user) {
   const billIdentity = getCreateBillIdentity(event, payload, billBody);
+  const deviceId = billIdentity.sourceDeviceId ?? user?.deviceId ?? null;
+  const copy = { payload, eventId: getClientEventId(event), userId: user?.userId ?? null, deviceId };
   const existingBill = await findExistingBillByCreateIdentity(shopId, billIdentity);
-  if (existingBill) return buildCreateBillSyncPayload(shopId, existingBill, payload, billBody);
+  if (existingBill) {
+    await assertCopyOfSavedBill(db, shopId, existingBill, copy);
+    return buildCreateBillSyncPayload(shopId, existingBill, payload, billBody);
+  }
 
   const identities = collectCreateBillIdentityValues(event, payload, billBody);
   if (identities.size === 0) return null;
@@ -2099,6 +2106,12 @@ async function findExistingCreateBillResultByIdempotency(shopId, event, payload,
       request?.payload?.bill,
     );
     if ([...identities].some((identity) => eventIdentities.has(identity))) {
+      const bill = result?.billId
+        ? await db.bill.findFirst({ where: { id: result.billId, shopId }, include: { items: true, payments: true } })
+        : null;
+      // Two tills count their bills alike. With a key of its own, this is the other till's sale.
+      if (bill && billIdentity.idempotencyKey && deviceId && bill.sourceDeviceId && bill.sourceDeviceId !== deviceId) continue;
+      if (bill) await assertCopyOfSavedBill(db, shopId, bill, copy);
       return result;
     }
   }
@@ -2106,8 +2119,18 @@ async function findExistingCreateBillResultByIdempotency(shopId, event, payload,
   return null;
 }
 
+function getLocalBillId(payload, billBody) {
+  return payload.localBillId
+    ?? payload.local_bill_id
+    ?? billBody.localBillId
+    ?? billBody.local_bill_id
+    ?? billBody.localId
+    ?? billBody.local_id
+    ?? null;
+}
+
 async function buildCreateBillSyncPayload(shopId, bill, payload, billBody) {
-  const [customer, udharLedgerEntry, stockLedgerEntries] = await Promise.all([
+  const [customer, udharLedgerEntry, stockLedgerEntries, localNames] = await Promise.all([
     bill.customerId
       ? db.customer.findFirst({ where: { id: bill.customerId, shopId } })
       : null,
@@ -2121,22 +2144,27 @@ async function buildCreateBillSyncPayload(shopId, bill, payload, billBody) {
       where: { shopId, billId: bill.id, action: "sale" },
       orderBy: { createdAt: "asc" },
     }),
+    db.syncIdMapping.findMany({
+      where: { shopId, entityType: SYNC_ENTITY_TYPES.BILL, serverId: bill.id, localId: { not: bill.id } },
+      select: { localId: true },
+      orderBy: { createdAt: "asc" },
+    }),
   ]);
-  const localBillId =
-    payload.localBillId ??
-    payload.local_bill_id ??
-    billBody.localBillId ??
-    billBody.local_bill_id ??
-    billBody.localId ??
-    billBody.local_id ??
-    bill.clientBillId ??
-    null;
+  // The first local id the till gave this bill stays its only one. A copy brings its own when
+  // the bill has none yet, as one saved at the counter, and an event later in the same push
+  // may name the bill by it.
+  const sentLocalBillId = getLocalBillId(payload, billBody);
+  const isNamed = localNames.length > 0;
+  const isOwnName = !isNamed || sentLocalBillId === bill.id || localNames.some(({ localId }) => localId === sentLocalBillId);
+  const localBillId = isNamed
+    ? localNames.find(({ localId }) => localId === sentLocalBillId)?.localId ?? localNames[0].localId
+    : (sentLocalBillId === bill.id ? null : sentLocalBillId) ?? bill.clientBillId ?? null;
   const clientBillId =
+    bill.clientBillId ??
     payload.clientBillId ??
     payload.client_bill_id ??
     billBody.clientBillId ??
     billBody.client_bill_id ??
-    bill.clientBillId ??
     localBillId;
   const idempotencyKey =
     payload.idempotencyKey ??
@@ -2145,7 +2173,7 @@ async function buildCreateBillSyncPayload(shopId, bill, payload, billBody) {
     billBody.idempotency_key ??
     bill.idempotencyKey ??
     null;
-  const localLedgerEntryId = getCreateBillCreditLedgerClientId(payload, billBody);
+  const localLedgerEntryId = isOwnName ? getCreateBillCreditLedgerClientId(payload, billBody) : null;
   const syncUdharLedgerEntry = udharLedgerEntry
     ? {
         ...udharLedgerEntry,
