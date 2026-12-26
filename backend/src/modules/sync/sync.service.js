@@ -974,6 +974,8 @@ async function attachSupplierPayments(shopId, purchases) {
   const entries = await db.financialLedger.findMany({
     where: { shopId, purchaseBillId: { in: purchases.map((row) => row.id) }, sourceType: { in: ["supplier_payment", "supplier_payment_reversal"] } },
     orderBy: [{ businessDate: "asc" }, { id: "asc" }],
+    // Only what is sent below. The whole row, with its evidenceJson, is nearly four times as large.
+    select: { id: true, sourceType: true, sourceId: true, purchaseBillId: true, supplierId: true, amountPaise: true, paymentMode: true, businessDate: true, createdAt: true },
   });
   const byPurchase = new Map();
   for (const entry of entries) {
