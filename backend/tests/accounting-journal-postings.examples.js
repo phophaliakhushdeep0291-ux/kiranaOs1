@@ -8,6 +8,7 @@ import {
   postSaleReturnLedger,
 } from "../src/modules/finance/financial-ledger.service.js";
 import { buildAccountingControl } from "../src/modules/finance/accounting-control.service.js";
+import { postFinancialLedgerRows } from "../src/modules/finance/general-ledger.service.js";
 
 function capture() {
   const rows = [];
@@ -145,5 +146,46 @@ assert.equal(control.trialBalance.accounts.find((account) => account.code === "6
 assert.equal(control.trialBalance.accounts.find((account) => account.code === "2300")?.creditBalance.amount, 400);
 assert.equal(control.trialBalance.accounts.find((account) => account.code === "1000")?.creditBalance.amount, 250);
 assert.ok(control.limitations.some((item) => item.includes("do not yet contain enough immutable tax evidence")), "input-tax limits must be explicit");
+
+// A posting looks up each business date once, however many rows share it, and still looks up every
+// date: a closed month must be refused wherever in the batch its date stands, with nothing saved.
+function datesLookedUp({ closed = null } = {}) {
+  const watched = capture();
+  const dates = [];
+  watched.tx.accountingPeriod.findFirst = async ({ where }) => {
+    dates.push(where.startsAt.lte.toISOString());
+    return closed && +where.startsAt.lte === +closed ? { name: "June" } : null;
+  };
+  return { ...watched, dates };
+}
+const row = (key, businessDate) => ({
+  shopId: "shop-1", sourceType: "bill", sourceId: "two-dates", entryType: "sale", direction: "credit",
+  amountPaise: 100n, businessDate, idempotencyKey: key,
+});
+const june = new Date("2026-06-30T10:00:00.000Z");
+
+let watched = datesLookedUp();
+await postBillCreatedLedger(watched.tx, {
+  shopId: "shop-1",
+  bill: { id: "gst-sale-2", grandTotal: 118, gst: 18, createdAt: date, items: [{ lineCost: 60 }] },
+  tenderPayments: [{ id: "cash-payment-2", mode: "cash", amount: 118 }],
+});
+assert.equal(watched.rows.length, 6);
+assert.deepEqual(watched.dates, [date.toISOString()], "six rows of one bill share one date, so it is looked up once");
+
+watched = datesLookedUp();
+// Equal dates arrive as separate Date objects, and as text from older callers.
+await postFinancialLedgerRows(watched.tx, [row("a", date), row("b", new Date(date)), row("c", june), row("d", date.toISOString())]);
+assert.equal(watched.rows.length, 4);
+assert.deepEqual(watched.dates, [date.toISOString(), june.toISOString()], "each different date is looked up, in the order of the rows");
+
+for (const [where, rows] of Object.entries({
+  first: [row("a", june), row("b", date), row("c", date)],
+  last: [row("a", date), row("b", date), row("c", june)],
+})) {
+  watched = datesLookedUp({ closed: june });
+  await assert.rejects(postFinancialLedgerRows(watched.tx, rows), (error) => error.code === "ACCOUNTING_PERIOD_CLOSED", `a closed date ${where} in the batch must be refused`);
+  assert.equal(watched.rows.length, 0, `nothing may be saved when the closed date is ${where}`);
+}
 
 console.log("accounting-journal-postings.examples.js OK");

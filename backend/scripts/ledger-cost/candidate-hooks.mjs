@@ -4,18 +4,21 @@
 //
 // Each edit is switched by `globalThis.__ledgerCost`, so old and new can take turns inside one
 // process, on one connection, under the same load.
+//
+// Two candidates have since been made in the application itself: the narrow select of a pull and
+// the period check once per date. With their flag off, these edits put the former code back, so
+// "baseline" still means the code the report measured (commit 3a199cb5).
 
 const FLAG = "globalThis.__ledgerCost?.";
 
 const EDITS = {
   "/src/modules/sync/sync.service.js": [
-    // Candidate: only the nine columns the pull uses, instead of all 22.
+    // Made: only the nine columns the pull uses, instead of all 22.
     [
-      `    orderBy: [{ businessDate: "asc" }, { id: "asc" }],
+      `    select: { id: true, sourceType: true, sourceId: true, purchaseBillId: true, supplierId: true, amountPaise: true, paymentMode: true, businessDate: true, createdAt: true },
   });
   const byPurchase = new Map();`,
-      `    orderBy: [{ businessDate: "asc" }, { id: "asc" }],
-    ...(${FLAG}narrow ? { select: { id: true, sourceType: true, sourceId: true, purchaseBillId: true, supplierId: true, amountPaise: true, paymentMode: true, businessDate: true, createdAt: true } } : {}),
+      `    ...(${FLAG}narrow ? { select: { id: true, sourceType: true, sourceId: true, purchaseBillId: true, supplierId: true, amountPaise: true, paymentMode: true, businessDate: true, createdAt: true } } : {}),
   });
   const byPurchase = new Map();`,
     ],
@@ -39,20 +42,14 @@ const EDITS = {
     ],
   ],
   "/src/modules/finance/general-ledger.service.js": [
-    // Candidate: within one posting, look a business date up once. The shop lock taken by the
-    // first look-up is held until commit, so no other transaction can close a period in between.
+    // Made: within one posting, look a business date up once. The shop lock taken by the first
+    // look-up is held until commit, so no other transaction can close a period in between.
     // `firstDateOnly` is a deliberately WRONG version, to show that the checks notice one.
     [
-      "  for (const row of rows) await assertPeriodOpen(shopId, new Date(row.businessDate), client);\n",
-      `  if (${FLAG}periodOnce || ${FLAG}firstDateOnly) {
-    const checked = new Set();
-    for (const row of rows) {
-      const businessDate = new Date(row.businessDate);
-      if (checked.has(businessDate.getTime()) || (${FLAG}firstDateOnly && checked.size)) continue;
-      await assertPeriodOpen(shopId, businessDate, client);
-      checked.add(businessDate.getTime());
-    }
-  } else for (const row of rows) await assertPeriodOpen(shopId, new Date(row.businessDate), client);\n`,
+      "  for (const businessDate of businessDates.values()) await assertPeriodOpen(shopId, businessDate, client);\n",
+      `  if (${FLAG}firstDateOnly) await assertPeriodOpen(shopId, new Date(rows[0].businessDate), client);
+  else if (${FLAG}periodOnce) for (const businessDate of businessDates.values()) await assertPeriodOpen(shopId, businessDate, client);
+  else for (const row of rows) await assertPeriodOpen(shopId, new Date(row.businessDate), client);\n`,
     ],
     // Not a candidate: tells the measuring script when a posting starts and ends.
     [

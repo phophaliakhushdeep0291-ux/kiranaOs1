@@ -73,7 +73,10 @@ export async function postFinancialLedgerRows(client, rows) {
   // Pure projection test clients can supply their own row snapshot.
   const market = client.shop ? await shopAccountingMarket(client, shopId) : accountingMarketSnapshot(rows[0]);
   for (const row of rows) assertAccountingMarketClaim(row, market);
-  for (const row of rows) await assertPeriodOpen(shopId, new Date(row.businessDate), client);
+  // Each different date once. The first check locks the shop until this transaction ends, and
+  // closing a period needs that lock, so a date found open here stays open for the whole posting.
+  const businessDates = new Map(rows.map((row) => [new Date(row.businessDate).getTime(), new Date(row.businessDate)]));
+  for (const businessDate of businessDates.values()) await assertPeriodOpen(shopId, businessDate, client);
   const createdRows = [];
   for (const row of rows) createdRows.push(await client.financialLedger.create({ data: { ...row, ...market } }));
   // Lightweight unit-test transaction doubles intentionally expose only the

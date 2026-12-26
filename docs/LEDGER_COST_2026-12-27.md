@@ -1,14 +1,14 @@
 # What supplier history and journal posting cost the database — 27 December 2026
 
-**Nothing here is urgent. Nothing was changed.** Two of the three proposed changes are safe and small, and worth making the next time someone works in those functions. The third, a new index, can wait until a shop has recorded thousands of supplier payments. No shop is live yet, so every number below comes from made-up shops on a test server.
+**Nothing here was urgent.** Two of the three proposed changes are safe and small, and **both were made on 27 December, after these measurements**. The third, a new index, has not been made and can wait until a shop has recorded thousands of supplier payments. No shop is live yet, so every number below comes from made-up shops on a test server.
 
 | Proposed change | Recommendation | Starts to matter at | Smallest change |
 | --- | --- | --- | --- |
-| Read only the needed columns of a supplier payment | **Worth doing, small.** 74% less data, same rows, same pages | Any shop whose tills do a full read. At 1,000 purchases a page: 400 KB becomes 106 KB | A nine-column `select` in `attachSupplierPayments` (`sync.service.js:972`) |
+| Read only the needed columns of a supplier payment | **Worth doing, small. Done.** 74% less data, same rows, same pages | Any shop whose tills do a full read. At 1,000 purchases a page: 400 KB becomes 106 KB | A nine-column `select` in `attachSupplierPayments` (`sync.service.js:972`) |
 | Index on shop, purchase and type | **Not yet.** Clear gain for one-purchase lookups, none for full pages, statements or the bank screen | About 5,000 supplier payments in one shop, or a ledger of about a million rows in total, whichever comes first | One migration with a *partial* index, `WHERE "purchaseBillId" IS NOT NULL` |
-| Check each business date once per posting | **Worth doing, small.** 3 to 5 fewer statements for a bill, 2 for a purchase, none for a payment | Any shop; the gain is the network distance to the database, five times per GST bill | Remember checked dates inside `postFinancialLedgerRows` (`general-ledger.service.js:76`) |
+| Check each business date once per posting | **Worth doing, small. Done.** 3 to 5 fewer statements for a bill, 2 for a purchase, none for a payment | Any shop; the gain is the network distance to the database, five times per GST bill | Remember checked dates inside `postFinancialLedgerRows` (`general-ledger.service.js:76`) |
 
-Base commit `3a199cb5`. Numbers: `docs/evidence/ledger-cost-2026-12-27.json`. Script: `backend/scripts/ledger-cost/`.
+Measured on commit `3a199cb5`: "today" and all line numbers below mean that code, before the two changes. Numbers: `docs/evidence/ledger-cost-2026-12-27.json`. Script: `backend/scripts/ledger-cost/`.
 
 ## The shops
 
@@ -156,6 +156,8 @@ Checking a date once is safe because the first check takes the shop's lock and k
 
 The existing PostgreSQL tests for reversals, supplier payment identity, purchase edits and reports (132 tests), and the two general-ledger database checks, pass on the present code and with all three changes switched on together.
 
+After the two changes were made in the application, the small shop was measured again. All 170 counts of statements, rows, bytes and pages matched the ones above, for the former code and for the new, and so did every behaviour check. The same PostgreSQL tests pass on the changed application, as do those for sync, furniture deliveries, stock damage and the general ledger. Two tests in the normal suite now fail if either change is lost: `tests/accounting-journal-postings.examples.js` and `tests/sync-pull-carries-the-same-replica.examples.js`.
+
 ## Not proven
 
 - **Real shops.** The mix of bills, purchases and payments is a guess. So is the shop size at which any of this starts to matter.
@@ -173,4 +175,4 @@ npm run prisma:generate:postgres
 POSTGRES_TEST_DATABASE_URL=postgresql://… node scripts/ledger-cost/run.mjs small
 ```
 
-`small` took 2 minutes here, and 11 while another full test suite was running. A second run gave the same ledger pages, rows and statement counts, and the same behaviour. `busy`, `four` and `sweep` are the other parts; without a name all four run, which takes about 25 minutes and 2 GB of disk. `LEDGER_COST_EVIDENCE=/some/file.json` writes the numbers somewhere other than the evidence file. If one of the functions changes later, the script stops and says so instead of measuring the wrong thing.
+`small` took 2 minutes here, and 11 while another full test suite was running. A second run gave the same ledger pages, rows and statement counts, and the same behaviour. `busy`, `four` and `sweep` are the other parts; without a name all four run, which takes about 25 minutes and 2 GB of disk. `LEDGER_COST_EVIDENCE=/some/file.json` writes the numbers somewhere other than the evidence file. The two changes are now in the application, so the script puts the former code back in memory for its "baseline" and still compares old with new. If one of the functions changes again, it stops and says so instead of measuring the wrong thing.

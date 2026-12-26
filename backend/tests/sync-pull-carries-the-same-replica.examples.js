@@ -153,4 +153,54 @@ assert.deepEqual(
   "and a tender identically",
 );
 
+/* --------------- a purchase's supplier payments are read narrow ------------ */
+
+// The same two halves for the payments that travel inside a purchase. Every field the
+// client gets is compared with a ledger row that has a DIFFERENT value in each column,
+// because a column missing from the select arrives as undefined and raises nothing.
+const purchase = await db.purchaseHistory.create({
+  data: {
+    shopId: shop.id, productId: product.id, supplierName: "Pull Supplier", qtyBase: 2, pricePerRateUnit: 500, totalCost: 1000,
+    billAmount: 1000, purchasePaidAmount: 100, purchaseDueAmount: 900, purchasePaymentStatus: "partial",
+  },
+});
+const paidRow = await db.financialLedger.create({
+  data: {
+    shopId: shop.id, supplierId: "pull-supplier", purchaseBillId: purchase.id, sourceType: "supplier_payment", sourceId: "local-payment-1",
+    entryType: "supplier_payment", direction: "debit", amountPaise: 25075n, paymentMode: "upi", idempotencyKey: "pull-shape:payment",
+    businessDate: new Date("2026-07-20T10:00:00.000Z"), createdAt: new Date("2026-07-21T11:00:00.000Z"), evidenceJson: "{\"reference\":\"UTR-1\"}",
+  },
+});
+const reversedRow = await db.financialLedger.create({
+  data: {
+    shopId: shop.id, supplierId: "pull-supplier", purchaseBillId: purchase.id, sourceType: "supplier_payment_reversal", sourceId: paidRow.id,
+    entryType: "supplier_payment", direction: "debit", amountPaise: -25075n, paymentMode: "cash", idempotencyKey: "pull-shape:reversal",
+    businessDate: new Date("2026-07-22T10:00:00.000Z"), createdAt: new Date("2026-07-23T11:00:00.000Z"), evidenceJson: "{\"reason\":\"wrong bill\"}",
+  },
+});
+const shared = { kind: "supplier_payment", status: "active", sync_status: "synced", purchase_history_id: purchase.id, supplier_id: "pull-supplier" };
+const expectedPayments = [
+  { ...shared, id: paidRow.id, server_id: paidRow.id, local_id: "local-payment-1", amount: 250.75, mode: "upi", paid_at: paidRow.businessDate, created_at: paidRow.createdAt },
+  { ...shared, id: reversedRow.id, server_id: reversedRow.id, reverses_payment_id: paidRow.id, amount: -250.75, mode: "cash", paid_at: reversedRow.businessDate, created_at: reversedRow.createdAt },
+];
+
+const ledgerReads = [];
+db.$use(async (params, next) => {
+  if (params.model === "FinancialLedger" && params.args?.where?.purchaseBillId) ledgerReads.push(params.args);
+  return next(params);
+});
+const LEDGER_COLUMNS_SENT = ["amountPaise", "businessDate", "createdAt", "id", "paymentMode", "purchaseBillId", "sourceId", "sourceType", "supplierId"];
+
+const purchaseSince = (await pullSince(shop.id, new Date(0).toISOString(), { role: "owner" })).purchaseHistory.find((pulled) => pulled.id === purchase.id);
+const purchaseBySeq = (await pullSince(shop.id, undefined, { afterSeq: "0", role: "owner" })).changes.find((change) => change.entity_type === "purchase_history" && change.entity?.id === purchase.id)?.entity;
+for (const [protocolName, pulled] of Object.entries({ "since=": purchaseSince, "afterSeq=": purchaseBySeq })) {
+  assert.ok(pulled, `${protocolName}: the purchase must be pulled`);
+  assert.deepEqual(pulled.supplierPayments, expectedPayments, `${protocolName}: every payment field must survive the narrowing, oldest first`);
+}
+assert.equal(ledgerReads.length, 2, "one ledger read per pull");
+for (const read of ledgerReads) {
+  assert.ok(read.select, "a pull must name the ledger columns it needs, or the database sends evidenceJson for nothing");
+  assert.deepEqual(Object.keys(read.select).filter((column) => read.select[column]).sort(), LEDGER_COLUMNS_SENT);
+}
+
 console.log("Sync pull replica shape examples passed");
