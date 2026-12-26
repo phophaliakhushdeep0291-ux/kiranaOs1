@@ -1116,14 +1116,16 @@ export function dedupeBillsForDisplay<T extends object>(
     );
   });
   const seen = new Set<string>();
-  const seenSyncedContentSignatures = new Set<string>();
+  // A matching basket narrows the search. It cannot prove that a sale is
+  // an echo because it omits scope, mobile and the paid/credit split.
+  const syncedBySignature = new Map<string, MutableRow[]>();
+  const syncedWithoutSignature: MutableRow[] = [];
   const picked: Array<T & { isSynced: boolean; is_synced: boolean }> = [];
   for (const bill of sorted) {
     const record = bill as Record<string, unknown>;
     const keys = billIdentityKeys(record);
     if (keys.some((key) => seen.has(key))) continue;
 
-    const contentSignature = billContentSignature(record);
     const synced = isBillSynced(record);
     // The content/time heuristic is a LEGACY-ONLY fallback. A pending bill that
     // carries a durable client identity was already collapsed against its synced
@@ -1132,15 +1134,26 @@ export function dedupeBillsForDisplay<T extends object>(
     // bill that merely shares a total/time bucket (e.g. the same item sold twice
     // in five minutes). Only bills lacking a clientBillId/idempotencyKey fall back.
     const legacyFallback = !hasDurableClientIdentity(record);
-    if (!synced && legacyFallback && contentSignature && seenSyncedContentSignatures.has(contentSignature)) {
-      continue;
-    }
-    if (!synced && legacyFallback && picked.some((pickedBill) => isLikelySyncedCopyOfPendingBill(record, pickedBill as Record<string, unknown>))) {
-      continue;
+    if (synced) {
+      const signature = billContentSignature(record);
+      if (signature) {
+        const bucket = syncedBySignature.get(signature);
+        if (bucket) bucket.push(record);
+        else syncedBySignature.set(signature, [record]);
+      } else {
+        syncedWithoutSignature.push(record);
+      }
+    } else if (legacyFallback) {
+      const signature = billContentSignature(record);
+      const matches = (candidate: T | MutableRow) =>
+        isLikelySyncedCopyOfPendingBill(record, candidate as MutableRow);
+      // When either side lacks items the legacy time-based fallback still applies.
+      if (signature
+        ? syncedBySignature.get(signature)?.some(matches) || syncedWithoutSignature.some(matches)
+        : picked.some(matches)) continue;
     }
 
     keys.forEach((key) => seen.add(key));
-    if (synced && contentSignature) seenSyncedContentSignatures.add(contentSignature);
     picked.push(bill);
   }
   return picked.sort((a, b) => {
