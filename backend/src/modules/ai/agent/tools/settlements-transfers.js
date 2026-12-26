@@ -70,7 +70,7 @@ export const SETTLEMENT_TRANSFER_TOOLS = [
     },
     handler: async (args, ctx) => {
       if (args.alreadyPaid !== true || !ctx.actionKey) throw new AppError("Confirm the payment was already made", 422, "PAYMENT_CONFIRMATION_REQUIRED");
-      const result = await recordSupplierPayment(ctx.shopId, { ...paymentData(args), paymentId: ctx.actionKey, idempotencyKey: ctx.actionKey }, ctx, { counterLocationId: ctx.locationId ?? null, approval: ctx.approval });
+      const result = await recordSupplierPayment(ctx.shopId, { ...paymentData(args), paymentId: ctx.actionKey }, ctx, { counterLocationId: ctx.locationId ?? null, approval: ctx.approval });
       return { paymentId: result.paymentId, ledgerEntryId: result.ledgerEntryId, receipt: result.idempotentReplay ? "This payment was already recorded; no duplicate payment entry." : `Recorded supplier payment ${result.amountPaid} via ${args.mode}; remaining due ${result.due} (shop currency). No money sent.` };
     },
   }),

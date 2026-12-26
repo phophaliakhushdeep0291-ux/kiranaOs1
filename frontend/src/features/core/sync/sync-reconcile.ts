@@ -20,13 +20,16 @@ import {
 } from "@/features/core/sync/bill-reconciliation";
 import { storeConflict } from "@/features/core/sync/sync-conflicts";
 import {
+  mergeServerIntoLocal,
   putIdMapping,
   replaceLocalEntityId,
 } from "@/features/core/sync/sync-id-mapping";
 import {
   isLocalPurchaseOverride,
+  isPurchaseMovement,
   loadPurchaseOverrideMatcher,
   rowMatchesPurchaseOverride,
+  serverPurchaseMoney,
 } from "@/features/core/purchases/sync-guards";
 import {
   entityTypeFromOperation,
@@ -324,6 +327,24 @@ async function findDuplicateLocalLedgerForServerLedger(
   return undefined;
 }
 
+/** False when the row was released while this change was being matched to it. */
+async function keepBesideLocalChange(
+  tableName: string,
+  id: string,
+  entity: Record<string, unknown>,
+  serverId: string,
+  version: unknown,
+): Promise<boolean> {
+  const table = dexieDB.table(tableName) as Table<Record<string, unknown>, string>;
+  return dexieDB.transaction("rw", table, async () => {
+    const row = await table.get(id);
+    if (!row || !isLocalPurchaseOverride(row)) return false;
+    const base = isRecord(row.local_purchase_base) ? row.local_purchase_base : {};
+    await table.put({ ...row, local_purchase_base: mergeServerIntoLocal(base, entity, serverId), local_purchase_base_version: version });
+    return true;
+  });
+}
+
 export async function mergeServerChange(
   change: SyncPullChange,
   /**
@@ -459,18 +480,29 @@ export async function mergeServerChange(
     Boolean(effectiveLocalId) &&
     getStringFrom(existing, ["id", "local_id", "localId"]) === effectiveLocalId;
 
-  if (tableName === "purchase_bills") {
-    const serverPurchase = {
-      ...entity,
-      id: serverId,
-      server_id: serverId,
-      local_id: effectiveLocalId ?? localId,
-    };
-    const matcher = await loadPurchaseOverrideMatcher().catch(() => ({ keys: new Set<string>() }));
-    const localOverrideWins =
-      (existing && isLocalPurchaseOverride(existing)) ||
-      rowMatchesPurchaseOverride(serverPurchase, matcher);
+  // A stock movement carries its purchase's money too, and a cashier's till has
+  // nothing else to show that purchase by.
+  if (tableName === "purchase_bills" || (tableName === "inventory_movements" && isPurchaseMovement(entity))) {
+    Object.assign(entity, serverPurchaseMoney(entity));
+    const edited = existing && isLocalPurchaseOverride(existing);
+    // A movement's own create echo still has to give it its server id, below.
+    const pinned = edited && !(isCreateEcho && tableName === "inventory_movements");
+    // Screens and edits read the till's own name for a quantity first, so a row made or
+    // edited here would go on showing the old one. That echo is the exception: it has
+    // the quantity as first saved, and an edit is already waiting on top of it.
+    if ("changeBaseQty" in entity && (pinned || !edited)) entity.quantityDelta = entity.quantity_delta = entity.changeBaseQty;
+    const localOverrideWins = pinned ||
+      (tableName === "purchase_bills" &&
+        rowMatchesPurchaseOverride(
+          { ...entity, id: serverId, server_id: serverId, local_id: effectiveLocalId ?? localId },
+          await loadPurchaseOverrideMatcher().catch(() => ({ keys: new Set<string>() })),
+        ));
     if (localOverrideWins) {
+      // The till goes on showing its own change, but this one is never sent again:
+      // keep it beside the row, which goes back to it if the server refuses the change.
+      if (pinned && !(await keepBesideLocalChange(tableName, String(existing.id), entity, serverId, change.server_version))) {
+        return mergeServerChange(change, deferredReferences, ledgerTwins);
+      }
       await putIdMapping(
         entityTypeFromOperation("", entityType),
         resolvedLocalId ?? effectiveLocalId,

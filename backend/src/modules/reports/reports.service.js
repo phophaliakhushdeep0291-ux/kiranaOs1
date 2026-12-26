@@ -1,6 +1,7 @@
 import { rentalTendersForDay } from "./rental-tenders.js";
 import { furnitureTendersForDay } from "./furniture-tenders.js";
-import { supplierCashPaidForDay } from "./supplier-cash.js";
+import { paidWhileBuyingPaise, supplierCashPaidForDay } from "./supplier-cash.js";
+import { settledPaiseByPurchase } from "../suppliers/purchase-money.js";
 import db from "../../db.js";
 import { dateRangeForDateOnly, daysBetweenInclusive, endOfZonedDay, formatDateInTimeZone, getDateRange, startOfZonedDay } from "../../utils/dates.js";
 import { addMoney, round2, subtractMoney, sumMoney } from "../../utils/money.js";
@@ -1181,11 +1182,13 @@ export async function getPaymentSummary(shopId, { from, to, locationId }) {
       where: { shopId, ...(locationId && { locationId }), type: "payment", mode: { in: ["cash", "upi", "bank"] }, businessDate: { gte: start, lte: end }, reversedAt: null },
       select: { mode: true, amount: true },
     }),
-    db.stockLedger.findMany({
-      where: { shopId, ...(locationId && { locationId }), action: "purchase", createdAt: { gte: start, lte: end } },
-      select: { purchasePaymentMode: true, purchasePaidAmount: true, purchaseDueAmount: true },
+    db.purchaseHistory.findMany({
+      where: { shopId, ...(locationId && { locationId }), createdAt: { gte: start, lte: end } },
+      select: { id: true, purchasePaymentMode: true, purchasePaidAmount: true, purchaseDueAmount: true },
     }),
   ]);
+  // The payment mode is how the shop paid while buying, so it must not claim money paid later.
+  const settled = await settledPaiseByPurchase(db, shopId, purchases.map((purchase) => purchase.id));
 
   const summary = {
     cash: 0,
@@ -1216,7 +1219,7 @@ export async function getPaymentSummary(shopId, { from, to, locationId }) {
     if (p.mode === "bank") summary.bankReceived = addMoney(summary.bankReceived, p.amount);
   }
   for (const purchase of purchases) {
-    const paid = purchase.purchasePaidAmount || 0;
+    const paid = fromPaise(Number(paidWhileBuyingPaise(purchase, settled)));
     const mode = String(purchase.purchasePaymentMode || "").toLowerCase();
     if (mode === "cash") summary.purchaseCashPaid = addMoney(summary.purchaseCashPaid, paid);
     if (mode === "upi") summary.purchaseUpiPaid = addMoney(summary.purchaseUpiPaid, paid);

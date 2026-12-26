@@ -33,7 +33,6 @@ export const assistantHi: Record<keyof typeof assistantEn, string> = {
   "assistant.timeout": "सहायक को जवाब देने में ज़्यादा समय लगा। फिर से कोशिश करें।",
   "assistant.itemsUnresolved": "इन आइटम को जोड़ने से पहले प्रोडक्ट का नाम, मात्रा या पैक साइज़ जांचें:",
   "assistant.pinLocked": "PIN की जाँच कुछ समय के लिए बंद है। दोबारा कोशिश करने से पहले रुकें।",
-  "assistant.example.createProduct": "मेरे कैटलॉग में नया सामान जोड़ो",
   "assistant.productSaved": "{names} इस डिवाइस पर सेव हुआ और सिंक के लिए कतार में है। सर्वर की स्वीकृति के लिए Sync status देखें।",
   "assistant.billStaged": "सामान तैयार है। भुगतान से पहले बिल खोलकर जाँचें।",
   "assistant.voiceConfirmHint": "इस बदलाव की पुष्टि के लिए “हाँ कर दो” और रद्द करने के लिए “मत करो” बोलें। कोई जानकारी सुधार भी सकते हैं।",
@@ -58,8 +57,6 @@ export const assistantHi: Record<keyof typeof assistantEn, string> = {
   "assistant.emptyBody": "आपका सहायक दुकान के प्रकार, चालू सुविधाओं और आपकी भूमिका के अनुसार काम करता है। सवाल पूछें या काम बताएँ; बदलाव के लिए आपकी पुष्टि जरूरी है।",
   "assistant.example.sales": "इस हफ़्ते कितनी बिक्री हुई?",
   "assistant.example.lowStock": "क्या ख़त्म होने वाला है?",
-  "assistant.example.udhar": "सबसे ज़्यादा उधार किसका है?",
-  "assistant.example.price": "चीनी का रेट 45 कर दो",
 
   "assistant.planTitle": "आपकी पुष्टि का इंतज़ार",
   "assistant.planNote": "अभी कुछ नहीं बदला है।",
@@ -86,7 +83,6 @@ export const assistantHi: Record<keyof typeof assistantEn, string> = {
   "assistant.ownerPinSubmit": "PIN से पुष्टि करें",
   "assistant.ownerPinWrong": "यह PIN स्वीकार नहीं हुआ",
 
-  "assistant.sourcesTitle": "इसने क्या देखा",
   "assistant.sourcesToggle": "देखें इसने क्या पढ़ा",
   "assistant.sourcesHide": "छिपाएँ",
 

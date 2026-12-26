@@ -42,14 +42,11 @@ export const assuranceEn = {
 
   "assurance.empty.title": "Nothing to check",
   "assurance.empty.hint": "Your bills, stock and gallā agree with each other.",
-  "assurance.lastChecked": "Last checked {when}",
-  "assurance.neverChecked": "Not checked yet",
 
   // ── What the owner does about it ──
   "assurance.action.fine": "This is fine",
   "assurance.action.problem": "This is wrong",
   "assurance.action.later": "Look later",
-  "assurance.whyFlagged": "Why did this come up?",
   "assurance.whatToDo": "What to do",
   "assurance.auditorView": "Auditor detail",
   "assurance.auditorViewHint": "Rule codes, weights and the score — for your CA",

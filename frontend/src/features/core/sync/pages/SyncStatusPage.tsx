@@ -53,7 +53,8 @@ import {
 import { getCurrentSubscriptionSnapshot } from "@/features/core/subscription/access";
 import type { SyncConflictRecord, SyncFleetResponse, SyncStatusResponse } from "@/types/api";
 import { repairResolvedSyncStatusNoise, retryableStoredGuestBillConflict } from "@/features/core/sync/sync-status-repair";
-import { isUnresolvedSyncConflict, syncOperationIds, syncOperationState, syncReviewRows, syncReviewSourceIds } from "@/features/core/sync/sync-health";
+import { clearablePurchaseRefusals } from "@/features/core/sync/purchase-acknowledgement";
+import { conflictSourceEventId, isUnresolvedSyncConflict, syncOperationIds, syncOperationState, syncReviewRows, syncReviewSourceIds } from "@/features/core/sync/sync-health";
 import { refreshServerConflictCache } from "@/features/core/sync/sync-conflict-cache";
 import { tableNameForEntity } from "@/features/core/sync/sync-types";
 import { isSensitiveSyncKey, sanitizeSyncDiagnostic } from "@/features/core/sync/sensitive-data";
@@ -73,6 +74,9 @@ interface ConflictRow extends OfflineRow {
   entity_id?: string;
   resolution?: string;
   error_message?: string;
+  reason_code?: string;
+  /** A refused purchase change that nothing on this till still needs. */
+  clearable?: boolean;
   local_snapshot?: unknown;
   server_snapshot?: unknown;
   server_conflict_id?: string;
@@ -309,7 +313,7 @@ function conflictSubject(loc: Loc, conflict: ConflictRow) {
   const parts = [name, billNo, moneyLabel(amount)].filter(Boolean);
   return {
     title: parts.length ? parts.join(" - ") : `${safeString(conflict.entity_type)} - ${safeString(conflict.entity_id)}`,
-    reason: userSafeSyncReason(loc.t, conflict.error_message),
+    reason: userSafeSyncReason(loc.t, conflict.error_message, undefined, conflict.reason_code),
   };
 }
 
@@ -430,10 +434,11 @@ export async function readSyncSnapshot(options: { localOnly?: boolean } = {}): P
   const allOperations = filterRowsForCurrentScope([...currentOperations]).sort(
     (a, b) => Number(b.createdAt ?? 0) - Number(a.createdAt ?? 0),
   );
+  const clearable = await clearablePurchaseRefusals();
   const conflicts = syncReviewRows(
     allOperations,
     filterRowsForCurrentScope(cachedConflictRows),
-  ) as ConflictRow[];
+  ).map((row) => ({ ...row, clearable: clearable.has(conflictSourceEventId(row)) })) as ConflictRow[];
   const reviewSources = syncReviewSourceIds(conflicts);
   const operationsWithoutReview = allOperations.filter(
     (operation) => !syncOperationIds(operation).some((id) => reviewSources.has(id)),
@@ -680,7 +685,7 @@ function OperationList({
   );
 }
 
-type ConflictResolution = "use_local" | "use_server" | "resolved_by_owner" | "ignored_by_owner";
+type ConflictResolution = "use_local" | "use_server" | "dismiss" | "ignored_by_owner";
 
 function allowsDirectConflictChoice(entityType: unknown) {
   return ["product", "products", "customer", "customers", "supplier", "suppliers"]
@@ -789,6 +794,10 @@ function ConflictList({
                         {t("sync.conflict.decideLater")}
                       </Button>
                     </>
+                  ) : onMarkResolved && conflict.clearable ? (
+                    <Button size="sm" variant="outline" onClick={() => onMarkResolved(conflict.id, "dismiss")}>
+                      {t("sync.conflict.clear")}
+                    </Button>
                   ) : onMarkResolved ? <Badge variant="outline">{t("sync.conflict.useReversal")}</Badge> : null}
                 </div>
               </div>
@@ -1163,7 +1172,7 @@ export default function SyncStatusPage() {
       }
       window.dispatchEvent(new CustomEvent("kirana:sync-queue-updated"));
       toast({
-        title: resolution === "use_local" ? t("sync.toast.keptLocal") : resolution === "use_server" ? t("sync.toast.keptCloud") : resolution === "resolved_by_owner" ? t("sync.toast.markedResolved") : t("sync.toast.postponed"),
+        title: resolution === "use_local" ? t("sync.toast.keptLocal") : resolution === "use_server" ? t("sync.toast.keptCloud") : resolution === "dismiss" ? t("sync.toast.markedResolved") : t("sync.toast.postponed"),
         description: resolution === "ignored_by_owner" ? t("sync.toast.postponedBody") : t("sync.toast.decisionRecorded"),
       });
     } catch (error) {
@@ -1399,9 +1408,9 @@ export default function SyncStatusPage() {
                     {allowsDirectConflictChoice(conflict.entity_type) && !requiresPackagingMigration(conflict) ? <>
                       <Button size="sm" onClick={() => void handleMarkConflictResolved(conflict.id, "use_local")}>{t("sync.conflict.keepLocal")}</Button>
                       <Button size="sm" variant="outline" onClick={() => void handleMarkConflictResolved(conflict.id, "use_server")}>{t("sync.conflict.keepCloud")}</Button>
-                    </> : <Badge variant="outline">{t("sync.conflict.correctionRequired")}</Badge>}
-                    <Button size="sm" variant="ghost" onClick={() => void handleMarkConflictResolved(conflict.id, "ignored_by_owner")}>
-                      {t("sync.attention.ignore")}
+                    </> : conflict.clearable ? null : <Badge variant="outline">{t("sync.conflict.correctionRequired")}</Badge>}
+                    <Button size="sm" variant={conflict.clearable ? "outline" : "ghost"} onClick={() => void handleMarkConflictResolved(conflict.id, conflict.clearable ? "dismiss" : "ignored_by_owner")}>
+                      {t(conflict.clearable ? "sync.conflict.clear" : "sync.attention.ignore")}
                     </Button>
                   </div>
                 </div>
