@@ -649,11 +649,12 @@ export async function resolveSyncConflict(shopId, input, actor = {}) {
   return publicSyncConflict(updated);
 }
 
-async function recordSyncEventConflict(shopId, event, classified, error, user) {
+/** Not async: the write is handed to the transaction that ends the event, and awaiting it here would run it alone. */
+function writeSyncEventConflict(shopId, event, classified, error, user, serverVersion) {
   const eventId = getClientEventId(event);
   const entity = conflictEntityFromEvent(event);
   const message = error?.message || "Sync event conflict";
-  const row = await db.syncConflict.upsert({
+  return db.syncConflict.upsert({
     where: { shopId_sourceEventId: { shopId, sourceEventId: eventId } },
     create: {
       shopId,
@@ -666,7 +667,7 @@ async function recordSyncEventConflict(shopId, event, classified, error, user) {
       message,
       localSnapshotJson: snapshotJson(event, "{}"),
       serverSnapshotJson: snapshotJson(error?.serverSnapshot ?? error?.server_record),
-      serverVersion: await getCurrentServerSeq(shopId),
+      serverVersion,
       expiresAt: syncConflictExpiry(),
     },
     update: {
@@ -674,11 +675,10 @@ async function recordSyncEventConflict(shopId, event, classified, error, user) {
       message,
       localSnapshotJson: snapshotJson(event, "{}"),
       serverSnapshotJson: snapshotJson(error?.serverSnapshot ?? error?.server_record),
-      serverVersion: await getCurrentServerSeq(shopId),
+      serverVersion,
       expiresAt: syncConflictExpiry(),
     },
   });
-  return publicSyncConflict(row);
 }
 
 const SYNC_EVENT_CONTENT_CHANGED = "SYNC_EVENT_CONTENT_CHANGED";
@@ -1571,14 +1571,26 @@ function guestBillRecoveryEligibility(stored, conflict, event) {
 export async function retryStoredSyncConflicts(shopId, opIds = [], user = null) {
   const requestedIds = [...new Set(opIds.filter((value) => typeof value === "string" && value.trim()).map((value) => value.trim()))].slice(0, 100);
   const results = [];
-
-  for (const sourceEventId of requestedIds) {
+  const readSource = async (sourceEventId) => {
     const [stored, conflict] = await Promise.all([
       db.offlineSyncEvent.findUnique({ where: { shopId_eventId: { shopId, eventId: sourceEventId } } }),
       db.syncConflict.findFirst({ where: { shopId, sourceEventId } }),
     ]);
     const event = safeJsonParse(stored?.requestJson);
-    const eligibility = guestBillRecoveryEligibility(stored, conflict, event);
+    return { stored, conflict, event, eligibility: guestBillRecoveryEligibility(stored, conflict, event) };
+  };
+  /** Another recovery, or an attempt at the event itself, has it. What that one has left is the answer. */
+  const leaveToTheOther = async (sourceEventId) => {
+    const { eligibility } = await readSource(sourceEventId);
+    results.push({
+      sourceEventId,
+      status: eligibility.recovered ? "already_recovered" : "skipped",
+      code: eligibility.eligible ? "SYNC_EVENT_IN_PROGRESS" : eligibility.code,
+    });
+  };
+
+  for (const sourceEventId of requestedIds) {
+    const { stored, conflict, event, eligibility } = await readSource(sourceEventId);
     if (!eligibility.eligible) {
       results.push({
         sourceEventId,
@@ -1588,37 +1600,30 @@ export async function retryStoredSyncConflicts(shopId, opIds = [], user = null) 
       continue;
     }
 
-    const claimed = await db.offlineSyncEvent.update({
-      where: { shopId_eventId: { shopId, eventId: sourceEventId } },
-      data: { attempts: { increment: 1 } },
-    });
-    const recoveryEventId = `${sourceEventId}:recovery:${claimed.attempts}`;
+    const isAtWork = stored.status === SYNC_EVENT_STATUSES.PROCESSING && !isStaleSyncProcessing(stored.updatedAt);
+    const held = isAtWork ? null : await takeOverSyncEvent(stored);
+    if (!held) {
+      await leaveToTheOther(sourceEventId);
+      continue;
+    }
+    const recoveryEventId = `${sourceEventId}:recovery:${held.attempts}`;
     const replayEvent = {
       ...event,
       eventId: recoveryEventId,
       clientEventId: recoveryEventId,
     };
     const replay = (await pushOfflineActions(shopId, [replayEvent], user)).results[0];
-    results.push({
-      sourceEventId,
-      recoveryEventId,
-      status: replay?.success ? "replayed" : "failed",
-      code: replay?.success ? "RECOVERED" : (replay?.code ?? "REPLAY_FAILED"),
-      replay,
-    });
+    if (!replay?.success) {
+      results.push({ sourceEventId, recoveryEventId, status: "failed", code: replay?.code ?? "REPLAY_FAILED", replay });
+      continue;
+    }
 
-    if (!replay?.success) continue;
-    const resolvedAt = new Date();
-    await db.$transaction(async (tx) => {
-      await tx.offlineSyncEvent.update({
-        where: { shopId_eventId: { shopId, eventId: sourceEventId } },
-        data: {
-          status: SYNC_EVENT_STATUSES.SYNCED,
-          resultJson: JSON.stringify(removeSensitiveSyncFields(replay.result ?? replay)),
-          error: null,
-        },
-      });
-      await tx.syncConflict.updateMany({
+    const ended = await endSyncEvent(held, {
+      status: SYNC_EVENT_STATUSES.SYNCED,
+      resultJson: JSON.stringify(removeSensitiveSyncFields(replay.result ?? replay)),
+      error: null,
+    }, [
+      db.syncConflict.updateMany({
         where: { id: conflict.id, shopId, status: "open" },
         data: {
           status: "resolved",
@@ -1626,12 +1631,17 @@ export async function retryStoredSyncConflicts(shopId, opIds = [], user = null) 
           resolutionNote: "Original bill event replayed successfully after the guest-line compatibility repair.",
           resolvedByUserId: user?.userId ?? user?.id ?? null,
           resolvedByDeviceId: user?.deviceId ?? null,
-          resolvedAt,
+          resolvedAt: new Date(),
           expiresAt: syncConflictExpiry(),
           version: { increment: 1 },
         },
-      });
-    });
+      }),
+    ]);
+    if (!ended) {
+      await leaveToTheOther(sourceEventId);
+      continue;
+    }
+    results.push({ sourceEventId, recoveryEventId, status: "replayed", code: "RECOVERED", replay });
     await createAuditLog({
       shopId,
       userId: user?.userId ?? user?.id ?? null,
@@ -1754,65 +1764,23 @@ async function processOneSyncEvent(shopId, event, user, context) {
   }
 
   if (claim.duplicate) {
-    const existingResult = safeJsonParse(claim.existing.resultJson);
     // The ids the first send named. The repeat's may be the server's by now, or not its own.
-    await rememberMappingsFromResult(shopId, comparison.firstEvent ?? event, existingResult, context);
-    return buildSyncResult({
-      eventId,
-      type,
-      status: "duplicate",
-      success: true,
-      code: "ALREADY_SYNCED",
-      serverId: getServerId(existingResult),
-      result: existingResult,
-    });
+    await rememberMappingsFromResult(shopId, comparison.firstEvent ?? event, safeJsonParse(claim.existing.resultJson), context);
   }
-
-  if (claim.conflict) {
-    const existingResult = safeJsonParse(claim.existing.resultJson) ?? {};
-    const conflictRow = await db.syncConflict.findFirst({
-      where: { shopId, sourceEventId: eventId },
-    });
-    return buildSyncResult({
-      eventId,
-      type,
-      status: "conflict",
-      success: false,
-      code: existingResult.code ?? "SYNC_EVENT_CONFLICT",
-      error: claim.existing.error ?? "Sync event already ended in conflict. Create a new event after fixing it.",
-      result: {
-        retryable: false,
-        ...existingResult,
-        ...(conflictRow ? { conflict: publicSyncConflict(conflictRow), conflict_id: conflictRow.id } : {}),
-      },
-    });
-  }
-
-  if (claim.inProgress) {
-    return buildSyncResult({
-      eventId,
-      type,
-      status: "failed",
-      success: false,
-      code: "SYNC_EVENT_IN_PROGRESS",
-      error: "This sync event is already being processed. Retry later.",
-      result: { retryable: true },
-    });
-  }
+  if (!claim.held) return answerFromStoredEvent(shopId, event, claim.existing);
 
   try {
     const result = await applySyncEvent(shopId, event, user, context);
     const safeResult = removeSensitiveSyncFields(result);
-    await rememberMappingsFromResult(shopId, event, safeResult, context);
+    const mappings = mappingsFromResult(event, safeResult);
 
-    await db.offlineSyncEvent.update({
-      where: { shopId_eventId: { shopId, eventId } },
-      data: {
-        status: SYNC_EVENT_STATUSES.SYNCED,
-        resultJson: JSON.stringify(safeResult),
-        error: null,
-      },
-    });
+    const ended = await endSyncEvent(claim.held, {
+      status: SYNC_EVENT_STATUSES.SYNCED,
+      resultJson: JSON.stringify(safeResult),
+      error: null,
+    }, writeMappings(shopId, event, mappings, context));
+    if (!ended) return answerForLostEvent(shopId, event, claim.held, context);
+    rememberMappingsInContext(context, mappings);
 
     return buildSyncResult({
       eventId,
@@ -1829,10 +1797,19 @@ async function processOneSyncEvent(shopId, event, user, context) {
     // "needs review" card, so it has to be a sentence, not a payload.
     const message = (error?.name === "ZodError" ? describeZodError(error, "This change was rejected") : error?.message)
       || "Sync event failed";
-    let durableConflict = null;
+    const needsReview = classified.syncStatus === SYNC_EVENT_STATUSES.CONFLICT;
+    const outcome = { code: classified.code, retryable: classified.retryable };
 
-    if (classified.syncStatus === SYNC_EVENT_STATUSES.CONFLICT) {
-      durableConflict = await recordSyncEventConflict(shopId, event, classified, error, user);
+    const ended = await endSyncEvent(claim.held, {
+      status: classified.syncStatus,
+      error: message,
+      // Without its review: a repeat is answered with that row as it is by then.
+      resultJson: JSON.stringify(outcome),
+    }, needsReview ? [writeSyncEventConflict(shopId, event, classified, error, user, await getCurrentServerSeq(shopId))] : []);
+    if (!ended) return answerForLostEvent(shopId, event, claim.held, context);
+
+    const durableConflict = needsReview ? publicSyncConflict(ended[0]) : null;
+    if (durableConflict) {
       await createAuditLog({
         shopId,
         userId: user?.userId,
@@ -1843,21 +1820,6 @@ async function processOneSyncEvent(shopId, event, user, context) {
       });
     }
 
-    const conflictResult = {
-      code: classified.code,
-      retryable: classified.retryable,
-      ...(durableConflict ? { conflict: durableConflict, conflict_id: durableConflict.id } : {}),
-    };
-
-    await db.offlineSyncEvent.update({
-      where: { shopId_eventId: { shopId, eventId } },
-      data: {
-        status: classified.syncStatus,
-        error: message,
-        resultJson: JSON.stringify(conflictResult),
-      },
-    });
-
     return buildSyncResult({
       eventId,
       type,
@@ -1865,9 +1827,74 @@ async function processOneSyncEvent(shopId, event, user, context) {
       success: false,
       error: message,
       code: classified.code,
-      result: conflictResult,
+      result: {
+        ...outcome,
+        ...(durableConflict ? { conflict: durableConflict, conflict_id: durableConflict.id } : {}),
+      },
     });
   }
+}
+
+/** What the event's own row says, for a send that did not process it. */
+async function answerFromStoredEvent(shopId, event, existing) {
+  const eventId = getClientEventId(event);
+  const { type } = event;
+
+  if (existing?.status === SYNC_EVENT_STATUSES.SYNCED) {
+    const existingResult = safeJsonParse(existing.resultJson);
+    return buildSyncResult({
+      eventId,
+      type,
+      status: "duplicate",
+      success: true,
+      code: "ALREADY_SYNCED",
+      serverId: getServerId(existingResult),
+      result: existingResult,
+    });
+  }
+
+  if (existing?.status === SYNC_EVENT_STATUSES.CONFLICT) {
+    const existingResult = safeJsonParse(existing.resultJson) ?? {};
+    const conflictRow = await db.syncConflict.findFirst({
+      where: { shopId, sourceEventId: eventId },
+    });
+    return buildSyncResult({
+      eventId,
+      type,
+      status: "conflict",
+      success: false,
+      code: existingResult.code ?? "SYNC_EVENT_CONFLICT",
+      error: existing.error ?? "Sync event already ended in conflict. Create a new event after fixing it.",
+      result: {
+        retryable: false,
+        ...existingResult,
+        ...(conflictRow ? { conflict: publicSyncConflict(conflictRow), conflict_id: conflictRow.id } : {}),
+      },
+    });
+  }
+
+  return buildSyncResult({
+    eventId,
+    type,
+    status: "failed",
+    success: false,
+    code: "SYNC_EVENT_IN_PROGRESS",
+    error: "This sync event is already being processed. Retry later.",
+    result: { retryable: true },
+  });
+}
+
+/**
+ * The answer of an attempt that lost its event while it worked. Its own result is not the
+ * event's, so none of it is kept or sent. When the other attempt has saved the event, the rest
+ * of this push goes on with the ids that one saved. They are in the database already.
+ */
+async function answerForLostEvent(shopId, event, held, context) {
+  const existing = await db.offlineSyncEvent.findUnique({ where: { id: held.id } });
+  if (existing?.status === SYNC_EVENT_STATUSES.SYNCED) {
+    rememberMappingsInContext(context, mappingsFromResult(safeJsonParse(existing.requestJson) ?? event, safeJsonParse(existing.resultJson)));
+  }
+  return answerFromStoredEvent(shopId, event, existing);
 }
 
 async function applySyncEvent(shopId, event, user, context) {
@@ -4139,10 +4166,57 @@ async function validateBillProductExpectations(shopId, items) {
   }
 }
 
+/**
+ * Who may end an event.
+ *
+ * Every claim raises `attempts`, so the row, the status it was claimed in and that number name
+ * one attempt. An attempt may be slow rather than dead: after two minutes another one takes the
+ * event over, and the first comes back later. `endSyncEvent` lets only the one that still holds
+ * the event end it.
+ *
+ * Takes an event over as it was read. Null when it has changed since, so of two that try, one
+ * gets it.
+ */
+async function takeOverSyncEvent({ id, status, attempts, updatedAt }, data = {}) {
+  const held = { id, status: data.status ?? status, attempts: attempts + 1 };
+  const { count } = await db.offlineSyncEvent.updateMany({
+    where: { id, status, attempts, updatedAt },
+    data: { ...data, attempts: held.attempts },
+  });
+  return count === 1 ? held : null;
+}
+
+/**
+ * Ends an event, together with the writes that belong to its end: its review, or the ids it
+ * mapped. All of it is saved or none. Returns what those writes saved, or null when the event is
+ * no longer this attempt's.
+ *
+ * The condition is part of the UPDATE. When another attempt has the row locked, PostgreSQL waits
+ * and then checks it again. Reading the row first would leave a gap.
+ *
+ * An array and not a callback, because Prisma 5.14 does not report a failed COMMIT for a callback.
+ * An event whose end was not saved stays as it was, and can be taken over.
+ */
+async function endSyncEvent(held, data, alongside = []) {
+  const end = db.offlineSyncEvent.update({ where: held, data });
+  try {
+    if (alongside.length === 0) {
+      await end;
+      return [];
+    }
+    const [, ...saved] = await db.$transaction([end, ...alongside]);
+    return saved;
+  } catch (error) {
+    // No row fits: "Record to update not found".
+    if (error?.code === "P2025") return null;
+    throw error;
+  }
+}
+
 async function claimSyncEventForProcessing(shopId, eventId, type, event) {
   const requestJson = JSON.stringify(event);
   try {
-    await db.offlineSyncEvent.create({
+    const { id, status, attempts } = await db.offlineSyncEvent.create({
       data: {
         shopId,
         eventId,
@@ -4152,7 +4226,7 @@ async function claimSyncEventForProcessing(shopId, eventId, type, event) {
         requestJson,
       },
     });
-    return { claimed: true };
+    return { held: { id, status, attempts } };
   } catch (error) {
     if (!isUniqueConstraintError(error)) throw error;
   }
@@ -4182,23 +4256,14 @@ async function claimSyncEventForProcessing(shopId, eventId, type, event) {
   // Once a repeat has been compared with the first request, that request stays the evidence.
   // Where it was not, the row describes what is processed now.
   const keepsFirstRequest = [SYNC_EVENT_COMPARISON.SAME, SYNC_EVENT_COMPARISON.ID_NOT_KNOWN].includes(comparison.outcome);
-  const updated = await db.offlineSyncEvent.updateMany({
-    where: {
-      shopId,
-      eventId,
-      status: existing.status,
-      updatedAt: existing.updatedAt,
-    },
-    data: {
-      status: SYNC_EVENT_STATUSES.PROCESSING,
-      attempts: { increment: 1 },
-      ...(keepsFirstRequest ? {} : { requestJson }),
-      error: null,
-    },
+  const held = await takeOverSyncEvent(existing, {
+    status: SYNC_EVENT_STATUSES.PROCESSING,
+    ...(keepsFirstRequest ? {} : { requestJson }),
+    error: null,
   });
 
-  if (updated.count !== 1) return { inProgress: true, existing };
-  return { claimed: true, existing, comparison };
+  if (!held) return { inProgress: true, existing };
+  return { held, existing, comparison };
 }
 
 function isUniqueConstraintError(error) {
@@ -4261,7 +4326,7 @@ function exportContextMappings(context) {
   return grouped;
 }
 
-async function rememberMappingsFromResult(shopId, event, result, context) {
+function mappingsFromResult(event, result) {
   const payload = getEventPayload(event);
   const mappings = [];
 
@@ -4333,9 +4398,19 @@ async function rememberMappingsFromResult(shopId, event, result, context) {
     if (localMovementId) mappings.push({ entityType: SYNC_ENTITY_TYPES.STOCK_LEDGER, localId: localMovementId, serverId: result.stockLedgerId });
   }
 
+  return mappings;
+}
+
+function rememberMappingsInContext(context, mappings) {
   for (const mapping of mappings) {
     rememberMappingInContext(context, mapping.entityType, mapping.localId, mapping.serverId);
   }
+}
+
+/** For an event that is saved already. One that ends now writes them with `endSyncEvent`. */
+async function rememberMappingsFromResult(shopId, event, result, context) {
+  const mappings = mappingsFromResult(event, result);
+  rememberMappingsInContext(context, mappings);
   if (mappings.length === 0) return;
 
   /*
@@ -4361,9 +4436,24 @@ async function rememberMappingsFromResult(shopId, event, result, context) {
    * mapping, and the ledger's aliases are de-duplicated above — so no two
    * statements here touch the same row.
    */
+  const writes = writeMappings(shopId, event, mappings, context);
+
+  // A single mapping goes on its own. Wrapping one statement in a transaction
+  // buys no atomicity it did not already have and costs a begin and a commit,
+  // which measured as a real regression on the commonest event of all — a cash
+  // sale, which maps only its bill.
+  if (writes.length === 1) {
+    await writes[0];
+    return;
+  }
+  await db.$transaction(writes);
+}
+
+/** The writes themselves, not yet sent. */
+function writeMappings(shopId, event, mappings, context) {
   const sourceEventId = getClientEventId(event) || null;
   const deviceId = context?.user?.deviceId ?? null;
-  const write = (mapping) => db.syncIdMapping.upsert({
+  return mappings.map((mapping) => db.syncIdMapping.upsert({
     where: {
       shopId_entityType_localId: {
         shopId,
@@ -4384,17 +4474,7 @@ async function rememberMappingsFromResult(shopId, event, result, context) {
       sourceEventId,
       deviceId,
     },
-  });
-
-  // A single mapping goes on its own. Wrapping one statement in a transaction
-  // buys no atomicity it did not already have and costs a begin and a commit,
-  // which measured as a real regression on the commonest event of all — a cash
-  // sale, which maps only its bill.
-  if (mappings.length === 1) {
-    await write(mappings[0]);
-    return;
-  }
-  await db.$transaction(mappings.map(write));
+  }));
 }
 
 async function resolveBillBodyReferences(shopId, billBody, context) {
