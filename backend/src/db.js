@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { numberFeedAtTransactionEnd } from "./lib/feed-numbering.js";
 import { confirmInteractiveCommits } from "./lib/commit-outcome.js";
 
 const require = createRequire(import.meta.url);
@@ -123,6 +124,8 @@ const db = new PrismaClient({
   log: process.env.NODE_ENV === "development" ? ["query", "warn", "error"] : ["warn", "error"],
   ...(sqliteUrl ? { datasources: { db: { url: sqliteUrl } } } : {}),
 });
+
+if (databaseEngine === "postgres") numberFeedAtTransactionEnd(db);
 
 // Prisma 5.14 resolves `$transaction(async tx => …)` even when COMMIT failed and
 // nothing was saved. Every interactive transaction in the app goes through this
