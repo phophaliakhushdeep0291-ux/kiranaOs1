@@ -9,7 +9,7 @@ import type { Translate } from "@/features/core/settings/i18n";
  * them to sync again, which cannot work for a change the server will refuse
  * every time.
  */
-export function userSafeSyncReason(t: Translate, rawReason: unknown, fallback?: string): string {
+export function userSafeSyncReason(t: Translate, rawReason: unknown, fallback?: string, code?: unknown): string {
   const fallbackText = fallback ?? t("sync.reason.fallback");
   const text = typeof rawReason === "string" ? rawReason.trim() : "";
   if (!text) return fallbackText;
@@ -17,6 +17,9 @@ export function userSafeSyncReason(t: Translate, rawReason: unknown, fallback?: 
   if ((lower.includes("payment") || lower.includes("udhar")) && lower.includes("exceeds") && (lower.includes("outstanding") || lower.includes("due"))) {
     return t("sync.reason.paymentExceedsDue");
   }
+  // The server decided these for a stated reason, and says what to do next. The
+  // lines below would replace that with advice to retry, which it will refuse again.
+  if (/^(PURCHASE|SUPPLIER_PAYMENT|PAYMENT_ALREADY|IDEMPOTENCY)_/.test(String(code))) return text;
   if (lower.includes("purchase") || lower.includes("stockledgerid") || lower.includes("purchasehistoryid") || lower.includes("purchasebillid")) {
     return t("sync.reason.purchase");
   }

@@ -176,18 +176,67 @@ export function purchaseMatchKeys(row: MutableRow): string[] {
   ];
 }
 
+/**
+ * A stock movement's quantity in base units: below zero is stock out. The pull gives
+ * a purchase the till's own name for it. One pulled by an earlier release has only
+ * the server's, `changeBaseQty`, and is not sent again until it changes.
+ */
+export function movementBaseQty(row: MutableRow): number {
+  return readNumber(row, ["quantityDelta", "quantity_delta", "changeBaseQty"]);
+}
+
+/** One purchase's money, under every name a screen may read it by. */
+export function purchaseMoneyFields(bill: number, paid: number, due: number, status: unknown): MutableRow {
+  return {
+    billAmount: bill,
+    bill_amount: bill,
+    purchaseBillAmount: bill,
+    purchase_bill_amount: bill,
+    purchasePaidAmount: paid,
+    purchase_paid_amount: paid,
+    purchaseDueAmount: due,
+    purchase_due_amount: due,
+    purchasePaymentStatus: status,
+    purchase_payment_status: status,
+  };
+}
+
+/**
+ * The money in a row or review the server sent, or nothing if it carries none.
+ * The server names a movement's bill `purchaseBillAmount` and a purchase's
+ * `billAmount`. A till that edited either row reads its own older name first.
+ */
+export function serverPurchaseMoney(sent: MutableRow): MutableRow {
+  return typeof (sent.billAmount ?? sent.purchaseBillAmount) === "number"
+    ? purchaseMoneyFields(purchaseAmount(sent), purchasePaid(sent), purchaseDue(sent), sent.purchasePaymentStatus)
+    : {};
+}
+
+/**
+ * Marks a row as showing this till's own change, which has not settled yet.
+ *
+ * `local_purchase_base` is the row without any such change. Pulled changes go into
+ * it while the till's figures are on screen, because the pull never sends them
+ * again. `local_purchase_operations` are the changes the row shows: a refused one
+ * the row has since let go of has no say in a later one.
+ */
 export function withLocalPurchaseOverride<T extends MutableRow>(
   row: T,
   action: LocalPurchaseAction,
-  originalRow?: MutableRow,
+  originalRow: MutableRow = row,
+  operationId?: string,
 ): T {
   const now = new Date().toISOString();
   const keys = new Set([
-    ...purchaseMatchKeys(originalRow ?? row),
+    ...purchaseMatchKeys(originalRow),
     ...previousOverrideKeys(row),
   ]);
+  const shown = isLocalPurchaseOverride(originalRow) ? originalRow.local_purchase_operations : [];
   return {
     ...row,
+    ...(isLocalPurchaseOverride(originalRow) ? {} : { local_purchase_base: originalRow }),
+    local_purchase_operations: Array.isArray(shown) ? [...shown, operationId] : undefined,
+    local_purchase_operation_id: operationId,
     local_purchase_action: action,
     localPurchaseAction: action,
     local_purchase_override_at: now,

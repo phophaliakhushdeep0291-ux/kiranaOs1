@@ -46,7 +46,6 @@ export const accountingEn = {
   "accounting.col.category": "Type",
   "accounting.col.debit": "Debit",
   "accounting.col.credit": "Credit",
-  "accounting.col.balance": "Balance",
   "accounting.col.amount": "Amount",
   "accounting.col.status": "Status",
 
@@ -89,12 +88,8 @@ export const accountingEn = {
   "accounting.coa.empty": "No accounts yet.",
 
   // ── Periods ──
-  "accounting.period.name": "Period",
-  "accounting.period.starts": "Starts",
-  "accounting.period.ends": "Ends",
   "accounting.period.open": "Open",
   "accounting.period.closed": "Closed",
-  "accounting.period.closedOn": "Closed on",
   "accounting.period.reason": "Reason",
   "accounting.period.empty": "No periods yet. Dates stay open until their period is closed.",
 

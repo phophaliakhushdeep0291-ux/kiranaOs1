@@ -83,7 +83,7 @@ const ModulesSettings = lazy(() => import("@/features/core/settings/pages/Module
 const PrinterSettings = lazy(() => import("@/features/core/settings/pages/PrinterSettingsPage"));
 const BillingSettings = lazy(() => import("@/features/core/settings/pages/BillingSettingsPage"));
 const StaffSettings = lazy(() => import("@/features/core/settings/pages/StaffSettingsPage"));
-const DevicesSettings = lazy(() => import("@/features/core/settings/pages/DevicesSettingsPage"));
+const DevicesSettings = lazy(cloudPage(() => import("@/features/core/settings/pages/DevicesSettingsPage")));
 const SyncSettings = lazy(() => import("@/features/core/settings/pages/SyncSettingsPage"));
 const UaePilotSettings = lazy(cloudPage(() => import("@/features/core/settings/pages/UaePilotPage")));
 const TaxesSettings = lazy(() => import("@/features/core/settings/pages/TaxesSettingsPage"));

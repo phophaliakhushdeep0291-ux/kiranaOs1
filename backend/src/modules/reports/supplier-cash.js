@@ -1,6 +1,11 @@
 import { fromPaise, toPaiseBigInt } from "../../utils/money.js";
+import { SETTLEMENT_SOURCES, settledPaiseByPurchase } from "../suppliers/purchase-money.js";
 
-const SETTLEMENT_SOURCES = ["supplier_payment", "supplier_payment_reversal"];
+/** What was handed over while buying: the cumulative paid amount less what was settled since. */
+export function paidWhileBuyingPaise(purchase, settled) {
+  const paise = toPaiseBigInt(purchase.purchasePaidAmount) - (settled.get(purchase.id) ?? 0n);
+  return paise > 0n ? paise : 0n;
+}
 
 /** PurchaseHistory.paid is cumulative. Separate its original tender from the
  * dated settlement journal so a later UPI payment cannot become yesterday's cash.
@@ -21,24 +26,16 @@ export async function supplierCashPaidForDay(client, shopId, { start, end, locat
       select: { purchaseBillId: true, amountPaise: true },
     }),
   ]);
-  const [settledTotals, scopedPurchases] = await Promise.all([
-    purchases.length ? client.financialLedger.groupBy({
-      by: ["purchaseBillId"],
-      where: { shopId, sourceType: { in: SETTLEMENT_SOURCES }, purchaseBillId: { in: purchases.map((row) => row.id) } },
-      _sum: { amountPaise: true },
-    }) : [],
+  const [settled, scopedPurchases] = await Promise.all([
+    settledPaiseByPurchase(client, shopId, purchases.map((row) => row.id)),
     locationId && settlements.length ? client.purchaseHistory.findMany({
       where: { shopId, locationId, id: { in: [...new Set(settlements.map((row) => row.purchaseBillId).filter(Boolean))] } },
       select: { id: true },
     }) : null,
   ]);
-  const totals = new Map(settledTotals.map((row) => [row.purchaseBillId, row._sum.amountPaise ?? 0n]));
   const allowed = scopedPurchases ? new Set(scopedPurchases.map((row) => row.id)) : null;
   let cashPaise = receipts.reduce((sum, row) => sum + toPaiseBigInt(row.paidAmount), 0n);
-  for (const row of purchases) {
-    const initialPaid = toPaiseBigInt(row.purchasePaidAmount) - (totals.get(row.id) ?? 0n);
-    cashPaise += initialPaid > 0n ? initialPaid : 0n;
-  }
+  for (const row of purchases) cashPaise += paidWhileBuyingPaise(row, settled);
   for (const row of settlements) {
     if (!allowed || allowed.has(row.purchaseBillId)) cashPaise += row.amountPaise;
   }

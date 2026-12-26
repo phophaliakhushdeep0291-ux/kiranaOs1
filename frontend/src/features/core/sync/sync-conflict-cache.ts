@@ -84,6 +84,7 @@ export function mergeServerConflictRows(
       local_snapshot: sanitizeSyncDiagnostic(local?.local_snapshot ?? server.local_snapshot ?? null),
       server_snapshot: sanitizeSyncDiagnostic(server.server_snapshot ?? local?.server_snapshot ?? null),
       error_message: server.message,
+      reason_code: server.reason_code,
       source_event_id: server.source_event_id ?? readStringFromRecord(local, ["source_event_id"]),
       server_conflict_id: server.id,
       server_record_version: server.version,

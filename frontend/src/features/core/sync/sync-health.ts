@@ -16,6 +16,7 @@ type SyncRow = {
   local_snapshot?: unknown;
   server_snapshot?: unknown;
   error_message?: unknown;
+  reason_code?: unknown;
   last_error?: unknown;
 };
 
@@ -78,6 +79,8 @@ export function syncReviewRows(outbox: SyncRow[], conflicts: SyncRow[]): SyncRow
       local_snapshot: event.payload ?? null,
       server_snapshot: null,
       error_message: event.error_message ?? event.last_error,
+      // Postponing a review closes its row but not the change it is about.
+      reason_code: conflicts.find((row) => ids.includes(conflictSourceEventId(row) ?? ""))?.reason_code,
     });
   }
   return reviews;

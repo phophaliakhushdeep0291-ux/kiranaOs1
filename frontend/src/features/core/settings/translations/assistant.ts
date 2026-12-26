@@ -29,7 +29,6 @@ export const assistantEn = {
   "assistant.tradeChanged": "The shop type changed. Nothing from this plan was executed. Ask for a new plan for the current shop type.",
   "assistant.openingWorkflow": "Opening the page.",
   "assistant.openWorkflow": "Open {name}",
-  "assistant.example.createProduct": "Add a new product to my catalogue",
   "assistant.productSaved": "Saved {names} on this device and queued for sync. Check Sync status for server acceptance.",
   "assistant.billStaged": "Items prepared. Open the bill to review them before payment.",
   "assistant.voiceConfirmHint": "Say “confirm” to approve this plan, or “cancel”. You can also correct a detail.",
@@ -54,8 +53,6 @@ export const assistantEn = {
   "assistant.emptyBody": "Your assistant uses this shop type, enabled features and your role. Ask a question or describe a task; changes need your confirmation.",
   "assistant.example.sales": "How much did I sell this week?",
   "assistant.example.lowStock": "What is running out?",
-  "assistant.example.udhar": "Who owes me the most?",
-  "assistant.example.price": "Change sugar's price to 45",
 
   "assistant.planTitle": "Waiting for your confirmation",
   "assistant.planNote": "Nothing has changed yet.",
@@ -82,7 +79,6 @@ export const assistantEn = {
   "assistant.ownerPinSubmit": "Confirm with PIN",
   "assistant.ownerPinWrong": "That PIN was not accepted",
 
-  "assistant.sourcesTitle": "What it read",
   "assistant.sourcesToggle": "Show what it read",
   "assistant.sourcesHide": "Hide",
 

@@ -30,13 +30,10 @@ export const assuranceHi: Record<keyof typeof assuranceEn, string> = {
 
   "assurance.empty.title": "कुछ जाँचने को नहीं",
   "assurance.empty.hint": "आपके बिल, स्टॉक और गल्ला आपस में मिल रहे हैं।",
-  "assurance.lastChecked": "पिछली जाँच {when}",
-  "assurance.neverChecked": "अभी तक जाँच नहीं हुई",
 
   "assurance.action.fine": "यह ठीक है",
   "assurance.action.problem": "यह गलत है",
   "assurance.action.later": "बाद में देखें",
-  "assurance.whyFlagged": "यह क्यों आया?",
   "assurance.whatToDo": "क्या करें",
   "assurance.auditorView": "ऑडिटर वाली जानकारी",
   "assurance.auditorViewHint": "रूल कोड, वेट और स्कोर — अपने CA के लिए",

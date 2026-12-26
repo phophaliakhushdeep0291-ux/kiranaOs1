@@ -6,16 +6,34 @@ import { AppError } from "../../shared/errors/index.js";
 import { moneyAmount } from "../../utils/validationSchemas.js";
 import { moneyShadows, round2, toPaiseBigInt, addMoney, subtractMoney, moneyEquals } from "../../utils/money.js";
 import { postFinancialLedgerRows } from "../finance/general-ledger.service.js";
+import { copyPurchaseMoneyToMovement } from "./purchase-money.js";
 import { createAuditLog } from "../audit/audit.service.js";
 import { assertLocationCapability } from "../stores/location-access.service.js";
 import { resolveOperationalLocation } from "../stores/location-context.service.js";
 
 const paymentSchema = z.object({
-  purchaseHistoryId: z.string().min(1), paymentId: z.string().min(1), idempotencyKey: z.string().min(8).max(180),
+  purchaseHistoryId: z.string().min(1), paymentId: z.string().min(1),
   amount: moneyAmount({ positive: true }), mode: z.enum(["cash", "upi", "bank", "card"]),
   reference: z.string().max(120).optional().nullable(), paidAt: z.string().datetime().optional(),
 });
 export const supplierPaymentApproval = preview => createHash("sha256").update(JSON.stringify(preview)).digest("hex");
+const paymentDetailsHash = (data, paymentId) => supplierPaymentApproval({ purchaseHistoryId: data.purchaseHistoryId, paymentId, amount: round2(data.amount), mode: data.mode, reference: data.reference?.trim() || null, paidAt: data.paidAt ?? null });
+
+// `paymentId` names one real payment; the event or assistant plan that carried it only names a
+// delivery. The key is derived here so no caller can key by delivery again, and the ledger's
+// unique (shopId, idempotencyKey) then refuses a second posting. Earlier releases wrote
+// `supplier-payment:<eventId>`; those rows keep their key and are found by `sourceId`.
+const paymentLedgerKey = paymentId => `supplier-payment-id:${paymentId}`;
+
+/** The posting this payment already has. A till that has seen it acknowledged may send the ledger row's id instead. */
+async function findPostedPayment(tx, shopId, paymentId) {
+  const rows = await tx.financialLedger.findMany({ where: { shopId, sourceType: "supplier_payment", OR: [{ sourceId: paymentId }, { id: paymentId }] }, orderBy: { createdAt: "asc" } });
+  if (rows.length <= 1) return rows[0] ?? null;
+  // Posted twice before the payment itself was the key. Which row is real is a person's decision.
+  const duplicated = new AppError("This supplier payment is already recorded more than once. Review the purchase's payment history.", 409, "SUPPLIER_PAYMENT_DUPLICATED");
+  duplicated.serverSnapshot = { paymentId, ledgerEntryIds: rows.map(row => row.id), purchaseHistoryIds: [...new Set(rows.map(row => row.purchaseBillId))] };
+  throw duplicated;
+}
 
 async function scopedPurchase(client, shopId, id, actor, counterLocationId) {
   const row = await client.purchaseHistory.findFirst({ where: { id, shopId }, include: { product: { select: { name: true } }, supplier: { select: { name: true, deletedAt: true } } } });
@@ -40,7 +58,7 @@ function snapshot(row, location, data) {
     paidAfter: addMoney(row.purchasePaidAmount, amount), dueAfter: subtractMoney(due, amount) };
 }
 export async function previewSupplierPayment(shopId, data, actor, counterLocationId = null) {
-  const parsed = paymentSchema.omit({ paymentId: true, idempotencyKey: true }).parse(data);
+  const parsed = paymentSchema.omit({ paymentId: true }).parse(data);
   const { row, location } = await scopedPurchase(db, shopId, parsed.purchaseHistoryId, actor, counterLocationId);
   if (row.supplier?.deletedAt) throw new AppError("Restore or review the deleted supplier before payment", 409, "SUPPLIER_DELETED");
   return snapshot(row, location, parsed);
@@ -58,14 +76,13 @@ export async function listSupplierDues(shopId, supplierId, actor, counterLocatio
 export async function recordSupplierPayment(shopId, input, actor = null, options = {}) {
   const data = paymentSchema.parse(input);
   const mode = data.mode === "card" ? "bank" : data.mode;
-  const detailsHash = supplierPaymentApproval({ purchaseHistoryId: data.purchaseHistoryId, paymentId: data.paymentId, amount: round2(data.amount), mode: data.mode, reference: data.reference?.trim() || null, paidAt: data.paidAt ?? null });
   return serializableTransaction(async tx => {
     const { row: purchase, location } = await scopedPurchase(tx, shopId, data.purchaseHistoryId, actor, options.counterLocationId);
-    const existing = await tx.financialLedger.findFirst({ where: { shopId, idempotencyKey: data.idempotencyKey } });
+    const existing = await findPostedPayment(tx, shopId, data.paymentId);
     if (existing) {
       const evidence = JSON.parse(existing.evidenceJson || "{}");
-      if ((evidence.paymentDetailsHash && evidence.paymentDetailsHash !== detailsHash) || existing.purchaseBillId !== data.purchaseHistoryId || existing.sourceId !== data.paymentId || BigInt(existing.amountPaise) !== toPaiseBigInt(data.amount) || existing.paymentMode !== mode) {
-        throw new AppError("Payment key already belongs to different details", 409, "IDEMPOTENCY_KEY_REUSED");
+      if ((evidence.paymentDetailsHash && evidence.paymentDetailsHash !== paymentDetailsHash(data, existing.sourceId)) || existing.purchaseBillId !== data.purchaseHistoryId || BigInt(existing.amountPaise) !== toPaiseBigInt(data.amount) || existing.paymentMode !== mode) {
+        throw new AppError("This supplier payment was already recorded with different details", 409, "IDEMPOTENCY_KEY_REUSED");
       }
       return { paymentId: existing.sourceId, ledgerEntryId: existing.id, purchaseHistoryId: existing.purchaseBillId, idempotentReplay: true };
     }
@@ -79,10 +96,12 @@ export async function recordSupplierPayment(shopId, input, actor = null, options
       data: { purchasePaidAmount: paid, purchaseDueAmount: due, ...moneyShadows({ purchasePaidAmount: paid, purchaseDueAmount: due }), purchasePaymentStatus: due <= 0 ? "paid" : "partial" },
     });
     if (changed.count !== 1) throw new AppError("Purchase balance changed. Refresh before recording payment.", 409, "SUPPLIER_PAYMENT_BALANCE_CHANGED");
+    const paidPurchase = await tx.purchaseHistory.findUniqueOrThrow({ where: { id: purchase.id } });
+    await copyPurchaseMoneyToMovement(tx, paidPurchase);
     const [ledger] = await postFinancialLedgerRows(tx, [{
       shopId, supplierId: purchase.supplierId, purchaseBillId: purchase.id, sourceType: "supplier_payment", sourceId: data.paymentId,
-      entryType: "supplier_payment", direction: "debit", amountPaise: toPaiseBigInt(data.amount), paymentMode: mode, businessDate, idempotencyKey: data.idempotencyKey,
-      evidenceJson: JSON.stringify({ version: 1, paymentDetailsHash: detailsHash, capturedAt: new Date().toISOString(), sourceType: "supplier_payment", sourceId: data.paymentId,
+      entryType: "supplier_payment", direction: "debit", amountPaise: toPaiseBigInt(data.amount), paymentMode: mode, businessDate, idempotencyKey: paymentLedgerKey(data.paymentId),
+      evidenceJson: JSON.stringify({ version: 1, paymentDetailsHash: paymentDetailsHash(data, data.paymentId), capturedAt: new Date().toISOString(), sourceType: "supplier_payment", sourceId: data.paymentId,
         purchaseBillId: purchase.id, supplierId: purchase.supplierId, entryType: "supplier_payment", amountPaise: String(toPaiseBigInt(data.amount)), paymentMode: mode }),
     }]);
     const audit = await createAuditLog({ shopId, userId: actor?.userId ?? actor?.id ?? null, deviceId: actor?.deviceId ?? null,
@@ -91,6 +110,6 @@ export async function recordSupplierPayment(shopId, input, actor = null, options
       metadata: { paymentId: data.paymentId, purchaseHistoryId: purchase.id, amount: data.amount, mode, reference: data.reference ?? null }, client: tx });
     if (!audit) throw new AppError("Supplier payment was not saved because its audit record could not be stored", 503, "SUPPLIER_PAYMENT_AUDIT_WRITE_FAILED");
     return { paymentId: data.paymentId, ledgerEntryId: ledger.id, purchaseHistoryId: purchase.id, amountPaid: data.amount,
-      purchaseHistory: await tx.purchaseHistory.findUnique({ where: { id: purchase.id } }), paid, due };
+      purchaseHistory: paidPurchase, paid, due };
   });
 }
