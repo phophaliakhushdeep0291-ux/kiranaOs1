@@ -1,0 +1,64 @@
+# Imports that already break the module rule in helpers/module-boundaries.js.
+# One per line, sorted: the importing file, an arrow, the imported file. Both are
+# paths inside src/modules.
+# This list should only get shorter. tests/module-boundaries.examples.js fails on an
+# import that is missing here, and on a line here that no import needs any more.
+
+ai/agent/agent.controller.js -> shops/businessProfiles.js
+ai/agent/agent.service.js -> subscription/planConfig.js
+ai/agent/shop-assistant.js -> shops/businessProfiles.js
+ai/agent/tools/core-write.js -> products/pack-units.js
+ai/agent/tools/purchasing.js -> assurance/assurance.constants.js
+ai/agent/tools/purchasing.js -> assurance/assurance.hooks.js
+ai/agent/tools/purchasing.js -> purchase-orders/purchaseOrderApproval.js
+ai/agent/workflow-directory.js -> shops/businessProfiles.js
+assurance/ai/providers.js -> ai/provider-gateway.js
+assurance/evaluation.service.js -> inventory/rate-unit-factor.js
+auth/auth.schema.js -> shops/market-policy.js
+auth/auth.service.js -> shops/businessProfiles.js
+auth/auth.service.js -> shops/market-policy.js
+bills/bill-sensitive-approval.js -> products/selling-unit-pricing.js
+bills/bill-whatsapp.service.js -> reminders/whatsapp.provider.js
+bills/bills.controller.js -> assurance/assurance.constants.js
+bills/bills.controller.js -> assurance/assurance.hooks.js
+bills/bills.service.js -> inventory/rate-unit-factor.js
+bills/bills.service.js -> inventory/stock-ledger-provenance.js
+bills/bills.service.js -> products/selling-unit-pricing.js
+bills/bills.service.js -> shops/market-policy.js
+customers/customers.service.js -> shops/market-policy.js
+devices/license.service.js -> subscription/freeAccess.js
+devices/license.service.js -> subscription/planConfig.js
+diagnostics/incident-report.service.js -> ai/provider-gateway.js
+expenses/expenses.controller.js -> assurance/assurance.constants.js
+expenses/expenses.controller.js -> assurance/assurance.hooks.js
+feature-gates/featureGate.service.js -> subscription/planConfig.js
+finance/general-ledger.service.js -> shops/market-policy.js
+integrations/integrations.service.js -> compliance/gsp-http.provider.js
+integrations/integrations.service.js -> inventory/rate-unit-factor.js
+integrations/integrations.service.js -> reminders/whatsapp.provider.js
+inventory-lots/inventoryLots.service.js -> inventory/rate-unit-factor.js
+inventory/inventory.controller.js -> assurance/assurance.constants.js
+inventory/inventory.controller.js -> assurance/assurance.hooks.js
+payment-provider/paymentProvider.schemas.js -> subscription/planConfig.js
+payment-provider/paymentProvider.service.js -> subscription/freeAccess.js
+platform-admin/platformAdmin.routes.js -> remote-support/remoteSupport.controller.js
+pricing/pricing.service.js -> products/selling-unit-pricing.js
+products/products.service.js -> inventory/stock-ledger-provenance.js
+products/products.service.js -> stores/location-stock-read.js
+public/public.service.js -> shops/businessProfiles.js
+purchase-orders/purchaseOrderApproval.js -> inventory/rate-unit-factor.js
+purchase-orders/purchaseOrders.controller.js -> assurance/assurance.constants.js
+purchase-orders/purchaseOrders.controller.js -> assurance/assurance.hooks.js
+purchase-orders/purchaseOrders.service.js -> inventory/rate-unit-factor.js
+purchase-orders/purchaseOrders.service.js -> inventory/stock-ledger-provenance.js
+purchase-returns/purchaseReturns.service.js -> inventory/rate-unit-factor.js
+purchase-returns/purchaseReturns.service.js -> inventory/stock-ledger-provenance.js
+remote-support/remoteSupport.service.js -> sync/sync-live.js
+reports/reports.service.js -> inventory/rate-unit-factor.js
+shops/shops.service.js -> integrations/restaurant-marketplace/registry.js
+stores/stores.service.js -> inventory/stock-ledger-provenance.js
+subscription/subscription.service.js -> shops/businessProfiles.js
+sync/sync.service.js -> bills/bill-sensitive-approval.js
+sync/sync.service.js -> inventory/stock-ledger-provenance.js
+sync/sync.service.js -> shops/market-policy.js
+udhar/udharBalance.service.js -> shops/market-policy.js
