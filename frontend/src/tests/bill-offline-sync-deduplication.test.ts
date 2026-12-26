@@ -6,6 +6,42 @@ import {
 } from "@/features/core/sync/bill-reconciliation";
 
 describe("offline bill sync deduplication", () => {
+  it.each([
+    ["payment split", { paidAmount: 50, creditAmount: 50 }],
+    ["mobile", { customerMobile: "2222222222" }],
+    ["store", { store_id: "other" }],
+    ["tenant", { tenant_id: "other" }],
+  ] as const)("keeps a distinct legacy sale when the basket matches but the %s differs", (_, difference) => {
+    const sale = {
+      customerName: "Walk-in", customerMobile: "1111111111",
+      createdAt: "2026-12-25T10:00:00Z", tenant_id: "shop", store_id: "main",
+      grandTotal: 100, paidAmount: 100, creditAmount: 0,
+      items: [{ productId: "tea", quantity: 2, rate: 50 }],
+    };
+    const pending = { ...sale, id: "bill_local_tea", sync_status: "pending_sync" };
+    const synced = { ...sale, id: "server_tea", sync_status: "synced", ...difference };
+
+    expect(isLikelySyncedCopyOfPendingBill(pending, synced)).toBe(false);
+    expect(dedupeBillsForDisplay([pending, synced])).toHaveLength(2);
+    expect(dedupeBillsForDisplay([pending, { ...sale, id: "server_echo", sync_status: "synced" }]))
+      .toMatchObject([{ id: "server_echo" }]);
+  });
+
+  it("checks all matching baskets and still recognises an echo with missing items", () => {
+    const sale = {
+      customerName: "Walk-in", createdAt: "2026-12-25T10:00:00Z", grandTotal: 100,
+      paidAmount: 100, creditAmount: 0,
+    };
+    const items = [{ productId: "tea", quantity: 2, rate: 50 }];
+    const pending = { ...sale, items, id: "bill_local_tea", sync_status: "pending_sync" };
+    const echo = { ...sale, id: "server_echo", sync_status: "synced" };
+    const other = { ...echo, items, id: "server_credit", paidAmount: 0, creditAmount: 100 };
+    for (const copy of [echo, { ...echo, items }]) {
+      const rows = dedupeBillsForDisplay([other, pending, copy]);
+      expect(rows.map((row) => row.id).sort()).toEqual(["server_credit", "server_echo"]);
+    }
+  });
+
   it.each([true, false])("keeps equal amounts in different currencies distinct (items: %s)", (withItems) => {
     const sale = {
       customerName: "Walk-in",
