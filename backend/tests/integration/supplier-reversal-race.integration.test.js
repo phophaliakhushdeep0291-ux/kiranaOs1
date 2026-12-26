@@ -460,19 +460,29 @@ if (ctx.skip) {
       assert.deepEqual(await money(mine), { bill: 1000, paid: 300, due: 700, status: "partial" });
     });
 
-    test("one event twice, both being saved: the second is a replay with the same ids", async () => {
+    test("one event twice, both being saved: the second ends the event with the one reversal, the first is told to wait or given the same", async () => {
       const shop = await counter();
       const mine = await shop.buy({ paid: 300 });
       const paid = await shop.pay(mine, 250);
       const event = reversal(shop, paid.paymentId);
-      const results = await race(mine, [
+      const [first, second] = await race(mine, [
         () => shop.push(event),
         // The server lets an event be picked up again once its first attempt is two minutes old.
         async () => { await lostReceipt(shop, event); return shop.push(event); },
       ]);
-      assert.deepEqual(results.map((row) => row.status), ["synced", "synced"], JSON.stringify(results));
-      assert.deepEqual(results.map((row) => row.result.idempotentReplay), [undefined, true]);
-      assert.deepEqual(ids(results[1]), ids(results[0]));
+      assert.deepEqual([second.status, second.result.idempotentReplay], ["synced", true], JSON.stringify(second));
+      // The event is the second attempt's by now, so the first, which did the work, cannot end it.
+      // Its answer depends on whether the second has ended it yet. Nothing puts those two in order.
+      if (first.status === "duplicate") {
+        assert.equal(first.code, "ALREADY_SYNCED");
+        assert.deepEqual(ids(first), ids(second));
+      } else {
+        assert.deepEqual(refusal(first), { status: "failed", code: "SYNC_EVENT_IN_PROGRESS", retryable: true }, JSON.stringify(first));
+      }
+      const [again] = await shop.push(event);
+      assert.deepEqual([again.status, again.code], ["duplicate", "ALREADY_SYNCED"], JSON.stringify(again));
+      assert.deepEqual(ids(again), ids(second));
+      assert.deepEqual((await rowsOf(shop.shopId, REVERSAL)).map((row) => row.id), [second.result.reversalLedgerEntryId]);
       await assertReversed(shop.shopId, paid.ledgerId);
       assert.deepEqual(await money(mine), { bill: 1000, paid: 300, due: 700, status: "partial" });
       const record = await db.offlineSyncEvent.findUniqueOrThrow({ where: { shopId_eventId: { shopId: shop.shopId, eventId: event.eventId } } });
