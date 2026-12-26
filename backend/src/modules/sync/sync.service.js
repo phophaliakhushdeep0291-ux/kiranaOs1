@@ -3591,25 +3591,69 @@ async function applyRecordSupplierPayment(shopId, event, user) {
   return { type: event.type, ...toSyncJsonSafe(result) };
 }
 
+/**
+ * The posting a reversal names, and the reversal this same event has already made of it.
+ *
+ * A reversal belongs to the payment's ledger row, not to the event that asked for it: its
+ * key is `supplier-payment-reversal-of:<ledger row id>`, so the ledger's unique
+ * (shopId, idempotencyKey) refuses a second one from any event. The event is kept in the
+ * evidence, which is how a redelivery is told apart from another request. Releases before
+ * December 2026 wrote `supplier-payment-reversal:<eventId>`; those rows keep their key.
+ */
+async function findSupplierPaymentToReverse(tx, shopId, paymentId, eventId) {
+  const postings = await tx.financialLedger.findMany({
+    where: { shopId, sourceType: "supplier_payment", OR: [{ id: paymentId }, { sourceId: paymentId }] },
+    orderBy: { createdAt: "asc" },
+  });
+  const reversals = await tx.financialLedger.findMany({
+    where: { shopId, sourceType: "supplier_payment_reversal", sourceId: { in: postings.map((row) => row.id) } },
+    orderBy: { createdAt: "asc" },
+  });
+  const reversal = reversals.find((row) => row.idempotencyKey === `supplier-payment-reversal:${eventId}`
+    || safeJsonParse(row.evidenceJson)?.offlineSyncEventId === eventId);
+  if (reversal) return { original: postings.find((row) => row.id === reversal.sourceId), reversal };
+
+  const exact = postings.find((row) => row.id === paymentId);
+  const named = exact ? [exact] : postings;
+  if (named.length === 0 || named.some((row) => row.amountPaise <= 0n)) throw new AppError("Supplier payment not found", 404);
+  if (named.every((row) => reversals.some((made) => made.sourceId === row.id))) {
+    throw new AppError("Supplier payment is already reversed", 409, "PAYMENT_ALREADY_REVERSED");
+  }
+  // An older release posted this payment twice. Which row is real is a person's decision.
+  if (named.length > 1) {
+    throw Object.assign(
+      new AppError("Not reversed: this was recorded more than once, so it is not clear which entry to undo. Check the bill before trying again.", 409, "SUPPLIER_PAYMENT_DUPLICATED"),
+      { serverSnapshot: { paymentId, ledgerEntryIds: named.map((row) => row.id), purchaseHistoryIds: [...new Set(named.map((row) => row.purchaseBillId))] } },
+    );
+  }
+  return { original: named[0], reversal: null };
+}
+
 async function applyReverseSupplierPayment(shopId, event, user) {
   const payload = reverseSupplierPaymentPayloadSchema.parse(getEventPayload(event));
-  const original = await db.financialLedger.findFirst({
-    where: { shopId, sourceType: "supplier_payment", OR: [{ id: payload.paymentId }, { sourceId: payload.paymentId }] },
-  });
-  if (!original || original.amountPaise <= 0n) throw new AppError("Supplier payment not found", 404);
   const eventId = getClientEventId(event);
-  const idempotencyKey = `supplier-payment-reversal:${eventId}`;
 
-  return db.$transaction(async (tx) => {
-    const existing = await tx.financialLedger.findFirst({ where: { shopId, idempotencyKey } });
+  // Everything is read inside the transaction, so the one that loses a race is run again
+  // on what the other one saved. The purchase is written before the ledger, as
+  // recordSupplierPayment does: the other way round, the two wait for each other.
+  const reverse = () => serializableTransaction(async (tx) => {
+    const { original, reversal: existing } = await findSupplierPaymentToReverse(tx, shopId, payload.paymentId, eventId);
     if (existing) return { type: event.type, paymentId: original.sourceId, originalLedgerEntryId: original.id, reversalLedgerEntryId: existing.id, purchaseHistoryId: existing.purchaseBillId, idempotentReplay: true };
-    const priorReversal = await tx.financialLedger.findFirst({
-      where: { shopId, sourceType: "supplier_payment_reversal", sourceId: original.id },
-    });
-    if (priorReversal) throw new AppError("Supplier payment is already reversed", 409, "PAYMENT_ALREADY_REVERSED");
     const purchase = await tx.purchaseHistory.findFirst({ where: { id: original.purchaseBillId, shopId } });
     if (!purchase) throw new AppError("Purchase bill not found for supplier payment", 404);
     const amount = Number(original.amountPaise) / 100;
+    const paid = round2(Math.max(0, Number(purchase.purchasePaidAmount ?? 0) - amount));
+    const due = round2(Math.max(0, Number(purchase.billAmount ?? 0) - paid));
+    const updated = await tx.purchaseHistory.update({
+      where: { id: purchase.id },
+      data: {
+        purchasePaidAmount: paid,
+        purchaseDueAmount: due,
+        ...moneyShadows({ purchasePaidAmount: paid, purchaseDueAmount: due }),
+        purchasePaymentStatus: purchase.purchasePaymentStatus === "deleted" ? "deleted" : paid > 0 ? "partial" : "due",
+      },
+    });
+    await copyPurchaseMoneyToMovement(tx, updated);
     const [reversal] = await postFinancialLedgerRows(tx, [{
         shopId,
         supplierId: original.supplierId,
@@ -3621,7 +3665,7 @@ async function applyReverseSupplierPayment(shopId, event, user) {
         amountPaise: -original.amountPaise,
         paymentMode: original.paymentMode,
         businessDate: new Date(),
-        idempotencyKey,
+        idempotencyKey: `supplier-payment-reversal-of:${original.id}`,
         evidenceJson: JSON.stringify({
           version: 1,
           capturedAt: new Date().toISOString(),
@@ -3632,20 +3676,9 @@ async function applyReverseSupplierPayment(shopId, event, user) {
           entryType: "supplier_payment",
           amountPaise: String(-original.amountPaise),
           paymentMode: original.paymentMode,
+          offlineSyncEventId: eventId,
         }),
     }]);
-    const paid = round2(Math.max(0, Number(purchase.purchasePaidAmount ?? 0) - amount));
-    const due = round2(Math.max(0, Number(purchase.billAmount ?? 0) - paid));
-    const updated = await tx.purchaseHistory.update({
-      where: { id: purchase.id },
-      data: {
-        purchasePaidAmount: paid,
-        purchaseDueAmount: due,
-        ...moneyShadows({ purchasePaidAmount: paid, purchaseDueAmount: due }),
-        purchasePaymentStatus: paid > 0 ? "partial" : "due",
-      },
-    });
-    await copyPurchaseMoneyToMovement(tx, updated);
     const audit = await createAuditLog({
       shopId,
       userId: user?.userId ?? user?.id ?? null,
@@ -3667,6 +3700,15 @@ async function applyReverseSupplierPayment(shopId, event, user) {
     }
     return { type: event.type, paymentId: original.sourceId, originalLedgerEntryId: original.id, reversalLedgerEntryId: reversal.id, purchaseHistoryId: purchase.id, amountPaid: -amount, purchaseHistory: toSyncJsonSafe(updated) };
   });
+
+  try {
+    return await reverse();
+  } catch (error) {
+    // The payment's reversal was posted by a writer this transaction could not see. It can
+    // now, so running again answers with a replay or a refusal.
+    if (!isUniqueConstraintError(error)) throw error;
+    return reverse();
+  }
 }
 
 // Same stable-identity contract as ADJUST_STOCK/STOCK_PURCHASE, for a manual STOCK_SALE
