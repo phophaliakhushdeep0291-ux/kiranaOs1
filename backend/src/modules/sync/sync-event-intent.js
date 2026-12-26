@@ -1,6 +1,7 @@
 import db from "../../db.js";
-import { subtractMoney, toPaise } from "../../utils/money.js";
+import { round2, subtractMoney, toPaise } from "../../utils/money.js";
 import { getEventPayload } from "../../utils/syncRules.js";
+import { findReturnedLine, refundModeOf } from "../bills/return-request.js";
 
 // An event that comes back under a known id is either an honest retry or something else.
 //
@@ -132,6 +133,29 @@ function createBillIntent(event) {
       { field: "clientBillId", kind: "bill", id: given(identity("clientBillId", "client_bill_id"), localBillId, event.entity_id) },
       { field: "localBillId", kind: "bill", id: localBillId },
       ...bill.items.map((line) => ({ field: "items", kind: "product", id: given(line.serverProductId, line.productId, line.localProductId, line.productLocalId) })),
+    ],
+  };
+}
+
+/**
+ * What a return means to give back. The server takes the item, the price and the tax of a line
+ * from the bill it was sold on, so what the request says of them only counts without a bill.
+ */
+function createReturnIntent(event) {
+  const payload = getEventPayload(event);
+  if (!Array.isArray(payload.items) || !payload.items.every(isRecord)) return null;
+  return {
+    fields: {
+      refundMode: refundModeOf(payload.refundMode),
+      gstMode: text(payload.gstMode, "inclusive"),
+      locationId: text(payload.locationId),
+      customerName: text(payload.customerName, "Walk-in"),
+      items: payload.items.map((line) => ({ ...billLine(line), gstRate: rate(line.gstRate, null), damaged: line.damaged === true })),
+    },
+    records: [
+      { field: "customerId", kind: "customer", id: given(payload.serverCustomerId, payload.customerId, payload.localCustomerId) },
+      { field: "returnOfBillId", kind: "bill", id: given(payload.returnOfBillId, payload.return_of_bill_id, payload.originalBillId, payload.original_bill_id) },
+      ...payload.items.map((line) => ({ field: "items", kind: "product", id: given(line.serverProductId, line.productId, line.localProductId, line.productLocalId) })),
     ],
   };
 }
@@ -313,7 +337,10 @@ function sameGoods(saved, sent, sameProduct) {
 const samePayment = (saved, sent) => saved.mode === sent.mode && saved.amount === sent.amount
   && !contradicts(saved.upiReference, sent.upiReference) && !contradicts(saved.intent, sent.intent);
 
-/** Gives every row of one list a row of its own in the other. Neither keeps an order that means anything. */
+/**
+ * Gives every row of one list a row of its own in the other, or answers null when it cannot.
+ * Neither keeps an order that means anything.
+ */
 function pairs(saved, sent, fits) {
   const takenBy = new Map();
   const place = (row, tried) => saved.some((candidate) => {
@@ -323,13 +350,73 @@ function pairs(saved, sent, fits) {
     takenBy.set(candidate, row);
     return true;
   });
-  return saved.length === sent.length && sent.every((row) => place(row, new Set()));
+  return saved.length === sent.length && sent.every((row) => place(row, new Set())) ? takenBy : null;
 }
 
 /** The batch the counter chose for a product. The server takes the last one named for it. */
 function chosenLots(lines, products) {
   const lots = new Map(lines.flatMap((line, index) => (line.inventoryLotId ? [[products[index], line.inventoryLotId]] : [])));
   return products.map((product) => (lots.has(product) ? [lots.get(product)] : []));
+}
+
+const answer = (outcome, fields = []) => ({ outcome, fields: [...new Set(fields)].sort(), version: SYNC_EVENT_COMPARISON_VERSION });
+const idsOf = ({ records }, kind) => records.filter((record) => record.kind === kind).map((record) => text(record.id));
+
+/** The same for a return. Its amounts are stored negative, and nothing changes or cancels it once saved. */
+async function compareWithSavedReturn(client, shopId, bill, event) {
+  const taken = ({ quantity, lineDiscount, ...item }) => ({ ...item, quantity: Math.abs(quantity), lineDiscount: Math.abs(lineDiscount) });
+  const [saved, sent] = [createReturnIntent({ payload: { ...bill, items: bill.items.map(taken) } }), createReturnIntent(event)];
+  if (!sent || bill.items.length === 0) return answer(SYNC_EVENT_COMPARISON.NO_LINES);
+
+  const [original, movements] = await Promise.all([
+    bill.returnOfBillId ? client.bill.findFirst({ where: { id: bill.returnOfBillId, shopId }, include: { items: true } }) : null,
+    // One for each line of goods whose stock is kept: back on the shelf, or written off.
+    client.stockLedger.findMany({ where: { shopId, billId: bill.id, action: { in: ["return", "damage"] } } }),
+  ]);
+  const [savedProducts, sentProducts] = [idsOf(saved, "product"), idsOf(sent, "product")];
+  const savedLines = saved.fields.items.map((line, index) => ({ line, product: savedProducts[index], soldAs: bill.items[index].originalBillItemId, row: bill.items[index] }));
+  const sentLines = sent.fields.items.map((line, index) => ({ line, product: sentProducts[index], soldAs: original ? findReturnedLine(original.items, getEventPayload(event).items[index])?.id : null }));
+
+  const about = ({ records }) => records.filter(({ kind }) => kind !== "product")
+    // A return without a customer of its own goes to the one on the bill.
+    .map((record) => (record.kind === "customer" ? { ...record, id: given(record.id, original?.customerId) } : record));
+  const records = await compareRecords(client, shopId, about(saved), about(sent));
+  const sameProduct = await recordMatcher(client, shopId, "product", [...new Set([...savedProducts, ...sentProducts].filter(Boolean))]);
+
+  const movementsOf = (product) => movements.filter((movement) => product && movement.productId === product);
+  /** Whether two lines give back the same: true, false, or null when this server cannot tell. */
+  const sameLineBack = (one, other) => {
+    if (one.line.quantity !== other.line.quantity) return false;
+    if (one.soldAs && other.soldAs) return one.soldAs === other.soldAs;
+    const goods = sameGoods(one, other, sameProduct);
+    if (goods === false) return false;
+    if (original) return null; // Sold on that bill, but on which line is no longer clear.
+    const alikeInAll = one.line.rate === other.line.rate
+      && !contradicts(one.line.enteredUnit, other.line.enteredUnit) && !contradicts(one.line.gstRate, other.line.gstRate)
+      && (one.line.lineDiscount === other.line.lineDiscount || (one.row.lineTotal === 0 && other.line.lineDiscount > one.line.lineDiscount));
+    if (!alikeInAll) return false;
+    // A pack it does not have is taken for the usual one, so another pack here proves nothing.
+    const pack = given(other.line.sellingUnitId, other.line.sellingUnitCode);
+    return pack && !movementsOf(one.product).some((movement) => movement.sellingUnitId === pack) ? null : goods;
+  };
+  const lines = pairs(savedLines, sentLines, (one, other) => sameLineBack(one, other) !== false);
+  // The line does not say that it was damaged. What became of its stock does.
+  const stocked = lines ? [...lines].filter(([one]) => movementsOf(one.product).length > 0) : [];
+  const sameEnd = (movement, [one, other]) => movement.productId === one.product
+    && (other.line.damaged ? movement.action === "damage" : movement.action === "return" && movement.changeBaseQty === round2(Math.abs(one.row.quantityInBaseUnit)));
+
+  const changed = [
+    ...(contradicts(bill.refundMode, sent.fields.refundMode) ? ["refundMode"] : []),
+    ...(contradicts(saved.fields.locationId, sent.fields.locationId) ? ["locationId"] : []),
+    // The bill it was sold on decides these two.
+    ...(original ? [] : ["gstMode", ...(bill.customerId ? [] : ["customerName"])].filter((field) => !alike(saved.fields[field], sent.fields[field]))),
+    ...records.changed,
+    ...(lines ? [] : ["items"]),
+    ...(!lines || pairs(movements, stocked, sameEnd) ? [] : ["damaged"]),
+  ];
+  if (changed.length > 0) return answer(SYNC_EVENT_COMPARISON.CHANGED, changed);
+  const notKnown = [...records.notKnown, ...(pairs(savedLines, sentLines, (one, other) => sameLineBack(one, other) === true) ? [] : ["items"])];
+  return notKnown.length > 0 ? answer(SYNC_EVENT_COMPARISON.ID_NOT_KNOWN, notKnown) : answer(SYNC_EVENT_COMPARISON.SAME);
 }
 
 /**
@@ -345,15 +432,14 @@ function chosenLots(lines, products) {
  * @param {object} event - what came now: `{ payload }`, with ids of the till or the server
  */
 export async function compareWithSavedBill(client, shopId, billId, event) {
-  const answer = (outcome, fields = []) => ({ outcome, fields: [...new Set(fields)].sort(), version: SYNC_EVENT_COMPARISON_VERSION });
   const bill = await client.bill.findFirstOrThrow({
     where: { id: billId, shopId },
     include: { items: { include: { addons: true, lotAllocations: true } }, payments: true, giftCardTransactions: { where: { type: "redeem" }, include: { giftCard: true } } },
   });
+  if (bill.billType === "sales_return") return compareWithSavedReturn(client, shopId, bill, event);
   const [saved, sent] = [createBillIntent(requestOfSavedBill(bill)), createBillIntent(event)];
   if (!sent || bill.items.length === 0) return answer(SYNC_EVENT_COMPARISON.NO_LINES);
 
-  const idsOf = ({ records }, kind) => records.filter((record) => record.kind === kind).map((record) => text(record.id));
   const [savedProducts, sentProducts] = [idsOf(saved, "product"), idsOf(sent, "product")];
   const sentLots = chosenLots(sent.fields.items, sentProducts);
   const savedLines = saved.fields.items.map((line, index) => ({

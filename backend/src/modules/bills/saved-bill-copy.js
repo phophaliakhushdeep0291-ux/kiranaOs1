@@ -18,6 +18,7 @@ function savedBillForReview(bill, comparison) {
   const pick = (row, keys) => Object.fromEntries(keys.map((key) => [key, row[key] ?? null]));
   return {
     ...pick(bill, ["id", "billNo", "billType", "status", "clientBillId", "customerId", "customerName", "gstMode", "discount", "waivedAmount", "grandTotal", "paidAmount", "creditAmount", "businessDate", "createdAt"]),
+    ...(isReturn(bill) ? pick(bill, ["refundMode", "returnOfBillId"]) : {}),
     items: bill.items.map((item) => pick(item, ["productId", "name", "quantity", "enteredUnit", "ratePerRateUnit", "lineDiscount", "gstRate", "lineTotal"])),
     payments: bill.payments.map((payment) => pick(payment, ["mode", "amount"])),
     changed_fields: comparison.fields,
@@ -65,14 +66,13 @@ async function idsOfAnotherBill(client, shopId, bill, payload) {
  * @param {object} bill - the saved bill, with `items` and `payments`
  * @param {object} copy
  * @param {object} copy.payload - the request as it came, before a sale guard priced its lines
- * @param {boolean} [copy.asReturn] - it asks for a return. Only the kind is compared then.
+ * @param {boolean} [copy.asReturn] - it asks for a return
  */
 export async function assertCopyOfSavedBill(client, shopId, bill, { payload, asReturn = false, eventId = null, userId = null, deviceId = null }) {
   if (isReturn(bill) !== asReturn) {
     const [was, asked] = asReturn ? ["sale", "return"] : ["return", "sale"];
     refuse(bill, `This entry was already saved as ${was} ${bill.billNo}, so it cannot also be saved as a ${asked}. Check both before entering it again.`, { fields: ["billType"] });
   }
-  if (asReturn) return;
 
   const otherIds = await idsOfAnotherBill(client, shopId, bill, payload);
   const comparison = await compareWithSavedBill(client, shopId, bill.id, { payload });
@@ -80,7 +80,9 @@ export async function assertCopyOfSavedBill(client, shopId, bill, { payload, asR
     const fields = comparison.outcome === SYNC_EVENT_COMPARISON.CHANGED ? comparison.fields : [];
     refuse(
       bill,
-      `This bill was already saved as ${bill.billNo} with different details, so this copy was not saved. Check both before billing it again.`,
+      asReturn
+        ? `This return was already saved as ${bill.billNo} with different details, so this copy was not saved. Check both before returning it again.`
+        : `This bill was already saved as ${bill.billNo} with different details, so this copy was not saved. Check both before billing it again.`,
       { ...comparison, fields: [...new Set([...otherIds, ...fields])].sort() },
     );
   }

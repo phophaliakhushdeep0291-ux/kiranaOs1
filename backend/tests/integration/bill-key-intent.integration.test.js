@@ -1,7 +1,8 @@
 import test, { after, beforeEach, describe } from "node:test";
 import assert from "node:assert/strict";
 import { assertSuccess, createIntegrationContext, resetDatabase, TEST_DATABASE_URL } from "./setup.js";
-import { activateDeviceViaApi, createTenant, login, productPayload, unique } from "./factories.js";
+import { createBillCopies } from "./bill-copies.js";
+import { unique } from "./factories.js";
 import { isSqliteTestDatabaseUrl } from "../../scripts/test-db-utils.js";
 
 // One bill can reach the server twice under two event ids, or once over the counter's own
@@ -26,164 +27,11 @@ if (ctx.skip) {
   after(async () => ctx.close());
   beforeEach(async () => resetDatabase(db));
 
-  const REUSED = "BILL_KEY_REUSED";
-  const NOT_COMPARED = "BILL_COPY_NOT_COMPARED";
-  const PIN = "1234";
-  const localId = (kind) => `${kind}_${unique("local")}`;
-  const ORDERS = [["sync", "sync"], ["online", "sync"], ["sync", "online"], ["online", "online"]];
-
-  function envelope(type, entityType, entityId, payload) {
-    const eventId = unique("event");
-    return { op_id: eventId, eventId, clientEventId: eventId, type, operation_type: type, entity_type: entityType, entity_id: entityId, retry_count: 0, client_created_at: new Date().toISOString(), payload };
-  }
-
-  async function openTill(tenant, stock = {}) {
-    const auth = await login(ctx, tenant.ownerMobile, tenant.ownerPassword);
-    const device = await activateDeviceViaApi(ctx, auth.accessToken, { deviceId: unique("till") });
-    const options = { token: auth.accessToken, headers: { "x-device-id": device.deviceId } };
-    const shop = { ...stock, tenant, id: tenant.shop.id, deviceId: device.deviceId, options };
-    shop.push = async (...events) => assertSuccess(await ctx.post("/api/sync/push", { events }, options));
-    shop.apply = async (event) => {
-      const [result] = (await shop.push(event)).results;
-      assert.equal(result.status, "synced", JSON.stringify(result));
-      return result;
-    };
-    return shop;
-  }
-
-  /** A shop with two products at ₹500 and two customers, each known by the till's id and the server's. */
-  async function openShop() {
-    const shop = await openTill(await createTenant(db, { ownerPin: PIN }));
-    for (const key of ["product", "other"]) {
-      const id = localId("product");
-      const { serverId } = await shop.apply(envelope("CREATE_PRODUCT", "product", id, { localProductId: id, ownerPin: PIN, product: productPayload({ name: `Rice ${key}`, defaultPricePerRateUnit: 500, stockBaseQty: 50 }) }));
-      shop[key] = { local: id, server: serverId };
-    }
-    for (const key of ["customer", "neighbour"]) {
-      const id = localId("customer");
-      const { serverId } = await shop.apply(envelope("CREATE_CUSTOMER", "customer", id, { localCustomerId: id, customer: { name: key } }));
-      shop[key] = { local: id, server: serverId };
-    }
-    return shop;
-  }
-
-  /** ₹1,000 at the counter: two at ₹500, ₹700 in cash and ₹300 owed. As the billing page holds it. */
-  const sale = (shop, change = () => {}) => {
-    const form = {
-      clientBillId: `bill-${unique("open")}`, billType: "normal_sale", gstMode: "inclusive", roundOff: false,
-      customer: shop.customer, customerName: "Meena", customerMobile: undefined,
-      items: [{ product: shop.product, name: "Rice", quantity: 2, enteredUnit: "piece", ratePerRateUnit: 500, baseRatePerRateUnit: 500, lineDiscount: 0, gstRate: 0 }],
-      discount: 0, waivedAmount: 0, actualAmount: 1000, buyerPaidAmount: 700,
-      payments: [{ mode: "cash", amount: 700 }, { mode: "credit", amount: 300 }],
-    };
-    change(form, shop);
-    return form;
-  };
-  const altered = (form, change, shop) => {
-    const copy = structuredClone(form);
-    change(copy, shop);
-    return copy;
-  };
-  const dearer = (form) => {
-    form.items[0].quantity = 3;
-    form.payments[0].amount = 1200;
-    Object.assign(form, { actualAmount: 1500, buyerPaidAmount: 1200 });
-  };
-
-  /** `createBill`: the page's own form, with the server's ids and udhar among the payments. */
-  function counterBody(form) {
-    const { customer, items, ...rest } = form;
-    return { ...rest, customerId: customer?.server, items: items.map(({ product, ...line }) => ({ ...line, productId: product?.server })) };
-  }
-
-  /** `createBillLocalFirst`: its own local id and key, udhar apart, and without what its schema does not know. */
-  function queued(shop, form, { localBillId = localId("bill"), ids = "local" } = {}) {
-    const { customer, items, payments, offerId, offerDiscount, loyaltyPointsToRedeem, prescriptionId, ...rest } = form;
-    const key = `create-bill:tenant:store:${shop.deviceId}:${form.clientBillId}`;
-    const tender = payments.filter((payment) => payment.mode !== "credit").map(({ upiReference, ...payment }, index) => {
-      const id = `payment_${localBillId}_${index}`;
-      return { ...payment, clientPaymentId: id, idempotencyKey: `bill-payment:${localBillId}:${id}` };
-    });
-    const owed = payments.filter((payment) => payment.mode === "credit").reduce((sum, payment) => sum + payment.amount, 0);
-    const customerId = customer?.[ids];
-    const ledgerId = `ledger_${localBillId}_credit`;
-    const event = envelope("CREATE_BILL", "bill", localBillId, {
-      ...rest, customerId, localCustomerId: customer?.local,
-      items: items.map(({ product, inventoryLotId, trackedUnitId, ...line }) => ({ ...line, productId: product?.[ids] })),
-      payments: tender, tenderPayments: tender, paymentBreakdown: tender, creditPayments: payments.filter((payment) => payment.mode === "credit"),
-      paidAmount: form.buyerPaidAmount, creditAmount: owed, dueAmount: owed, paymentStatus: owed ? "partial" : "paid",
-      customerSnapshot: customer ? { customerId, name: form.customerName, mobile: null } : null,
-      udharLedgerEntries: owed ? [{ localLedgerEntryId: ledgerId, customerId, amount: owed }] : [],
-      localBillId, local_bill_id: localBillId, client_bill_id: form.clientBillId, idempotencyKey: key, idempotency_key: key,
-    });
-    return { ...event, idempotency_key: key, device_id: shop.deviceId };
-  }
-
-  const online = async (shop, body, path = "confirm") => {
-    const { status, body: answer } = await ctx.post(`/api/bills/${path}`, body, { ...shop.options, ownerPin: PIN });
-    return { saved: status === 201, billId: answer.data?.id ?? null, code: answer.code ?? null, message: answer.message ?? answer.error, answer };
-  };
-  const pushed = async (shop, event) => {
-    const data = await shop.push(event);
-    const [result] = data.results;
-    return { saved: result.success, billId: result.success ? result.serverId : null, code: result.code ?? null, message: result.error, retryable: result.result?.retryable, result, idMappings: data.idMappings, event };
-  };
-  /** One copy of the sale, the given way. Every queued copy has an event id of its own. */
-  const send = (way, shop, form, options) => (way === "online" ? online(shop, counterBody(form)) : pushed(shop, queued(shop, form, options)));
-
-  const oneEach = [{ name: "Rice", quantity: 1, enteredUnit: "piece", ratePerRateUnit: 500 }];
-  /** A return of one, with a client id and key that the caller picks. */
-  const sendReturn = (way, shop, identity) => {
-    const body = { refundMode: "cash", reason: "Not needed", customerName: "Meena", ...identity };
-    if (way === "online") return online(shop, { ...body, items: oneEach.map((line) => ({ ...line, productId: shop.product.server })) }, "returns");
-    const event = envelope("SALE_RETURN", "bill", identity.clientBillId, { ...body, localBillId: identity.clientBillId, ownerPin: PIN, items: oneEach.map((line) => ({ ...line, productId: shop.product.local })) });
-    return pushed(shop, { ...event, device_id: shop.deviceId });
-  };
-
-  /** All that a copy of a bill could touch. */
-  async function everything(shop) {
-    const where = { shopId: shop.id };
-    const orderBy = { id: "asc" };
-    const [mappings, bills, stock, products, customers, udhar, ledger] = await Promise.all([
-      db.syncIdMapping.findMany({ where, orderBy }),
-      db.bill.findMany({ where, orderBy, include: { items: { orderBy }, payments: { orderBy } } }),
-      db.stockLedger.findMany({ where, orderBy }),
-      db.product.findMany({ where, orderBy }),
-      db.customer.findMany({ where, orderBy }),
-      db.udharLedger.findMany({ where, orderBy }),
-      db.financialLedger.findMany({ where, orderBy }),
-    ]);
-    return { mappings, bills, stock, products, customers, udhar, ledger };
-  }
-  const reviewsOf = (shop) => db.syncConflict.findMany({ where: { shopId: shop.id } });
-  const audits = (shop, action) => db.auditLog.findMany({ where: { shopId: shop.id, action } });
-  const mappedIds = async (shop, serverId) => (await db.syncIdMapping.findMany({ where: { shopId: shop.id, entityType: "bill", serverId } })).map((row) => row.localId).sort();
-  // The till hides a message that holds any of these, or is longer.
-  const HIDDEN_BY_THE_TILL = /purchase|payment|udhar|ledger|server changed|unsynced local changes/i;
-
-  /** A copy that is the same bill: the first one again, and nothing done twice. */
-  async function assertFirstBill(shop, first, again) {
-    const { mappings: _, ...before } = first.state;
-    assert.deepEqual([again.saved, again.billId], [true, first.billId], JSON.stringify(again.answer ?? again.result));
-    const { mappings, ...now } = await everything(shop);
-    assert.deepEqual(now, before, "nothing was done a second time");
-    assert.equal((await reviewsOf(shop)).length, 0, "nothing for the owner to review");
-    assert.deepEqual(await audits(shop, NOT_COMPARED), [], "it was compared, not waved through");
-    return mappings;
-  }
-
-  /** Not this bill: refused for good, in words the shopkeeper sees, and nothing has moved. */
-  async function assertRefused(shop, before, again) {
-    assert.deepEqual([again.saved, again.code], [false, REUSED], JSON.stringify(again.answer ?? again.result));
-    assert.ok(again.message.length <= 160 && !HIDDEN_BY_THE_TILL.test(again.message), again.message);
-    assert.deepEqual(await everything(shop), before, "the first one and all it saved are as they were");
-    if (!again.event) return null;
-    assert.deepEqual([again.result.status, again.retryable], ["conflict", false]);
-    assert.deepEqual(again.idMappings.bills ?? {}, {}, "it ties no id to the bill");
-    const review = await db.syncConflict.findFirstOrThrow({ where: { shopId: shop.id, sourceEventId: again.event.eventId } });
-    assert.deepEqual([review.status, review.reasonCode], ["open", REUSED]);
-    return review;
-  }
+  const {
+    REUSED, NOT_COMPARED, PIN, ORDERS, RACES, localId, envelope, openTill, openShop, sale,
+    altered, dearer, counterBody, queued, online, pushed, send, sendReturn, everything, reviewsOf,
+    audits, mappedIds, assertFirstBill, assertRefused,
+  } = createBillCopies(ctx);
 
   const begin = async (way, change, options) => {
     const shop = await openShop();
@@ -571,20 +419,8 @@ if (ctx.skip) {
     });
   });
 
-  // Returns are recognised by the same keys. A changed one is not refused yet: see
-  // 08-bill-new-event.md in the notes of this review.
-  test("a return sent again with other content is refused", { todo: "only sales are compared so far" }, async () => {
-    const shop = await openShop();
-    const identity = { clientBillId: localId("bill"), idempotencyKey: unique("key") };
-    assert.ok((await sendReturn("sync", shop, identity)).saved);
-    const before = await everything(shop);
-    const again = envelope("SALE_RETURN", "bill", identity.clientBillId, { ...identity, localBillId: identity.clientBillId, refundMode: "cash", reason: "Not needed", ownerPin: PIN, items: [{ ...oneEach[0], quantity: 2, productId: shop.product.local }] });
-    await assertRefused(shop, before, await pushed(shop, again));
-  });
-
   describe("at the same moment, on PostgreSQL", { skip: onSqlite && "needs PostgreSQL: SQLite runs one writer at a time" }, () => {
-    const pairs = [["sync", "sync"], ["online", "sync"], ["online", "online"]];
-    for (const ways of pairs) {
+    for (const ways of RACES) {
       test(`one bill, ${ways.join(" and ")}: one is saved and both get it`, async () => {
         const shop = await openShop();
         for (let round = 1; round <= 5; round += 1) {

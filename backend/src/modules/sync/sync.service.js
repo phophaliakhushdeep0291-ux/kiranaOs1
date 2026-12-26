@@ -2129,8 +2129,24 @@ function getLocalBillId(payload, billBody) {
     ?? null;
 }
 
+/**
+ * The first local id the till gave this bill stays its only one. A copy brings its own when the
+ * bill has none yet, as one saved at the counter, and an event later in the same push may name
+ * the bill by it.
+ */
+async function localNameOfBill(shopId, bill, sentLocalBillId) {
+  const names = await db.syncIdMapping.findMany({
+    where: { shopId, entityType: SYNC_ENTITY_TYPES.BILL, serverId: bill.id, localId: { not: bill.id } },
+    select: { localId: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const own = names.find(({ localId }) => localId === sentLocalBillId);
+  if (names.length > 0) return { localBillId: (own ?? names[0]).localId, isOwnName: Boolean(own) || sentLocalBillId === bill.id };
+  return { localBillId: (sentLocalBillId === bill.id ? null : sentLocalBillId) ?? bill.clientBillId ?? null, isOwnName: true };
+}
+
 async function buildCreateBillSyncPayload(shopId, bill, payload, billBody) {
-  const [customer, udharLedgerEntry, stockLedgerEntries, localNames] = await Promise.all([
+  const [customer, udharLedgerEntry, stockLedgerEntries, { localBillId, isOwnName }] = await Promise.all([
     bill.customerId
       ? db.customer.findFirst({ where: { id: bill.customerId, shopId } })
       : null,
@@ -2144,21 +2160,8 @@ async function buildCreateBillSyncPayload(shopId, bill, payload, billBody) {
       where: { shopId, billId: bill.id, action: "sale" },
       orderBy: { createdAt: "asc" },
     }),
-    db.syncIdMapping.findMany({
-      where: { shopId, entityType: SYNC_ENTITY_TYPES.BILL, serverId: bill.id, localId: { not: bill.id } },
-      select: { localId: true },
-      orderBy: { createdAt: "asc" },
-    }),
+    localNameOfBill(shopId, bill, getLocalBillId(payload, billBody)),
   ]);
-  // The first local id the till gave this bill stays its only one. A copy brings its own when
-  // the bill has none yet, as one saved at the counter, and an event later in the same push
-  // may name the bill by it.
-  const sentLocalBillId = getLocalBillId(payload, billBody);
-  const isNamed = localNames.length > 0;
-  const isOwnName = !isNamed || sentLocalBillId === bill.id || localNames.some(({ localId }) => localId === sentLocalBillId);
-  const localBillId = isNamed
-    ? localNames.find(({ localId }) => localId === sentLocalBillId)?.localId ?? localNames[0].localId
-    : (sentLocalBillId === bill.id ? null : sentLocalBillId) ?? bill.clientBillId ?? null;
   const clientBillId =
     bill.clientBillId ??
     payload.clientBillId ??
@@ -2379,14 +2382,12 @@ async function applyCreateSaleReturn(shopId, event, user, context) {
     syncEventId: getClientEventId(event),
   });
 
-  return buildSaleReturnSyncPayload(bill, payload);
+  return buildSaleReturnSyncPayload(shopId, bill, payload);
 }
 
-function buildSaleReturnSyncPayload(bill, payload) {
-  const localBillId =
-    payload.localBillId ?? payload.local_bill_id ?? payload.clientBillId ?? payload.client_bill_id ?? bill.clientBillId ?? null;
-  const clientBillId =
-    payload.clientBillId ?? payload.client_bill_id ?? bill.clientBillId ?? localBillId;
+async function buildSaleReturnSyncPayload(shopId, bill, payload) {
+  const { localBillId } = await localNameOfBill(shopId, bill, payload.localBillId ?? payload.local_bill_id ?? payload.clientBillId ?? payload.client_bill_id);
+  const clientBillId = bill.clientBillId ?? localBillId;
   const idempotencyKey =
     payload.idempotencyKey ?? payload.idempotency_key ?? bill.idempotencyKey ?? null;
   return {
