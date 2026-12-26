@@ -41,7 +41,7 @@ import {
 import { describeZodError } from "../../utils/validationMessage.js";
 import { decodeCursor, encodeCursor, PULL_DEFAULT_LIMIT, PULL_MAX_LIMIT } from "./sync.schema.js";
 import { compactFeedRows, PULL_COMPACTION_MAX_SCAN, PULL_COMPACTION_SCAN_FACTOR } from "./sync-feed-compaction.js";
-import { compareWithFirstSyncEvent, SYNC_EVENT_COMPARISON } from "./sync-event-intent.js";
+import { compareWithFirstSyncEvent, compareWithSavedBill, savedBillColumns, SYNC_EVENT_COMPARISON } from "./sync-event-intent.js";
 import { explainSyncFailure } from "./sync-explain.js";
 import { EVENT_TOPICS, publishEvent } from "../../lib/eventBus.js";
 import { moneyAmount, quantityAmount } from "../../utils/validationSchemas.js";
@@ -2071,51 +2071,115 @@ function getCreateBillCreditLedgerClientId(...sources) {
   return null;
 }
 
+/**
+ * The bill this sale already is, or null when it is a new one.
+ *
+ * It is found by what names a sale for good: its own key, or its till and client id. Two tills
+ * count alike and one value can sit in several fields, so a short local id only counts for the
+ * till that gave it, and only when the sale has no key of its own.
+ */
 async function findExistingCreateBillResultByIdempotency(shopId, event, payload, billBody, user) {
-  const billIdentity = getCreateBillIdentity(event, payload, billBody);
-  const deviceId = billIdentity.sourceDeviceId ?? user?.deviceId ?? null;
-  const copy = { payload, eventId: getClientEventId(event), userId: user?.userId ?? null, deviceId };
-  const existingBill = await findExistingBillByCreateIdentity(shopId, billIdentity);
-  if (existingBill) {
-    await assertCopyOfSavedBill(db, shopId, existingBill, copy);
-    return buildCreateBillSyncPayload(shopId, existingBill, payload, billBody);
-  }
-
-  const identities = collectCreateBillIdentityValues(event, payload, billBody);
-  if (identities.size === 0) return null;
-
-  const events = await db.offlineSyncEvent.findMany({
-    where: {
-      shopId,
-      type: SYNC_EVENT_TYPES.CREATE_BILL,
-      status: SYNC_EVENT_STATUSES.SYNCED,
-    },
-    orderBy: { updatedAt: "desc" },
-    take: 100,
+  const sent = getCreateBillIdentity(event, payload, billBody);
+  // A sale that names no till is saved under the one that sent it, so it is looked up there.
+  const billIdentity = { ...sent, sourceDeviceId: sent.sourceDeviceId ?? user?.deviceId ?? null };
+  const existingBill = await findExistingBillByCreateIdentity(shopId, billIdentity)
+    ?? await findBillByLocalIdOfTill(shopId, billIdentity)
+    ?? await findBillSavedBeforeKeysWereKept(shopId, event, payload, billIdentity, user);
+  if (!existingBill) return null;
+  await assertCopyOfSavedBill(db, shopId, existingBill, {
+    payload,
+    eventId: getClientEventId(event),
+    userId: user?.userId ?? null,
+    deviceId: billIdentity.sourceDeviceId,
   });
+  return buildCreateBillSyncPayload(shopId, existingBill, payload, billBody);
+}
 
-  for (const event of events) {
-    const result = safeJsonParse(event.resultJson);
-    const request = safeJsonParse(event.requestJson);
-    const eventIdentities = collectCreateBillIdentityValues(
-      event,
-      result,
-      result?.bill,
-      request,
-      request?.payload,
-      request?.payload?.bill,
-    );
-    if ([...identities].some((identity) => eventIdentities.has(identity))) {
-      const bill = result?.billId
-        ? await db.bill.findFirst({ where: { id: result.billId, shopId }, include: { items: true, payments: true } })
-        : null;
-      // Two tills count their bills alike. With a key of its own, this is the other till's sale.
-      if (bill && billIdentity.idempotencyKey && deviceId && bill.sourceDeviceId && bill.sourceDeviceId !== deviceId) continue;
-      if (bill) await assertCopyOfSavedBill(db, shopId, bill, copy);
-      return result;
-    }
+/** The bill a sale without a key names by its local id. The mapping says which till gave that id. */
+async function findBillByLocalIdOfTill(shopId, { idempotencyKey, sourceDeviceId, clientBillId }) {
+  if (idempotencyKey || !sourceDeviceId || !clientBillId) return null;
+  const mapping = await db.syncIdMapping.findFirst({
+    where: { shopId, entityType: SYNC_ENTITY_TYPES.BILL, localId: clientBillId, deviceId: sourceDeviceId },
+    select: { serverId: true },
+  });
+  return mapping && db.bill.findFirst({ where: { id: mapping.serverId, shopId }, include: { items: true, payments: true } });
+}
+
+/**
+ * Migration 000023 of 13 June 2026 gave bills their key, till and client id. This leaves a
+ * server some two weeks to have been updated.
+ */
+const BILLS_KEEP_THEIR_KEYS_SINCE = new Date("2026-07-01T00:00:00Z");
+const BILL_MAY_BE_SAVED_ALREADY = "BILL_MAY_BE_SAVED_ALREADY";
+/** The most old events, and old bills, that one sale is compared with. */
+const OLD_RECORDS_COMPARED = 20;
+
+/**
+ * A bill saved before that names no key, till or client id, so only the event that brought it
+ * can say which sale it was. The app has sent all three since its first version.
+ *
+ * Only a sale dated back then, or one without a date, gets here. A sale of today asks nothing.
+ * The date is the till's own and its clock may be wrong, so it decides only that old bills are
+ * looked at. A sale is held for the owner when one of them says the same and nothing tells
+ * whose it was. Then it is not taken for that bill, and not saved a second time.
+ *
+ * An offline sale older than 366 days is refused (`resolveBillBusinessDate`), so from July 2027
+ * on this has nothing left to do and can go.
+ */
+async function findBillSavedBeforeKeysWereKept(shopId, event, payload, { idempotencyKey, sourceDeviceId, clientBillId }, user) {
+  const soldAt = new Date(event.client_created_at ?? event.clientCreatedAt ?? event.createdAt ?? 0);
+  if (soldAt >= BILLS_KEEP_THEIR_KEYS_SINCE) return null;
+  const backThen = { shopId, createdAt: { lt: BILLS_KEEP_THEIR_KEYS_SINCE } };
+  const nameless = { ...backThen, idempotencyKey: null, sourceDeviceId: null, clientBillId: null };
+  if (!await db.bill.findFirst({ where: nameless, select: { id: true } })) return null;
+
+  const synced = { ...backThen, type: SYNC_EVENT_TYPES.CREATE_BILL, status: SYNC_EVENT_STATUSES.SYNCED };
+  // Its key when it has one. A client id may be short, and many tills may use it.
+  const name = idempotencyKey ?? clientBillId;
+  const events = !name ? [] : await db.offlineSyncEvent.findMany({
+    // With its quotes, so that `local-7` does not bring `local-70`.
+    where: { ...synced, requestJson: { contains: JSON.stringify(name) } },
+    select: { requestJson: true, resultJson: true },
+    orderBy: { createdAt: "asc" },
+    take: OLD_RECORDS_COMPARED + 1,
+  });
+  for (const { requestJson, resultJson } of events.slice(0, OLD_RECORDS_COMPARED)) {
+    const request = safeJsonParse(requestJson);
+    const first = getCreateBillIdentity(request, request?.payload, request?.payload?.bill);
+    const isSameSale = idempotencyKey
+      ? first.idempotencyKey === idempotencyKey
+      : first.sourceDeviceId === sourceDeviceId && first.clientBillId === clientBillId;
+    // Without its bill, as after a restore of an older backup, the sale is not saved here.
+    if (isSameSale) return db.bill.findFirst({ where: { id: safeJsonParse(resultJson)?.billId ?? "", shopId }, include: { items: true, payments: true } });
   }
 
+  const alike = await db.bill.findMany({
+    where: { ...nameless, ...savedBillColumns({ payload }) },
+    select: { id: true, billNo: true, customerName: true, grandTotal: true, createdAt: true },
+    orderBy: { createdAt: "asc" },
+    take: OLD_RECORDS_COMPARED + 1,
+  });
+  for (const bill of alike.slice(0, OLD_RECORDS_COMPARED)) {
+    const { outcome } = await compareWithSavedBill(db, shopId, bill.id, { payload });
+    if (![SYNC_EVENT_COMPARISON.SAME, SYNC_EVENT_COMPARISON.ID_NOT_KNOWN].includes(outcome)) continue;
+    // Its own first request names another sale.
+    if (await db.offlineSyncEvent.findFirst({ where: { ...synced, resultJson: { contains: JSON.stringify(bill.id) } }, select: { id: true } })) continue;
+    const error = new AppError("This sale may already be saved as an old bill from before July 2026, so this copy was not added. Check the old bills before entering it again.", 409, BILL_MAY_BE_SAVED_ALREADY);
+    error.serverSnapshot = bill;
+    throw error;
+  }
+  if (Math.max(events.length, alike.length) > OLD_RECORDS_COMPARED) {
+    // More than one sale may wait for. It is saved, and that is written down.
+    await createAuditLog({
+      shopId,
+      userId: user?.userId ?? null,
+      deviceId: sourceDeviceId,
+      action: "BILL_COPY_NOT_COMPARED",
+      entityType: "OfflineSyncEvent",
+      entityId: getClientEventId(event),
+      metadata: { eventId: getClientEventId(event), reason: "too_many_old_records", compared: OLD_RECORDS_COMPARED },
+    });
+  }
   return null;
 }
 
@@ -4432,29 +4496,6 @@ export function looksLikeClientLocalId(id) {
     || normalized.includes("pending");
 }
 
-function collectCreateBillIdentityValues(...sources) {
-  const keys = [
-    "idempotencyKey",
-    "idempotency_key",
-    "localBillId",
-    "local_bill_id",
-    "clientBillId",
-    "client_bill_id",
-    "localId",
-    "local_id",
-    "entity_id",
-  ];
-  const values = new Set();
-  for (const source of sources) {
-    if (!source || typeof source !== "object") continue;
-    for (const key of keys) {
-      const value = source[key];
-      if (typeof value === "string" && value.trim().length > 0) values.add(value.trim());
-    }
-  }
-  return values;
-}
-
 function getCreateBillIdentity(event, payload, billBody) {
   const clientBillId = pickString(
     payload?.clientBillId,
@@ -4526,8 +4567,11 @@ async function findExistingBillByCreateIdentity(shopId, identity) {
     return db.bill.findFirst({
       where: {
         shopId,
-        sourceDeviceId: identity.sourceDeviceId,
-        clientBillId: identity.clientBillId,
+        OR: [
+          { sourceDeviceId: identity.sourceDeviceId, clientBillId: identity.clientBillId },
+          // The till swaps a client id for the server's own id once it has pulled the bill.
+          { id: identity.clientBillId },
+        ],
       },
       include,
     });

@@ -244,13 +244,13 @@ if (ctx.skip) {
       assert.equal((await db.bill.findUniqueOrThrow({ where: { id: first.billId } })).status, "cancelled");
     });
 
-    test("found among the recent events must be the same bill too", async () => {
+    test("named by its local id alone must be the same bill too", async () => {
       const shop = await openShop();
       const localBillId = localId("bill");
       const form = sale(shop);
       const first = await send("sync", shop, form, { localBillId });
       const state = await everything(shop);
-      // Neither a key nor a device: only the search through recent events can find it.
+      // Neither a key, a till nor its client id: only the till that gave that local id can tell.
       const bare = (change) => {
         const event = queued(shop, altered(form, change), { localBillId });
         for (const owner of [event, event.payload]) for (const key of ["idempotencyKey", "idempotency_key", "device_id"]) delete owner[key];

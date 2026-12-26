@@ -48,6 +48,7 @@ const CAUSE_BY_CODE = {
   SYNC_EVENT_IN_PROGRESS: "it is still being processed",
   SYNC_EVENT_CONTENT_CHANGED: "an earlier copy of it had different details",
   BILL_KEY_REUSED: "it was already saved with different details",
+  BILL_MAY_BE_SAVED_ALREADY: "it is an old sale that may already be saved",
   DEVICE_NOT_FOUND: "this device is not registered",
   DEVICE_REQUIRED: "a registered device is required",
   SERVER_ERROR: "of a temporary server problem",

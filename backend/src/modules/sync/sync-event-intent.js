@@ -297,6 +297,13 @@ function requestOfSavedBill(bill) {
   };
 }
 
+/** The columns a saved bill must match before `compareWithSavedBill` could call this request the same. */
+export function savedBillColumns(event) {
+  const { billType, gstMode, buyerPaidAmount, creditAmount } = createBillIntent(event)?.fields ?? {};
+  const rupees = (value) => (Number.isFinite(value) ? { gte: (value - 0.5) / 100, lt: (value + 0.5) / 100 } : undefined);
+  return { billType, gstMode, buyerPaidAmount: rupees(buyerPaidAmount), creditAmount: rupees(creditAmount) };
+}
+
 const alike = (one, other) => JSON.stringify(one) === JSON.stringify(other);
 /** For a detail that one copy may leave out: it counts when both name it. */
 const contradicts = (one, other) => given(one) !== undefined && given(other) !== undefined && !alike(one, other);

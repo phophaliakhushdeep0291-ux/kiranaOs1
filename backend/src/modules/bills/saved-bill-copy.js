@@ -3,9 +3,8 @@ import { createAuditLog } from "../audit/audit.service.js";
 import { compareWithSavedBill, SYNC_EVENT_COMPARISON } from "../sync/sync-event-intent.js";
 
 // A bill's key says which bill a request means, not that it says the same thing. Every place
-// that finds a saved bill by its key asks here before it answers with that bill: the sync fast
-// path and its search through recent events, the lookup inside the sale, and the one after two
-// copies raced.
+// that finds a saved bill by its key asks here before it answers with that bill: the lookup
+// before a synced sale, the one inside the sale, and the one after two copies raced.
 
 /** The key, or the till's own id, of a saved bill came with something else. Never retryable. */
 export const BILL_KEY_REUSED = "BILL_KEY_REUSED";
