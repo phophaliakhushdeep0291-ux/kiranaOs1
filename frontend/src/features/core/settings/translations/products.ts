@@ -38,7 +38,6 @@ export const productsEn = {
   "products.list.emptyStarterCta": "Use the ready-made list",
   "products.list.emptyImportCta": "Import a spreadsheet",
   "products.list.emptyAddCta": "Add one product",
-  "products.list.emptyHintCatalogue": "Add a product or clear filters to see your catalogue.",
   "products.list.selectAll": "Select all products on this page",
   "products.col.product": "Product",
   "products.col.category": "Category",
@@ -98,7 +97,6 @@ export const productsEn = {
   "products.toast.permissionDenied": "Permission denied",
   "products.toast.ownerApprovalRequired": "Owner approval required",
   "products.toast.ownerPasswordRequired": "Owner password required",
-  "products.toast.priceNeedsApproval": "This product price needs owner approval before saving.",
   "products.toast.approveUpdate": "Approve update",
 
   // ── Add / edit form ──
@@ -106,14 +104,11 @@ export const productsEn = {
   "products.form.addSubtitle": "Fill in the details to add a new product",
   "products.form.editTitle": "Edit Product",
   "products.form.editSubtitle": "Update the details of this product",
-  "products.form.close": "Close",
   "products.form.basicInfo": "Basic Information",
   // The trade the form has shaped itself around, shown above the fields.
   "products.form.optimizedFor": "Optimized for {trade}",
   "products.form.packedItem": "Packed Item",
   "products.form.looseItem": "Loose Item",
-  "products.form.category": "Category",
-  "products.form.select": "Select",
   "products.form.packSizeHint": "Pack size used for billing and stock",
   "products.form.quickSellingUnit": "Quick selling unit",
   "products.form.exactPack": "Exact pack",
@@ -129,7 +124,6 @@ export const productsEn = {
   "products.form.costPrice": "Cost Price (₹)",
   "products.form.minPrice": "Min Price (₹)",
   "products.form.sellingPrice": "Selling Price (₹)",
-  "products.form.amountPlaceholder": "0.00",
   "products.form.gstRate": "GST Rate",
   "products.form.avgCost": "Avg. cost",
   "products.form.margin": "Markup on cost",
@@ -191,20 +185,14 @@ export const productsEn = {
   "products.form.packRemovedWithStockHint": "It held {qty}. Saving will take that off your stock and record it, so the books still add up.",
   "products.form.packAlreadyAdded": "Pack already added",
   "products.form.chooseDifferentPack": "Choose a different unit or pack size.",
-  "products.form.invalidImage": "Invalid image",
   "products.form.imageTooLarge": "Image must be under 2MB.",
   "products.form.imageReadFailed": "Could not read image. Try another file.",
-  "products.form.readFailed": "Read failed",
-  "products.form.canvasUnsupported": "Canvas unsupported",
 
   // ── AI alias suggestions ──
-  "products.alias.ask": "Ask AI",
-  "products.alias.asking": "Asking AI...",
   "products.alias.generate": "Generate name variations",
   "products.alias.suggestions": "Suggestions — tap to add",
   "products.alias.nameFirst": "Type the product name first, then ask AI.",
   "products.alias.noneReturned": "No AI names returned",
-  "products.alias.localFallback": "Showing local suggestions instead.",
 
   // ── Bulk edit ──
   "products.bulk.title": "Bulk edit",

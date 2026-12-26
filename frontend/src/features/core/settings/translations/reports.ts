@@ -89,8 +89,6 @@ export const reportsEn = {
   "reports.settlement.matchNone": "No unique POS order candidate",
   "reports.settlement.confirm": "Confirm",
   "reports.settlement.match": "Match",
-  "reports.settlement.boundaryFormat": "Provider formats are never guessed.",
-  "reports.settlement.boundaryNoPost": "Imports never post payments or alter orders automatically.",
   "reports.settlement.boundaryOwnerMapping": "CSV columns are mapped by the owner; KiranaOS does not guess proprietary Swiggy, Zomato, ONDC or marketplace formats.",
   "reports.settlement.boundarySuggestions": "Order candidates are suggestions only. Importing a payout never posts a payment, changes an order or alters a bill automatically.",
   "reports.settlement.boundaryContracts": "Commission and deduction amounts are reconciled arithmetically; contract-rate validation requires an explicit provider contract configuration.",
