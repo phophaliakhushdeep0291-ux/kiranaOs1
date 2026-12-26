@@ -7,7 +7,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/features/core/auth/useAuth";
-import { fetchCurrentOffers } from "@/features/core/offers/api";
+import { isMergedBillTwin } from "@/features/core/sync/bill-reconciliation";
+import { normalizeUaeMobile, type MarketCode } from "@/lib/market";
+import { customerIdentityGraph, customerReadIdentityKeys, customerReference } from "@/lib/offline/read-indexes";
 import { useAppLanguage } from "@/features/core/settings/i18n";
 import { useFeature } from "@/features/core/subscription/access";
 import { assertCurrentOfflineScope, offlineDB } from "@/lib/offline/db";
@@ -15,7 +17,90 @@ import { loadAuthSession } from "@/lib/storage/auth-storage";
 import { cn } from "@/lib/utils";
 import type { Shop } from "@/types/api";
 import type { CustomerWithLedger } from "../../customer-ledger-data";
-import { defaultInviteNote, inviteLink, inviteRecipient, inviteText, lastPurchaseTimes, liveInviteCoupon, matchingInviteRecipients } from "../../customer-invite";
+
+type Row = Record<string, unknown>;
+type Language = "hi" | "en";
+
+export function inviteNumber(mobile: string | null | undefined, market: MarketCode): string | null {
+  if (typeof mobile !== "string") return null;
+  const digits = mobile.replace(/[\s()-]/g, "");
+  if (market === "AE") return normalizeUaeMobile(digits)?.slice(1) ?? null;
+  // Never strip an arbitrary country prefix or fall back to the WhatsApp contact picker.
+  const match = /^(?:0|\+?91|0091)?([6-9]\d{9})$/.exec(digits);
+  return match ? "91" + match[1] : null;
+}
+
+export function inviteRecipient(customer: CustomerWithLedger, shopId: string, market: MarketCode) {
+  if (customer.deletedAt || customer.deleted_at || customer.ledger_only ||
+      [customer.shopId, customer.tenant_id, customer.store_id].some(id => id && id !== shopId)) return null;
+  return inviteNumber(customer.mobile, market);
+}
+
+// Credit-ledger activity misses cash purchases. Read the shop's own bills only
+// when the merchant asks for inactivity filtering, once for the whole list.
+export function lastPurchaseTimes(customers: CustomerWithLedger[], bills: Row[], mappings: Row[]) {
+  const expand = customerIdentityGraph(mappings);
+  const latest = new Map<string, number>();
+  for (const row of bills) {
+    const id = customerReference(row);
+    if (!id || row.deleted_at || row.deletedAt || isMergedBillTwin(row) ||
+        /cancel|void|draft/i.test(String(row.status)) ||
+        /return|refund/i.test(String(row.billType ?? row.bill_type)) ||
+        String(row.sync_status ?? row.syncStatus).toLowerCase() === "conflict") continue;
+    const time = Date.parse(String(row.businessDate ?? row.business_date ?? row.createdAt ?? row.created_at));
+    if (Number.isFinite(time) && time > (latest.get(id) ?? 0)) latest.set(id, time);
+  }
+  const result = new Map<string, number>();
+  for (const customer of customers) {
+    for (const id of expand(customerReadIdentityKeys(customer))) {
+      const date = latest.get(id);
+      if (date && date > (result.get(customer.id) ?? 0)) result.set(customer.id, date);
+    }
+  }
+  return result;
+}
+
+export function matchingInviteRecipients(input: {
+  customers: CustomerWithLedger[]; shopId: string; market: MarketCode; history?: Map<string, number>;
+  search: string; days: number; now: number;
+}) {
+  const { customers, shopId, market, history, search, days, now } = input;
+  const query = search.trim().toLowerCase();
+  const digits = query.replace(/[+\s()-]/g, "");
+  return customers.flatMap(row => {
+    const number = inviteRecipient(row, shopId, market);
+    if (!number || !(row.name.toLowerCase().includes(query) || (digits && number.includes(digits)))) return [];
+    const last = history?.get(row.id);
+    const age = last ? Math.floor((now - last) / 86_400_000) : null;
+    if (days && (age === null || age < days)) return [];
+    return [{ row, number, age }];
+  }).sort((a, b) => days ? Number(b.age) - Number(a.age) : a.row.name.localeCompare(b.row.name));
+}
+
+export function defaultInviteNote(language: Language): string {
+  return language === "hi"
+    ? "आपका साथ हमारे लिए बहुत मायने रखता है। जब भी फ़ुर्सत मिले, ज़रूर आइए। आपसे फिर मिलकर खुशी होगी! 😊"
+    : "Thank you for shopping with us. We'd love to see you again whenever you're nearby! 😊";
+}
+
+export function inviteText(input: {
+  name: string; shop: string; language: Language; note: string; terms?: string;
+}) {
+  const { name, shop, language, note, terms } = input;
+  const hi = language === "hi";
+  const clean = (text: string) => text.replace(/\s+/g, " ").trim();
+  const greeting = hi ? `नमस्ते ${clean(name)} जी! ${clean(shop)} की ओर से एक छोटा सा संदेश।`
+    : `Hi ${clean(name)}! It's ${clean(shop)} here.`;
+  const paragraphs = [greeting, note.trim()];
+  if (terms) paragraphs.push(terms);
+  paragraphs.push(hi ? "ऐसे संदेश बंद करने के लिए STOP लिखें।" : "Reply STOP to opt out.");
+  return paragraphs.join("\n\n");
+}
+
+export function inviteLink(number: string | null, text: string, consent: boolean): string | null {
+  if (!consent || !number || !/^(?:91[6-9]\d{9}|9715[024568]\d{7})$/.test(number) || !text.trim()) return null;
+  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+}
 
 type Props = { className?: string } & (
   { customer: CustomerWithLedger; customers?: never } |
@@ -121,23 +206,25 @@ export function InviteComposer({ shop, userId, phone, name, close }: { shop: Sho
   const [couponId, setCouponId] = useState("");
   const [stale, setStale] = useState(false);
   const pricing = useFeature("dynamic_customer_pricing");
+  const market = shop.countryCode === "AE" ? "AE" : "IN";
   const offers = useQuery({
-    queryKey: ["invite-offers", shop.id], queryFn: fetchCurrentOffers,
+    queryKey: ["invite-offers", shop.id, market],
+    queryFn: async () => (await import("../../customer-invite")).inviteCoupons(shop.id, market),
     enabled: pricing.allowed, retry: false, gcTime: 0, refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
   const now = Date.now();
   const unavailable = offers.isError || offers.isPaused;
-  const coupons = unavailable || !pricing.allowed ? [] : (offers.data ?? []).filter(o => liveInviteCoupon(o, shop.id, now));
+  const coupons = unavailable || !pricing.allowed ? [] : (offers.data ?? []).filter(o =>
+    o.shopId === shop.id && (!o.validTo || Date.parse(o.validTo) > now));
   const coupon = coupons.find(o => o.id === couponId);
-  const market = shop.countryCode === "AE" ? "AE" : "IN";
-  const message = inviteText({ shop: shop.name, name, market, language: lang, note: notes[lang], coupon });
+  const message = inviteText({ shop: shop.name, name, language: lang, note: notes[lang], terms: coupon?.terms[lang] });
   const needsRefresh = Boolean(couponId && (stale || !coupon));
   function openWhatsApp() {
     const session = loadAuthSession();
     if (session.shop?.id !== shop.id || session.user?.id !== userId ||
         (session.user.shopId && session.user.shopId !== shop.id) || !["owner", "admin"].includes(session.user.role)) return close();
     if (couponId && (!coupon || needsRefresh || offers.isFetching ||
-        !liveInviteCoupon(coupon, shop.id, Date.now()) || Date.now() - offers.dataUpdatedAt > 60_000)) {
+        (coupon.validTo && Date.parse(coupon.validTo) <= Date.now()) || Date.now() - offers.dataUpdatedAt > 60_000)) {
       setStale(true);
       return;
     }

@@ -1,9 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CustomerWithLedger } from "@/features/core/customers/customer-ledger-data";
 import type { Offer } from "@/types/api";
 import {
-  defaultInviteNote, inviteLink, inviteNumber, inviteRecipient, inviteText, lastPurchaseTimes, liveInviteCoupon, matchingInviteRecipients,
-} from "@/features/core/customers/customer-invite";
+  defaultInviteNote, inviteLink, inviteNumber, inviteRecipient, inviteText, lastPurchaseTimes, matchingInviteRecipients,
+} from "@/features/core/customers/pages/components/CustomerInvite";
+import { couponTerms, inviteCoupons, liveInviteCoupon } from "@/features/core/customers/customer-invite";
+
+import { fetchCurrentOffers } from "@/features/core/offers/api";
+
+vi.mock("@/features/core/offers/api", () => ({ fetchCurrentOffers: vi.fn() }));
 
 const customer = { id: "local", mobile: "9876543210", shopId: "shop", ledgerBalance: 0 } as CustomerWithLedger;
 const offer: Offer = {
@@ -74,12 +79,23 @@ describe("WhatsApp customer invitations", () => {
     ]) expect(eligible(changes)).toBe(false);
   });
 
+  it("prepares both languages from current offers, never using an old code after a connection failure", async () => {
+    const live = { ...offer, validFrom: null, validTo: null };
+    vi.mocked(fetchCurrentOffers).mockResolvedValueOnce([live, { ...live, shopId: "other" }, { ...live, active: false }]);
+    const choices = await inviteCoupons("shop", "IN");
+    expect(choices).toHaveLength(1);
+    expect(choices[0].terms.hi).toContain("कोड WELCOME10");
+    expect(choices[0].terms.en).toContain("Show code WELCOME10");
+    vi.mocked(fetchCurrentOffers).mockRejectedValueOnce(new Error("offline"));
+    await expect(inviteCoupons("shop", "IN")).rejects.toThrow("offline");
+  });
+
   it("includes discount limits and the local cutoff without touching redemption counts", () => {
-    const text = inviteText({ ...inputs, coupon: Object.freeze({ ...offer }) });
+    const text = inviteText({ ...inputs, terms: couponTerms(Object.freeze({ ...offer }), "IN", "en") });
     for (const term of ["Hi Riya", "A & B", "WELCOME10", "10%", "₹500", "₹150", "2027", "5:30", "Subject to availability", "STOP"]) {
       expect(text).toContain(term);
     }
-    const flat = inviteText({ ...inputs, coupon: { ...offer, type: "flat", value: 50, minBillAmount: 0 } });
+    const flat = inviteText({ ...inputs, terms: couponTerms({ ...offer, type: "flat", value: 50, minBillAmount: 0 }, "IN", "en") });
     expect(flat).toContain("up to ₹50");
     expect(flat).not.toMatch(/Maximum discount|Minimum spend/);
   });
