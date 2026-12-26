@@ -133,6 +133,11 @@ export interface BillingDraft {
   /** Stable id of the bill currently in the workspace (for the open-bills switcher). */
   activeBillId?: string;
   /**
+   * Online saves of this bill that never got an answer, so it may already be in
+   * the books. Kept with the bill: a reload or parking it does not settle that.
+   */
+  unansweredSaves?: number;
+  /**
    * The table this bill is the running tab for, when it is one.
    *
    * A table's tab is not a bill standing at the counter: it belongs to the floor

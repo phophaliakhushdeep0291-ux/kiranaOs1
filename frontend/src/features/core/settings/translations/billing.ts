@@ -464,6 +464,7 @@ export const billingEn = {
   "billing.page.sensitiveActionProtection": "Sensitive Action Protection",
   "billing.page.clearBillTitle": "Clear this bill?",
   "billing.page.clearBillBody": "All items in the current bill will be removed. This cannot be undone.",
+  "billing.page.clearBillMaybeSaved": "This bill may already be saved, so check Billing History before entering it again.",
   "billing.page.clearBillConfirm": "Clear bill",
   "billing.page.printAfterSavingTitle": "Print this bill after saving?",
   "billing.page.printAfterSavingBody": "The bill will be saved either way. Choose print to open the configured receipt printer, or continue without printing.",

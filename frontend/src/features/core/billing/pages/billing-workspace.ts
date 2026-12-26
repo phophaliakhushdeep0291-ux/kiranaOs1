@@ -95,6 +95,26 @@ export async function persistBillingWorkspace(
   });
 }
 
+/**
+ * Take one saved bill out of the stored workspace, and nothing else.
+ *
+ * The answer to a save can arrive after the cashier has moved on, so this reads
+ * what is stored now rather than trusting what the page held when it was sent:
+ * the draft may be the next customer's, and more bills may have been parked.
+ */
+export async function removeSavedBill(
+  database: BillingWorkspaceDatabase & { getSetting<Value>(key: string): Promise<Value | null> },
+  billId: string,
+): Promise<void> {
+  await database.transaction(["settings"], async (transaction) => {
+    const held = await database.getSetting<HeldBill[]>(HELD_BILLS_KEY) ?? [];
+    const remaining = held.filter((bill) => bill.id !== billId);
+    if (remaining.length !== held.length) await transaction.setSetting(HELD_BILLS_KEY, remaining);
+    const draft = await database.getSetting<BillingDraft>(BILLING_DRAFT_KEY);
+    if (draft?.activeBillId === billId) await transaction.setSetting(BILLING_DRAFT_KEY, {});
+  });
+}
+
 /** Apply React/in-memory state only after the durable transaction succeeds. */
 export async function commitBillingWorkspace(
   database: BillingWorkspaceDatabase,

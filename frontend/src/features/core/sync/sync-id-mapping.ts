@@ -201,6 +201,9 @@ const NON_REFERENCE_IDENTITY_KEYS = new Set([
   "opId",
   "idempotency_key",
   "idempotencyKey",
+  // The bill open at the counter. When its save lost the reply, a pull brings the
+  // saved bill back; renamed here, the cashier's retry would save it a second time.
+  "activeBillId",
 ]);
 
 function deepReplaceMany(

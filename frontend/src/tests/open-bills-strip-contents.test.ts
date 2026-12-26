@@ -66,8 +66,11 @@ describe("the counter's open-bills strip", () => {
   // The paid copy survived, the table -> bill map still pointed at it, and the
   // table read "seated, Rs330" after the guests had paid and gone.
   it("drops the settled bill from the open set, which is what frees the table", () => {
-    expect(page).toContain("const remainingOpenBills = heldBills.filter((entry) => entry.id !== activeBillId);");
-    expect(page).toContain("saveSettingList(HELD_BILLS_KEY, remainingOpenBills);");
+    expect(page).toContain("setHeldBills((current) => current.filter((entry) => entry.id !== savedBillId));");
+    expect(page).toContain("forgetSavedBill(savedBillId);");
+    const workspace = readFileSync("src/features/core/billing/pages/billing-workspace.ts", "utf8");
+    expect(workspace).toContain("const remaining = held.filter((bill) => bill.id !== billId);");
+    expect(workspace).toContain("await transaction.setSetting(HELD_BILLS_KEY, remaining);");
     // reconcileTableBills keeps a table only while its bill is still open, so
     // billing frees the floor without knowing what a table is.
     const reconcile = readFileSync("src/features/verticals/restaurant/service/table-store.ts", "utf8");

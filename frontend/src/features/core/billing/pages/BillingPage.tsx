@@ -30,7 +30,7 @@ import { firstSettleWarning, type SettleWarning } from "../settle-checks";
 import { recoverAssistantBillingDraft, type StagedBillLine } from "../assistant-staging";
 import { mergeAssistantCart } from "../assistant-cart";
 import { shouldWaitForBillingCatalogue } from "../catalogue-readiness";
-import { commitBillingWorkspace, prepareNewBillWorkspace, prepareResumeBillWorkspace } from "./billing-workspace";
+import { commitBillingWorkspace, prepareNewBillWorkspace, prepareResumeBillWorkspace, removeSavedBill } from "./billing-workspace";
 import { updateCustomerOrder } from "@/features/core/orders/api";
 import { BillingVoicePanel } from "./components/BillingVoicePanel";
 import { applyRoundOff, billNeedsCustomer, billingDiscountApprovalSummary, billingSensitiveApprovalFingerprint, calculateCartSubtotal, calculateLineDiscountTotal, cartItemGross, cartItemLineDiscount, cartItemUnitRate, clampAmount, LARGE_DISCOUNT_MIN_AMOUNT, LARGE_DISCOUNT_MIN_PERCENT, lineNeedsOwnerApproval, normalizeSearchText, productMatchRank, productSearchText, roundMoney, roundQuantity } from "./billing-calculations";
@@ -160,6 +160,12 @@ function clearBillingDraft() {
   void offlineDB.delete("settings", BILLING_DRAFT_KEY).catch(() => undefined);
 }
 
+/** Forget a bill that is in the books, wherever it is kept — and only that bill. */
+function forgetSavedBill(billId: string) {
+  if (billingDraftCache.activeBillId === billId) billingDraftCache = {};
+  void removeSavedBill(offlineDB, billId).catch(() => undefined);
+}
+
 function normalizeUpiReference(value: unknown): string {
   if (typeof value !== "string") return "";
   return value.replace(/[^A-Za-z0-9-]/g, "").slice(0, 35);
@@ -242,6 +248,10 @@ export default function Billing() {
   const [recentProductIds, setRecentProductIds] = useState<string[]>([]);
   const [heldBills, setHeldBills] = useState<HeldBill[]>([]);
   const [activeBillId, setActiveBillId] = useState<string>(() => readBillingDraft().activeBillId ?? newBillId());
+  // Mirrored so a late answer can tell whether its bill is still the one on screen.
+  const activeBillIdRef = useRef(activeBillId);
+  useEffect(() => { activeBillIdRef.current = activeBillId; }, [activeBillId]);
+  const [unansweredSaves, setUnansweredSaves] = useState(() => readBillingDraft().unansweredSaves ?? 0);
   const openBillTransitionLockRef = useRef(false);
   /** Same timing, for the lock that guards switching between open bills. */
   const openBillTransitionLockAtRef = useRef(0);
@@ -836,6 +846,7 @@ export default function Billing() {
         const { draft } = recovery;
         if (Object.keys(draft).length > 0) {
           if (draft.activeBillId) setActiveBillId(draft.activeBillId);
+          setUnansweredSaves(Number(draft.unansweredSaves) || 0);
           // The floor screen writes the draft straight to storage and navigates here,
           // so this hydration is the only place billing learns the table: the state
           // initialisers above read a module cache that is still empty on a fresh load,
@@ -898,8 +909,8 @@ export default function Billing() {
 
   useEffect(() => {
     if (!draftHydrated) return;
-    writeBillingDraft({ handoffSource, billingSlotValues, activeBillId, tableId: activeTableId, sourceOrderId, sourceOrderFingerprint, cart, discount: safeDiscount, discountReason, appliedOffer, paymentMode, billType, selectedCustomerId, customerName, customerMobile, paidAmount, splitCashAmount, splitUpiAmount, upiReference, allowAdvancePayment });
-  }, [draftHydrated, handoffSource, billingSlotValues, activeBillId, activeTableId, sourceOrderId, sourceOrderFingerprint, cart, safeDiscount, discountReason, appliedOffer, paymentMode, billType, selectedCustomerId, customerName, customerMobile, paidAmount, splitCashAmount, splitUpiAmount, upiReference, allowAdvancePayment]);
+    writeBillingDraft({ handoffSource, billingSlotValues, activeBillId, unansweredSaves, tableId: activeTableId, sourceOrderId, sourceOrderFingerprint, cart, discount: safeDiscount, discountReason, appliedOffer, paymentMode, billType, selectedCustomerId, customerName, customerMobile, paidAmount, splitCashAmount, splitUpiAmount, upiReference, allowAdvancePayment });
+  }, [draftHydrated, handoffSource, billingSlotValues, activeBillId, unansweredSaves, activeTableId, sourceOrderId, sourceOrderFingerprint, cart, safeDiscount, discountReason, appliedOffer, paymentMode, billType, selectedCustomerId, customerName, customerMobile, paidAmount, splitCashAmount, splitUpiAmount, upiReference, allowAdvancePayment]);
 
   // Re-price the cart when a pricing input changes (customer, group, payment
   // mode, or the shop's rules). Manual/custom lines keep the cashier's price;
@@ -1021,6 +1032,31 @@ export default function Billing() {
       onSettled: () => { billingCommitLockRef.current = false; },
       onSuccess: (data: Bill, { data: submitted }) => {
         const billNo = data.billNumber ?? data.billNo ?? `PENDING-${Date.now()}`;
+        const savedBillId = submitted.clientBillId ?? activeBillId;
+        /**
+         * A bill that has been paid is not an open bill any more.
+         *
+         * Settling used to clear only the workspace draft. That is enough for a
+         * counter bill, which is never in the parked set while it is being rung
+         * up — but a table's tab is: the floor screen reads it from there, so
+         * `openTableInBilling` loads it into the workspace AND leaves it parked.
+         * The paid copy therefore survived, the table -> bill map still pointed
+         * at it, and the table stayed "seated, Rs330" after the guests had paid
+         * and left. It could only be cleared by hand, and the next party was
+         * seated onto the last party's food.
+         *
+         * Dropping it here is what frees the table: reconcileTableBills keeps a
+         * table only while its bill is still open, so the floor screen shows it
+         * free on the next read without billing needing to know what a table is.
+         */
+        forgetSavedBill(savedBillId);
+        setHeldBills((current) => current.filter((entry) => entry.id !== savedBillId));
+        // The answer came after the counter moved on. The cart, the receipt being
+        // prepared and the payment on screen all belong to the next customer.
+        if (activeBillIdRef.current !== savedBillId) {
+          announceSavedBill(billNo);
+          return;
+        }
         setVerifiedRetailPayment(null);
         // Coupon usage and discount impact commit atomically with the bill.
         setAppliedOffer(null);
@@ -1070,39 +1106,9 @@ export default function Billing() {
         }
         setSensitiveApproval(null);
         setMobileCheckoutOpen(false);
-        /**
-         * A bill that has been paid is not an open bill any more.
-         *
-         * Settling used to clear only the workspace draft. That is enough for a
-         * counter bill, which is never in the parked set while it is being rung
-         * up — but a table's tab is: the floor screen reads it from there, so
-         * `openTableInBilling` loads it into the workspace AND leaves it parked.
-         * The paid copy therefore survived, the table -> bill map still pointed
-         * at it, and the table stayed "seated, Rs330" after the guests had paid
-         * and left. It could only be cleared by hand, and the next party was
-         * seated onto the last party's food.
-         *
-         * Dropping it here is what frees the table: reconcileTableBills keeps a
-         * table only while its bill is still open, so the floor screen shows it
-         * free on the next read without billing needing to know what a table is.
-         */
-        const remainingOpenBills = heldBills.filter((entry) => entry.id !== activeBillId);
-        if (remainingOpenBills.length !== heldBills.length) {
-          setHeldBills(remainingOpenBills);
-          saveSettingList(HELD_BILLS_KEY, remainingOpenBills);
-        }
         resetCurrentBill();
         setActiveBillId(newBillId());
-        clearBillingDraft();
-        queryClient.invalidateQueries({ queryKey: getListBillsQueryKey() });
-        queryClient.invalidateQueries({ queryKey: ["customers"] });
-        queryClient.invalidateQueries({ queryKey: ["customers-ledger-list"] });
-        queryClient.invalidateQueries({ queryKey: ["udhar-dashboard"] });
-        queryClient.invalidateQueries({ queryKey: ["udhar"] });
-        queryClient.invalidateQueries({ queryKey: ["loyalty-account"] });
-        queryClient.invalidateQueries({ queryKey: ["loyalty-accounts"] });
-        playCounterBeep("success"); // honours Settings → Advanced → Sound effects
-        toast({ title: t("billing.page.billSaved", { billNo: billNumberShort(billNo) }), description: isOnline ? t("billing.page.billSavedOnline") : t("billing.page.billSavedOffline") });
+        announceSavedBill(billNo);
       },
       onError: (err: unknown) => {
         pendingReceiptRef.current = null;
@@ -1122,7 +1128,22 @@ export default function Billing() {
     },
   });
 
+  function announceSavedBill(billNo: string) {
+    queryClient.invalidateQueries({ queryKey: getListBillsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: ["customers"] });
+    queryClient.invalidateQueries({ queryKey: ["customers-ledger-list"] });
+    queryClient.invalidateQueries({ queryKey: ["udhar-dashboard"] });
+    queryClient.invalidateQueries({ queryKey: ["udhar"] });
+    queryClient.invalidateQueries({ queryKey: ["loyalty-account"] });
+    queryClient.invalidateQueries({ queryKey: ["loyalty-accounts"] });
+    playCounterBeep("success"); // honours Settings → Advanced → Sound effects
+    toast({ title: t("billing.page.billSaved", { billNo: billNumberShort(billNo) }), description: isOnline ? t("billing.page.billSavedOnline") : t("billing.page.billSavedOffline") });
+  }
+
+  // Empties the workspace. The caller sets the next bill's id: every way out of a
+  // bill (saved, parked, cleared) must, or the next sale is sent under this one's.
   function resetCurrentBill() {
+    setUnansweredSaves(0);
     // The settled table's tab is finished; the next bill at this counter is a
     // walk-in. Carrying the table over would hide that bill from the open-bills
     // strip and leave the floor screen pointing a free table at it.
@@ -1552,8 +1573,19 @@ export default function Billing() {
     return true;
   }
 
+  /**
+   * Taking the last line off is how some cashiers clear a bill. On one that may
+   * already be saved that needs the same question, and the same new id, as Clear.
+   */
+  function askBeforeEmptying(lineKey: string) {
+    if (unansweredSaves === 0 || cart.length !== 1 || cartItemKey(cart[0]) !== lineKey) return false;
+    setClearConfirmOpen(true);
+    return true;
+  }
+
   function updateQty(lineKey: string, nextQuantity: number) {
     if (protectGuestLine(lineKey)) return;
+    if (roundQuantity(nextQuantity) <= 0 && askBeforeEmptying(lineKey)) return;
     setCart((previous) => previous
       .map((item) => {
         if (cartItemKey(item) !== lineKey) return item;
@@ -1628,6 +1660,7 @@ export default function Billing() {
 
   function removeItem(lineKey: string) {
     if (protectGuestLine(lineKey)) return;
+    if (askBeforeEmptying(lineKey)) return;
     // Read the line before the update rather than inside the updater: React
     // re-invokes state updaters under StrictMode, and a side effect in there
     // would count the removal twice.
@@ -1943,9 +1976,13 @@ export default function Billing() {
       // A trade's control can ask for the bill to be saved on the server rather
       // than queued — billing does not know which trade, or why.
       requiresOnline: activeBillingSlots.some((slot) => slot.requiresOnline === true),
+      onUnanswered: (change) => {
+        if (activeBillIdRef.current === activeBillId) setUnansweredSaves((count) => count + change);
+      },
       data: {
         // Both local and online saves preserve this identity through retries.
-        // A fresh id is set only after success, so distinct sales never collide.
+        // A fresh id is set once this one is saved, parked or cleared, so distinct
+        // sales never collide.
         clientBillId: activeBillId,
         billType: nextBillType,
         gstMode: getTaxConfigSync().mode,
@@ -2017,6 +2054,7 @@ export default function Billing() {
   function serializeActiveBill(): HeldBill {
     return {
       id: activeBillId,
+      unansweredSaves,
       billingSlotValues,
       handoffSource,
       tableId: activeTableId,
@@ -2043,6 +2081,7 @@ export default function Billing() {
 
   function loadBillIntoActive(bill: HeldBill) {
     setActiveBillId(bill.id);
+    setUnansweredSaves(Number(bill.unansweredSaves) || 0);
     setActiveTableId(bill.tableId);
     setSourceOrderId(bill.sourceOrderId);
     setSourceOrderFingerprint(bill.sourceOrderFingerprint);
@@ -2163,6 +2202,9 @@ export default function Billing() {
     if (protectGuestLine()) { setClearConfirmOpen(false); return; }
     setClearConfirmOpen(false);
     resetCurrentBill();
+    // The server knows a bill by its id. If this one was saved and the answer was
+    // lost, the next customer's sale under the same id would get it back.
+    setActiveBillId(newBillId());
     clearBillingDraft();
     toast({ title: t("billing.page.cartCleared"), description: t("billing.page.cartClearedDetail") });
   }
@@ -2684,7 +2726,7 @@ export default function Billing() {
       <ConfirmDialog
         open={clearConfirmOpen}
         title={t("billing.page.clearBillTitle")}
-        description={t("billing.page.clearBillBody")}
+        description={unansweredSaves > 0 ? `${t("billing.page.clearBillBody")} ${t("billing.page.clearBillMaybeSaved")}` : t("billing.page.clearBillBody")}
         confirmLabel={t("billing.page.clearBillConfirm")}
         destructive
         onConfirm={executeClearCart}

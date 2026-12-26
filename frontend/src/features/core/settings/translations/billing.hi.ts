@@ -445,6 +445,7 @@ export const billingHi: Record<keyof typeof billingEn, string> = {
   "billing.page.sensitiveActionProtection": "जरूरी काम की सुरक्षा",
   "billing.page.clearBillTitle": "यह बिल हटाना है?",
   "billing.page.clearBillBody": "चालू बिल का सारा सामान हट जाएगा। यह वापस नहीं आएगा।",
+  "billing.page.clearBillMaybeSaved": "यह बिल शायद सेव हो चुका है, इसलिए दोबारा बनाने से पहले बिल इतिहास में देख लें।",
   "billing.page.clearBillConfirm": "बिल हटाएं",
   "billing.page.printAfterSavingTitle": "सेव करने के बाद बिल छापें?",
   "billing.page.printAfterSavingBody": "बिल दोनों तरह से सेव होगा। प्रिंट चुनने पर सेट किया हुआ प्रिंटर खुलेगा, या बिना छापे आगे बढ़ें।",
