@@ -9,6 +9,11 @@ export const whatsappBillSchema = z.object({
   mode: z.enum(["auto", "deep_link_opened"]).default("auto"),
 });
 
+// Far above any real bill. A cap lets validation refuse a hostile body on its
+// length alone, before it builds an error for every entry.
+const MAX_BILL_LINES = 1000;
+const MAX_BILL_PAYMENTS = 100;
+
 const billItemSchema = z.object({
   trackedUnitId: z.string().trim().min(1).max(100).optional(),
   guestOrderId: z.string().min(1).max(120).optional(),
@@ -101,7 +106,7 @@ export const confirmBillSchema = z.object({
   // The register entry authorising this sale. Required only when the bill holds a
   // Schedule H, H1 or X medicine; every other sale ignores it entirely.
   prescriptionId: z.string().optional(),
-  items: z.array(billItemSchema).min(1, "At least one item required"),
+  items: z.array(billItemSchema).min(1, "At least one item required").max(MAX_BILL_LINES),
   discount: moneyAmount().default(0),
   // Optional free-text reason for the bill-level discount (discounts report).
   discountReason: z.string().trim().max(200).optional(),
@@ -116,8 +121,8 @@ export const confirmBillSchema = z.object({
   // client sends (already rounded) reconcile; the delta is derivable, so no stored column.
   roundOff: z.boolean().default(false),
   waivedAmount: moneyAmount().default(0),
-  creditAmount: moneyAmount().default(0).optional(),
-  payments: z.array(paymentSchema).default([]),
+  creditAmount: moneyAmount().optional(),
+  payments: z.array(paymentSchema).max(MAX_BILL_PAYMENTS).default([]),
   ownerPin: z.string().regex(/^\d{4}$/, "Owner PIN must be exactly 4 digits").optional(),
   reason: z.string().trim().min(3).max(500).optional(),
   sensitiveActions: z.array(z.enum(["large_discount", "selling_below_minimum_price", "loyalty_redemption"])).max(3).default([]),
@@ -188,7 +193,7 @@ export const saleReturnSchema = z.object({
   customerName: z.string().trim().min(1).max(160).optional(),
   returnOfBillId: z.string().min(1).optional(),
   reason: z.string().trim().min(3).max(500),
-  items: z.array(billItemSchema.extend({ originalBillItemId: z.string().min(1).optional(), damaged: z.boolean().default(false) })).min(1, "At least one item required"),
+  items: z.array(billItemSchema.extend({ originalBillItemId: z.string().min(1).optional(), damaged: z.boolean().default(false) })).min(1, "At least one item required").max(MAX_BILL_LINES),
   localBillId: z.string().min(1).optional(),
   clientBillId: z.string().min(1).optional(),
   idempotencyKey: z.string().min(1).optional(),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { editSchema } from "../../utils/validationSchemas.js";
 
 export const createExpenseSchema = z.object({
   idempotencyKey: z.string().trim().min(8).max(160),
@@ -16,9 +17,9 @@ export const createExpenseSchema = z.object({
   spentAt: z.string().optional(),
 });
 
-export const updateExpenseSchema = createExpenseSchema
-  .omit({ idempotencyKey: true, clientExpenseId: true })
-  .partial();
+export const updateExpenseSchema = editSchema(
+  createExpenseSchema.omit({ idempotencyKey: true, clientExpenseId: true }),
+);
 
 export const expenseQuerySchema = z.object({
   locationId: z.string().optional(),

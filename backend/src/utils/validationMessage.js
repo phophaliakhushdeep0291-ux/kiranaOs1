@@ -18,6 +18,18 @@
  * support call; neither of the above is.
  */
 
+import { z } from "zod";
+
+// zod 4 words a missing field as "Invalid input: expected string, received
+// undefined". Keep the plain "Required": describeIssue below turns it into
+// "items[0].unit is required", and the app shows `details` next to form fields.
+// "invalid_value" is a choice field, which would otherwise list its raw options.
+// A message written on the schema itself still wins.
+z.config({
+  customError: (issue) =>
+    issue.input === undefined && (issue.code === "invalid_type" || issue.code === "invalid_value") ? "Required" : undefined,
+});
+
 const MAX_NAMED_FIELDS = 3;
 const MAX_ISSUES = 50;
 

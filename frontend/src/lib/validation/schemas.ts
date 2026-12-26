@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { validateGstin } from "@/lib/gstin";
 import { computeGstBreakdown } from "@/lib/gst";
 
@@ -6,50 +6,48 @@ import { computeGstBreakdown } from "@/lib/gst";
 // null for unset optional fields; without this, re-validating one (e.g. editing a synced customer
 // whose reminderOverrideUntil is null) threw "Expected string, received null".
 const emptyStringToUndefined = (value: unknown) => (value === "" || value === null ? undefined : value);
-const nullableText = z.preprocess(emptyStringToUndefined, z.string().trim().min(1).optional()).nullable().optional();
-const optionalText = z.preprocess(emptyStringToUndefined, z.string().trim().min(1).optional());
-const money = z.coerce.number().finite().nonnegative();
-const positiveMoney = z.coerce.number().finite().positive();
-const quantity = z.coerce.number().finite().positive();
-const nonNegativeQuantity = z.coerce.number().finite().nonnegative();
-const percentage = z.coerce.number().finite().min(0).max(100);
-const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+const nullableText = z.optional(z.nullable(z.pipe(z.transform(emptyStringToUndefined), z.optional(z.string().check(z.trim(), z.minLength(1))))));
+const optionalText = z.pipe(z.transform(emptyStringToUndefined), z.optional(z.string().check(z.trim(), z.minLength(1))));
+const money = z.coerce.number().check(z.nonnegative());
+const positiveMoney = z.coerce.number().check(z.positive());
+const quantity = z.coerce.number().check(z.positive());
+const nonNegativeQuantity = z.coerce.number().check(z.nonnegative());
+const percentage = z.coerce.number().check(z.gte(0), z.lte(100));
+const calendarDate = z.optional(z.nullable(z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/), z.refine((value) => {
   const date = new Date(`${value}T00:00:00.000Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}, "Valid calendar date required").nullable().optional();
+}, "Valid calendar date required"))));
 
-export const mobileNumberSchema = z
-  .string()
-  .trim()
-  .regex(/^[0-9]{10}$/, "Mobile number must be 10 digits")
-  .optional()
-  .or(z.literal(""));
+export const mobileNumberSchema = z.union([
+  z.optional(z.string().check(z.trim(), z.regex(/^[0-9]{10}$/, "Mobile number must be 10 digits"))),
+  z.literal(""),
+]);
 
-export const customerCreationSchema = z.object({
-  name: z.string().trim().min(1, "Customer name is required").max(120),
+export const customerCreationSchema = z.pipe(z.object({
+  name: z.string().check(z.trim(), z.minLength(1, "Customer name is required"), z.maxLength(120)),
   mobile: mobileNumberSchema,
-  type: z.enum(["regular", "udhar"]).default("regular"),
+  type: z._default(z.enum(["regular", "udhar"]), "regular"),
   address: optionalText,
   gstNumber: optionalText,
-  stateCode: z.preprocess(emptyStringToUndefined, z.string().regex(/^\d{2}$/, "State code must be 2 digits").optional()),
-  udharLimit: money.nullable().optional(),
+  stateCode: z.pipe(z.transform(emptyStringToUndefined), z.optional(z.string().check(z.regex(/^\d{2}$/, "State code must be 2 digits")))),
+  udharLimit: z.optional(z.nullable(money)),
   dueDate: calendarDate,
   promiseToPayDate: calendarDate,
   reminderOverrideUntil: optionalText,
-  notes: z.string().trim().max(2000).nullable().optional(),
-}).superRefine((customer, ctx) => {
+  notes: z.optional(z.nullable(z.string().check(z.trim(), z.maxLength(2000)))),
+}).check(z.superRefine((customer, ctx) => {
   if (!customer.gstNumber) return;
   const result = validateGstin(customer.gstNumber);
-  if (!result.valid) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["gstNumber"], message: result.reason ?? "Invalid GSTIN" });
-  else if (customer.stateCode && customer.stateCode !== result.stateCode) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["stateCode"], message: "State code must match the GSTIN" });
-}).transform((customer) => {
+  if (!result.valid) ctx.addIssue({ code: "custom", path: ["gstNumber"], message: result.reason ?? "Invalid GSTIN" });
+  else if (customer.stateCode && customer.stateCode !== result.stateCode) ctx.addIssue({ code: "custom", path: ["stateCode"], message: "State code must match the GSTIN" });
+})), z.transform((customer) => {
   if (!customer.gstNumber) return customer;
   const result = validateGstin(customer.gstNumber);
   return result.valid ? { ...customer, gstNumber: result.normalized, stateCode: customer.stateCode || result.stateCode } : customer;
-});
+}));
 
 export const quantitySlabPriceSchema = z.object({
-  minQty: z.coerce.number().finite().positive(),
+  minQty: z.coerce.number().check(z.positive()),
   price: positiveMoney,
 });
 
@@ -61,89 +59,89 @@ export const customerSpecificPriceSchema = z.object({
 
 const productSellingUnitSchema = z.object({
   id: optionalText,
-  name: z.string().trim().min(1).max(80),
-  unitType: z.string().trim().min(1).max(40),
-  unitCode: z.string().trim().min(1).max(80),
-  packSizeValue: quantity.optional().nullable(),
-  packSizeUnit: optionalText.nullable(),
+  name: z.string().check(z.trim(), z.minLength(1), z.maxLength(80)),
+  unitType: z.string().check(z.trim(), z.minLength(1), z.maxLength(40)),
+  unitCode: z.string().check(z.trim(), z.minLength(1), z.maxLength(80)),
+  packSizeValue: z.nullable(z.optional(quantity)),
+  packSizeUnit: z.nullable(optionalText),
   conversionToBase: quantity,
-  barcode: optionalText.nullable(),
+  barcode: z.nullable(optionalText),
   defaultPrice: positiveMoney,
-  minimumPrice: money.optional().nullable(),
-  maximumPrice: money.optional().nullable(),
-  costPrice: money.optional().nullable(),
-  onHandQty: nonNegativeQuantity.optional().nullable(),
-  lowStockThreshold: nonNegativeQuantity.optional().nullable(),
-  reorderLevel: nonNegativeQuantity.optional().nullable(),
-  variantValue1: optionalText.nullable(),
-  variantValue2: optionalText.nullable(),
+  minimumPrice: z.nullable(z.optional(money)),
+  maximumPrice: z.nullable(z.optional(money)),
+  costPrice: z.nullable(z.optional(money)),
+  onHandQty: z.nullable(z.optional(nonNegativeQuantity)),
+  lowStockThreshold: z.nullable(z.optional(nonNegativeQuantity)),
+  reorderLevel: z.nullable(z.optional(nonNegativeQuantity)),
+  variantValue1: z.nullable(optionalText),
+  variantValue2: z.nullable(optionalText),
   isDefault: z.boolean(),
   isActive: z.boolean(),
 });
 
 const productVariantAxisSchema = z.object({
-  name: z.string().trim().min(1).max(40),
-  values: z.array(z.string().trim().min(1).max(60)).min(1).max(50),
+  name: z.string().check(z.trim(), z.minLength(1), z.maxLength(40)),
+  values: z.array(z.string().check(z.trim(), z.minLength(1), z.maxLength(60))).check(z.minLength(1), z.maxLength(50)),
 });
 
 export const productCreationSchema = z.object({
-  name: z.string().trim().min(1, "Product name is required").max(160),
+  name: z.string().check(z.trim(), z.minLength(1, "Product name is required"), z.maxLength(160)),
   category: optionalText,
   unit: optionalText,
-  aliases: z.array(z.string().trim().min(1)).default([]),
+  aliases: z._default(z.array(z.string().check(z.trim(), z.minLength(1))), []),
   sku: optionalText,
   barcode: optionalText,
   hsn: optionalText,
   brand: optionalText,
-  mrp: money.optional(),
-  reorderLevel: nonNegativeQuantity.optional(),
-  description: z.string().trim().max(500).optional(),
-  imageUrl: z.string().optional(),
-  isLooseItem: z.boolean().default(false),
-  baseUpdatedAt: z.string().optional(),
-  displayUnit: z.string().trim().min(1).default("piece"),
-  baseUnit: z.string().trim().min(1).default("piece"),
-  rateUnit: z.string().trim().min(1).default("piece"),
-  stockBaseQty: nonNegativeQuantity.default(0),
-  stockQuantity: nonNegativeQuantity.optional(),
+  mrp: z.optional(money),
+  reorderLevel: z.optional(nonNegativeQuantity),
+  description: z.optional(z.string().check(z.trim(), z.maxLength(500))),
+  imageUrl: z.optional(z.string()),
+  isLooseItem: z._default(z.boolean(), false),
+  baseUpdatedAt: z.optional(z.string()),
+  displayUnit: z._default(z.string().check(z.trim(), z.minLength(1)), "piece"),
+  baseUnit: z._default(z.string().check(z.trim(), z.minLength(1)), "piece"),
+  rateUnit: z._default(z.string().check(z.trim(), z.minLength(1)), "piece"),
+  stockBaseQty: z._default(nonNegativeQuantity, 0),
+  stockQuantity: z.optional(nonNegativeQuantity),
   stockUnit: optionalText,
-  stockTrackingEnabled: z.boolean().default(true),
-  trackStock: z.boolean().optional(),
-  costPerRateUnit: money.optional(),
-  costPrice: money.optional(),
-  averageCostPrice: money.optional(),
-  minPricePerRateUnit: money.optional(),
-  minimumSellingPrice: money.optional(),
+  stockTrackingEnabled: z._default(z.boolean(), true),
+  trackStock: z.optional(z.boolean()),
+  costPerRateUnit: z.optional(money),
+  costPrice: z.optional(money),
+  averageCostPrice: z.optional(money),
+  minPricePerRateUnit: z.optional(money),
+  minimumSellingPrice: z.optional(money),
   defaultPricePerRateUnit: positiveMoney,
-  sellingPrice: positiveMoney.optional(),
-  retailPricePerRateUnit: positiveMoney.optional(),
-  retailPrice: positiveMoney.optional(),
-  retailFromQuantity: nonNegativeQuantity.optional(),
-  wholesalePricePerRateUnit: positiveMoney.optional(),
-  wholesalePrice: positiveMoney.optional(),
-  wholesaleFromQuantity: nonNegativeQuantity.optional(),
-  quantitySlabPricing: z.array(quantitySlabPriceSchema).default([]),
-  customerSpecificPricing: z.union([z.array(customerSpecificPriceSchema), z.record(z.coerce.number().finite().nonnegative())]).optional(),
-  sellingUnits: z.array(productSellingUnitSchema).max(100).optional(),
-  variantAxes: z.array(productVariantAxisSchema).max(2).default([]),
-  packagingMode: z.enum(["pooled", "per_pack"]).default("pooled"),
-  gstRate: percentage.default(0),
-  lowStockThreshold: nonNegativeQuantity.optional(),
-  lowStockAlert: nonNegativeQuantity.optional(),
-  isActive: z.boolean().default(true),
-  status: z.enum(["active", "inactive"]).default("active"),
-  batchTrackingEnabled: z.boolean().default(false),
-  drugSchedule: z.enum(["h", "h1", "x", "otc"]).nullish(),
+  sellingPrice: z.optional(positiveMoney),
+  retailPricePerRateUnit: z.optional(positiveMoney),
+  retailPrice: z.optional(positiveMoney),
+  retailFromQuantity: z.optional(nonNegativeQuantity),
+  wholesalePricePerRateUnit: z.optional(positiveMoney),
+  wholesalePrice: z.optional(positiveMoney),
+  wholesaleFromQuantity: z.optional(nonNegativeQuantity),
+  quantitySlabPricing: z._default(z.array(quantitySlabPriceSchema), []),
+  customerSpecificPricing: z.optional(z.union([z.array(customerSpecificPriceSchema), z.record(z.string(), z.coerce.number().check(z.nonnegative()))])),
+  sellingUnits: z.optional(z.array(productSellingUnitSchema).check(z.maxLength(100))),
+  variantAxes: z._default(z.array(productVariantAxisSchema).check(z.maxLength(2)), []),
+  packagingMode: z._default(z.enum(["pooled", "per_pack"]), "pooled"),
+  gstRate: z._default(percentage, 0),
+  lowStockThreshold: z.optional(nonNegativeQuantity),
+  lowStockAlert: z.optional(nonNegativeQuantity),
+  isActive: z._default(z.boolean(), true),
+  status: z._default(z.enum(["active", "inactive"]), "active"),
+  batchTrackingEnabled: z._default(z.boolean(), false),
+  drugSchedule: z.nullish(z.enum(["h", "h1", "x", "otc"])),
   // Trade details — the fields one shop type needs on a product. Named here
   // because a Zod object strips what it does not know, and this schema runs on
   // the local-first write path: leaving it out would have dropped every fabric,
   // salt and OEM number between the form and IndexedDB, on a form that had just
   // shown them being typed. The vocabulary itself is not validated here — see
   // features/core/products/product-attributes.ts for why it lives in one place.
-  attributes: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+  attributes: z.optional(z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]))),
   ownerPin: optionalText,
   ownerPinReason: optionalText,
-}).superRefine((product, ctx) => {
+}).check(z.superRefine((product, ctx) => {
   const min = Number(product.minPricePerRateUnit ?? product.minimumSellingPrice ?? 0);
   const prices = [
     product.defaultPricePerRateUnit,
@@ -157,46 +155,46 @@ export const productCreationSchema = z.object({
   const hasBelowMin = min > 0 && prices.some((price) => price > 0 && price < min);
   if (hasBelowMin && !product.ownerPin) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["ownerPin"],
       message: "Owner PIN is required when selling price is below minimum price",
     });
   }
-});
+}));
 
 export const billItemCreationSchema = z.object({
-  guestOrderId: z.string().min(1).max(120).optional(),
-  guestOrderLineId: z.string().min(1).max(160).optional(),
+  guestOrderId: z.optional(z.string().check(z.minLength(1), z.maxLength(120))),
+  guestOrderLineId: z.optional(z.string().check(z.minLength(1), z.maxLength(160))),
   productId: optionalText,
   productLocalId: optionalText,
   sellingUnitId: optionalText,
   sellingUnitCode: optionalText,
   sellingUnitLabel: optionalText,
-  conversionToBase: quantity.optional(),
-  name: z.string().trim().min(1, "Item name is required").max(160),
+  conversionToBase: z.optional(quantity),
+  name: z.string().check(z.trim(), z.minLength(1, "Item name is required"), z.maxLength(160)),
   quantity,
-  enteredUnit: z.string().trim().min(1),
+  enteredUnit: z.string().check(z.trim(), z.minLength(1)),
   ratePerRateUnit: money,
-  baseRatePerRateUnit: money.optional(),
-  addons: z.array(z.object({
-    optionId: z.string().trim().min(1).max(60),
-    quantity: z.coerce.number().int().min(1).max(20).default(1),
-    groupName: z.string().trim().max(60).optional(),
-    name: z.string().trim().max(60).optional(),
-    price: money.optional(),
-  })).max(80).optional(),
+  baseRatePerRateUnit: z.optional(money),
+  addons: z.optional(z.array(z.object({
+    optionId: z.string().check(z.trim(), z.minLength(1), z.maxLength(60)),
+    quantity: z._default(z.coerce.number().check(z.int(), z.gte(1), z.lte(20)), 1),
+    groupName: z.optional(z.string().check(z.trim(), z.maxLength(60))),
+    name: z.optional(z.string().check(z.trim(), z.maxLength(60))),
+    price: z.optional(money),
+  })).check(z.maxLength(80))),
   // Flat rupee discount for the whole line (not per unit).
-  lineDiscount: money.default(0),
-  note: z.string().trim().max(1000).optional(),
-  originalUnitPrice: money.optional(),
+  lineDiscount: z._default(money, 0),
+  note: z.optional(z.string().check(z.trim(), z.maxLength(1000))),
+  originalUnitPrice: z.optional(money),
   appliedPricingRuleId: optionalText,
   appliedPricingRuleType: optionalText,
-  pricingExplanation: z.string().trim().max(500).optional(),
-  pricingConfidence: z.coerce.number().min(0).max(1).optional(),
+  pricingExplanation: z.optional(z.string().check(z.trim(), z.maxLength(500))),
+  pricingConfidence: z.optional(z.coerce.number().check(z.gte(0), z.lte(1))),
   pricingCalculationVersion: optionalText,
-  wasPriceOverridden: z.boolean().optional(),
-  priceOverrideReason: z.string().trim().max(500).optional(),
-  gstRate: percentage.default(0),
+  wasPriceOverridden: z.optional(z.boolean()),
+  priceOverrideReason: z.optional(z.string().check(z.trim(), z.maxLength(500))),
+  gstRate: z._default(percentage, 0),
   hsn: optionalText,
 });
 
@@ -210,37 +208,37 @@ export const billPaymentSchema = z.object({
 
 export const billCreationSchema = z
   .object({
-    countryCode: z.string().max(2).optional(),
-    currencyCode: z.string().max(3).optional(),
-    accountingTimeZone: z.string().max(64).optional(),
-    taxRegime: z.string().max(16).optional(),
+    countryCode: z.optional(z.string().check(z.maxLength(2))),
+    currencyCode: z.optional(z.string().check(z.maxLength(3))),
+    accountingTimeZone: z.optional(z.string().check(z.maxLength(64))),
+    taxRegime: z.optional(z.string().check(z.maxLength(16))),
     locationId: optionalText,
     billType: z.enum(["normal_sale", "udhar_entry", "gst_invoice", "estimate"]),
-    gstMode: z.enum(["inclusive", "exclusive", "none"]).default("inclusive"),
+    gstMode: z._default(z.enum(["inclusive", "exclusive", "none"]), "inclusive"),
     customerId: optionalText,
     customerLocalId: optionalText,
     customerName: optionalText,
     customerMobile: mobileNumberSchema,
     buyerGstin: optionalText,
-    buyerStateCode: z.preprocess(emptyStringToUndefined, z.string().regex(/^\d{2}$/).optional()),
+    buyerStateCode: z.pipe(z.transform(emptyStringToUndefined), z.optional(z.string().check(z.regex(/^\d{2}$/)))),
     buyerAddress: optionalText,
-    items: z.array(billItemCreationSchema).min(1, "At least one bill item is required"),
-    discount: money.default(0),
-    discountReason: z.string().trim().max(200).optional(),
-    actualAmount: money.optional(),
-    buyerPaidAmount: money.optional(),
-    waivedAmount: money.optional(),
-    allowAdvancePayment: z.boolean().optional(),
-    advanceAmount: money.optional(),
+    items: z.array(billItemCreationSchema).check(z.minLength(1, "At least one bill item is required")),
+    discount: z._default(money, 0),
+    discountReason: z.optional(z.string().check(z.trim(), z.maxLength(200))),
+    actualAmount: z.optional(money),
+    buyerPaidAmount: z.optional(money),
+    waivedAmount: z.optional(money),
+    allowAdvancePayment: z.optional(z.boolean()),
+    advanceAmount: z.optional(money),
     // Round the bill total to the nearest rupee (shop's Taxes → "Round off" setting).
     // Carried on the bill so the offline validator and the server round identically.
-    roundOff: z.boolean().optional(),
-    payments: z.array(billPaymentSchema).default([]),
+    roundOff: z.optional(z.boolean()),
+    payments: z._default(z.array(billPaymentSchema), []),
   })
-  .superRefine((bill, ctx) => {
+  .check(z.superRefine((bill, ctx) => {
     if (bill.billType === "gst_invoice" && bill.gstMode === "none") {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["gstMode"],
         message: "GST invoice requires inclusive or exclusive GST mode",
       });
@@ -248,7 +246,7 @@ export const billCreationSchema = z
     bill.items.forEach((item, index) => {
       if (item.lineDiscount > item.quantity * item.ratePerRateUnit) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           path: ["items", index, "lineDiscount"],
           message: "Line discount cannot exceed the line amount",
         });
@@ -272,7 +270,7 @@ export const billCreationSchema = z
 
     if (bill.discount > subtotal) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["discount"],
         message: "Discount cannot exceed bill total",
       });
@@ -280,7 +278,7 @@ export const billCreationSchema = z
 
     if (paid > total && !bill.allowAdvancePayment) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["payments"],
         message: "Total paid amount cannot exceed bill total unless marked as advance",
       });
@@ -288,18 +286,18 @@ export const billCreationSchema = z
 
     if ((bill.billType === "udhar_entry" || bill.payments.some((payment) => payment.mode === "credit")) && !bill.customerId && !bill.customerLocalId && !bill.customerName) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["customerName"],
         message: "Customer is required for udhar or credit bills",
       });
     }
-  });
+  }));
 
 export const paymentRecordingSchema = z.object({
-  countryCode: z.string().max(2).optional(),
-  currencyCode: z.string().max(3).optional(),
-  accountingTimeZone: z.string().max(64).optional(),
-  taxRegime: z.string().max(16).optional(),
+  countryCode: z.optional(z.string().check(z.maxLength(2))),
+  currencyCode: z.optional(z.string().check(z.maxLength(3))),
+  accountingTimeZone: z.optional(z.string().check(z.maxLength(64))),
+  taxRegime: z.optional(z.string().check(z.maxLength(16))),
   customerId: optionalText,
   customerLocalId: optionalText,
   billId: optionalText,
@@ -309,30 +307,30 @@ export const paymentRecordingSchema = z.object({
   referenceNo: optionalText,
   note: optionalText,
   paidAt: optionalText,
-}).superRefine((payment, ctx) => {
+}).check(z.superRefine((payment, ctx) => {
   if (!payment.customerId && !payment.customerLocalId && !payment.billId && !payment.ledgerEntryId) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["customerId"],
       message: "Payment must be linked to a customer, bill, or ledger entry",
     });
   }
-});
+}));
 
 export const stockAdjustmentSchema = z.object({
   productId: optionalText,
   productLocalId: optionalText,
   movementType: z.enum(["purchase", "sale", "damage", "return", "correction", "opening_stock"]),
-  quantityDelta: z.coerce.number().finite(),
-  unit: z.string().trim().min(1),
+  quantityDelta: z.coerce.number(),
+  unit: z.string().check(z.trim(), z.minLength(1)),
   reason: optionalText,
   supplierId: optionalText,
   supplierName: optionalText,
   ownerPin: optionalText,
-}).superRefine((movement, ctx) => {
+}).check(z.superRefine((movement, ctx) => {
   if (!movement.productId && !movement.productLocalId) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["productId"],
       message: "Product is required for stock adjustment",
     });
@@ -340,7 +338,7 @@ export const stockAdjustmentSchema = z.object({
 
   if (movement.quantityDelta === 0) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["quantityDelta"],
       message: "Stock adjustment quantity cannot be zero",
     });
@@ -348,23 +346,23 @@ export const stockAdjustmentSchema = z.object({
 
   if (movement.movementType === "correction" && !movement.ownerPin) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["ownerPin"],
       message: "Owner PIN is required for stock correction",
     });
   }
-});
+}));
 
 export const subscriptionFeatureAccessSchema = z.object({
-  planCode: z.string().trim().min(1),
+  planCode: z.string().check(z.trim(), z.minLength(1)),
   feature: z.enum(["billing", "udhar_ledger", "reports", "multi_device", "staff", "inventory", "sync", "recycle_bin"]),
-  enabledFeatures: z.array(z.string().trim().min(1)),
-  usageCount: z.coerce.number().int().nonnegative().default(0),
-  usageLimit: z.coerce.number().int().positive().nullable().optional(),
-}).superRefine((access, ctx) => {
+  enabledFeatures: z.array(z.string().check(z.trim(), z.minLength(1))),
+  usageCount: z._default(z.coerce.number().check(z.int(), z.nonnegative()), 0),
+  usageLimit: z.optional(z.nullable(z.coerce.number().check(z.int(), z.positive()))),
+}).check(z.superRefine((access, ctx) => {
   if (!access.enabledFeatures.includes(access.feature)) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["feature"],
       message: "Feature is not available in the current subscription plan",
     });
@@ -372,12 +370,12 @@ export const subscriptionFeatureAccessSchema = z.object({
 
   if (typeof access.usageLimit === "number" && access.usageCount >= access.usageLimit) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["usageCount"],
       message: "Subscription usage limit has been reached",
     });
   }
-});
+}));
 
 export const ownerPinRequiredActionSchema = z.object({
   action: z.enum([
@@ -399,7 +397,7 @@ export const ownerPinRequiredActionSchema = z.object({
     "reverse_payment",
     "ledger_adjustment",
   ]),
-  ownerPin: z.string().trim().min(4, "Owner PIN is required"),
+  ownerPin: z.string().check(z.trim(), z.minLength(4, "Owner PIN is required")),
   reason: optionalText,
   entityId: optionalText,
   entityLocalId: optionalText,
@@ -421,12 +419,12 @@ export const syncOutboxOperationSchema = z.object({
     "device_license",
     "audit_log",
   ]),
-  entityId: z.string().trim().min(1),
-  payload: z.record(z.unknown()),
+  entityId: z.string().check(z.trim(), z.minLength(1)),
+  payload: z.record(z.string(), z.unknown()),
 });
 
 export const supplierCreationSchema = z.object({
-  name: z.string().trim().min(1, "Supplier name is required").max(120),
+  name: z.string().check(z.trim(), z.minLength(1, "Supplier name is required"), z.maxLength(120)),
   mobile: mobileNumberSchema,
   address: nullableText,
   gstNumber: optionalText,
