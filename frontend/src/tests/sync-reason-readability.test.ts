@@ -51,6 +51,31 @@ describe("the reason shown for a refused change", () => {
     expect(userSafeSyncReason(t, reason)).toBe("<sync.reason.paymentExceedsDue>");
   });
 
+  it.each([
+    ["PURCHASE_BILL_CHANGED", "Not saved: this bill is now ₹1000 with ₹250 paid and ₹750 due. Make the change on a counter that shows these figures."],
+    ["PURCHASE_BILL_INCOMPLETE", "Not saved: the amounts sent do not add up. This bill is ₹1000 with ₹250 paid and ₹750 due. Enter the total and the paid amount together."],
+    ["PURCHASE_PAID_BELOW_PAYMENTS", "Not saved: ₹250 paid later is recorded on this bill, so paid cannot be less. If it is wrong, reverse it in the bill's Pay screen first."],
+    ["PURCHASE_BILL_UNCLEAR", "This change names more than one purchase, so it is not clear which purchase to change. Check the purchase bills, then make the change again."],
+    ["PURCHASE_BILL_NOT_FOUND", "This change names a purchase that this shop does not have. Check the purchase bills, then make the change again."],
+    // Longer than the 160 characters allowed to a sentence without a known code.
+    ["PURCHASE_STOCK_LINK_UNCLEAR", "This older purchase does not record which stock it added, so its quantity cannot be changed here. Correct the stock from Inventory. Check the purchase bills, then make the change again."],
+    ["SUPPLIER_PAYMENT_PURCHASE_UNCLEAR", "This payment names more than one purchase, so it is not clear which purchase was paid. Check the purchase bills, then record the payment again."],
+    ["SUPPLIER_PAYMENT_PURCHASE_NOT_FOUND", "This payment names a purchase that this shop does not have. Check the purchase bills, then record the payment again."],
+    ["SUPPLIER_PAYMENT_DUPLICATED", "This supplier payment is already recorded more than once. Review the purchase's payment history."],
+    ["SUPPLIER_PAYMENT_BALANCE_CHANGED", "Purchase balance changed. Refresh before recording payment."],
+    ["PAYMENT_ALREADY_REVERSED", "Supplier payment is already reversed"],
+    ["IDEMPOTENCY_KEY_REUSED", "This supplier payment was already recorded with different details"],
+  ])("shows the server's own reason for %s", (code, reason) => {
+    expect(userSafeSyncReason(t, reason, undefined, code)).toBe(reason);
+  });
+
+  it("goes by the code, and not every code is leave to show anything", () => {
+    expect(userSafeSyncReason(t, "This change names a purchase that this shop does not have.")).toBe("<sync.reason.purchase>");
+    expect(userSafeSyncReason(t, "purchaseHistoryId missing", undefined, "INVALID_EVENT")).toBe("<sync.reason.purchase>");
+    expect(userSafeSyncReason(t, "", undefined, "PURCHASE_BILL_CHANGED")).toBe(FALLBACK);
+    expect(userSafeSyncReason(t, "Supplier payment exceeds purchase due (20)", undefined, "PAYMENT_EXCEEDS_DUE")).toBe("<sync.reason.paymentExceedsDue>");
+  });
+
   it("falls back on nothing to say, and on an essay", () => {
     expect(userSafeSyncReason(t, "")).toBe(FALLBACK);
     expect(userSafeSyncReason(t, null)).toBe(FALLBACK);

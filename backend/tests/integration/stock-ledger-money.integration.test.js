@@ -28,6 +28,9 @@ else {
     try {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         await ctx.db.$transaction(async (tx) => {
+          // As in a migration. The app's own transactions number their changes last, and
+          // PostgreSQL refuses to alter a table whose changes are not numbered yet.
+          await tx.$executeRawUnsafe("SET CONSTRAINTS ALL IMMEDIATE");
           for (const statement of sql.split(";").filter((part) => part.trim())) await tx.$executeRawUnsafe(statement);
         });
         const saved = await ctx.db.stockLedger.findUnique({ where: { id: row.id } });

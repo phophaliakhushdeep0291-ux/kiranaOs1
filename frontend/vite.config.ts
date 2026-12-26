@@ -244,7 +244,7 @@ export default defineConfig({
           "vendor-react": ["react", "react-dom", "wouter"],
           "vendor-data": ["dexie", "@tanstack/react-query"],
           "vendor-ui": ["lucide-react"],
-          "vendor-validation": ["zod"],
+          "vendor-validation": ["zod/mini"],
           "vendor-date": ["date-fns"],
           // The Hindi tables are dynamically imported, but left to its own
           // heuristics Rollup folded them into whichever route chunk happened to

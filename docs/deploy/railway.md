@@ -45,10 +45,11 @@ The image build executes `pg_dump`, `pg_restore`, and `psql` to check that the
 backup worker and scheduled backup service can use them inside the container.
 Keep this client major aligned with the deployed database: `pg_dump` cannot dump
 a server running a newer major version than itself. The deployed server was
-verified as PostgreSQL 18.6 on 27 September 2026; testing only against CI's
-PostgreSQL 16 database did not establish that the previous version-16 client
-could back up production. Version 18 supports both server versions. Check the
-actual server version before a PostgreSQL upgrade.
+verified as PostgreSQL 18.6 on 27 September 2026, and the release certification
+runs its database and restore drill on the same major. A version 18 client can
+dump an older server but cannot restore that dump into a server older than 17,
+because the dump sets `transaction_timeout`. Check the actual server version
+before a PostgreSQL upgrade, and move the certification image with it.
 
 Two consequences:
 

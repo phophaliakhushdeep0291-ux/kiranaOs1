@@ -161,6 +161,7 @@ export const syncHi: Record<keyof typeof syncEn, string> = {
   "sync.conflict.keepLocal": "इस डिवाइस वाला रखें",
   "sync.conflict.keepCloud": "क्लाउड वाला रखें",
   "sync.conflict.decideLater": "बाद में तय करें",
+  "sync.conflict.clear": "जाँच से हटाएँ",
   "sync.conflict.useReversal": "रिवर्सल / सुधार का तरीका अपनाएँ",
   "sync.conflict.correctionRequired": "सुधार ज़रूरी है",
   "sync.conflict.safeSuffix": "बिलिंग चालू रख सकते हैं; इस डिवाइस का डेटा मिटा नहीं है।",

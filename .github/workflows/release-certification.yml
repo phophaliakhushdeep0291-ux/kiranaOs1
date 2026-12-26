@@ -54,7 +54,12 @@ jobs:
     timeout-minutes: 45
     services:
       postgres:
-        image: postgres:16-alpine
+        # Same major as the deployed server and the client in backend/Dockerfile.
+        # The restore drill uses the runner's own pg_dump and pg_restore, and a
+        # dump cannot be restored into an older major: on 2026-11-16 ubuntu-latest
+        # moved from client 16 to 18, whose dumps set transaction_timeout, and
+        # the drill failed against PostgreSQL 16.
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: kiranaos
           POSTGRES_PASSWORD: kiranaos

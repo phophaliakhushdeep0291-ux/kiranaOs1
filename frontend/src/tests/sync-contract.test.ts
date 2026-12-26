@@ -287,7 +287,9 @@ vi.mock("@/lib/offline/db", () => {
                   ? "failed"
                   : status === "CONFLICT"
                     ? "conflict"
-                    : event.sync_status;
+                    : status === "PENDING"
+                      ? "pending_sync"
+                      : event.sync_status;
           event.retry_count = retryCount;
           event.attempts = retryCount;
           event.error_message = status === "SYNCED" ? null : (errorMessage ?? null);
@@ -648,7 +650,10 @@ describe("sync backend contract", () => {
     );
   });
 
-  it("POST /sync/push treats mapped operations without per-op results as synced", async () => {
+  it("POST /sync/push applies id mappings but waits for a per-op result before settling", async () => {
+    // This used to settle the bill on the mapping alone. A mapping proves the entity
+    // exists, not that this operation was accepted, so the row now waits for its own
+    // receipt — which the server gives as `duplicate` when the same event comes back.
     seedBillRows();
     const event = seedCreateBillOutbox();
     mockedSyncPush.mockResolvedValueOnce({
@@ -662,13 +667,13 @@ describe("sync backend contract", () => {
 
     const result = await pushPendingOutboxOperations();
 
-    expect(result).toEqual(expect.objectContaining({ pushed: 1, failed: 0 }));
+    expect(result).toEqual(expect.objectContaining({ pushed: 0, failed: 0, skipped: 1 }));
     expect(scopedRows("sync_outbox")[0]).toEqual(
       expect.objectContaining({
         clientEventId: event.clientEventId,
-        status: "SYNCED",
-        sync_status: "synced",
-        error_message: null,
+        idempotency_key: "idem-create-bill-1",
+        status: "PENDING",
+        sync_status: "pending_sync",
       }),
     );
     expect(scopedRows("bills")).toEqual(
@@ -697,6 +702,14 @@ describe("sync backend contract", () => {
         }),
       ]),
     );
+
+    dbState.putInto("sync_outbox", { ...scopedRows("sync_outbox")[0], next_retry_at: null });
+    mockedSyncPush.mockResolvedValueOnce(createBillSuccessResponse(event, "duplicate"));
+    expect(await pushPendingOutboxOperations()).toEqual(expect.objectContaining({ pushed: 1, failed: 0 }));
+    expect(scopedRows("sync_outbox")).toEqual([
+      expect.objectContaining({ clientEventId: event.clientEventId, status: "SYNCED", error_message: null }),
+    ]);
+    expect(scopedRows("bills").filter((bill) => bill.deleted_at == null)).toHaveLength(1);
   });
 
   it("POST /sync/push duplicate idempotency returns the same server bill without duplicating history", async () => {

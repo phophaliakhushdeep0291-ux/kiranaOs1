@@ -32,6 +32,23 @@ export function quantityAmount({ min = 0, positive = false, max = MAX_SAFE_QUANT
   );
 }
 
+/**
+ * The edit version of a create schema: every field optional, and a field the
+ * caller left out stays out.
+ *
+ * Plain .partial() keeps each field's default, and since zod 4 a default fills
+ * in even under .optional(). Renaming a product would then also send mrp 0,
+ * cost 0 and stock 0, and the save would write them.
+ */
+export function editSchema(createSchema) {
+  const withoutDefaults = Object.fromEntries(
+    Object.entries(createSchema.shape)
+      .filter(([, field]) => field instanceof z.ZodDefault)
+      .map(([name, field]) => [name, field.unwrap()]),
+  );
+  return createSchema.extend(withoutDefaults).partial();
+}
+
 export function paiseAmount({ positive = false } = {}) {
   const base = z.coerce.number().int().finite();
   return positive ? base.positive("Amount paise must be greater than 0") : base.min(0);

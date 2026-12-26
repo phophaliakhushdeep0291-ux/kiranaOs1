@@ -13,7 +13,6 @@
 export const SHARED_TRANSLATION_VALUES = new Set<string>([
   // Language names, shown in the switcher in their own language.
   "English",
-  "Hindi / Hinglish",
   // Already Devanagari on the English side: a language named in its own script
   // is the same string in both catalogues, so it can never differ.
   "हिन्दी (Hindi)",
@@ -58,7 +57,6 @@ export const SHARED_TRANSLATION_VALUES = new Set<string>([
   "WhatsApp",
   "SMS",
   // Numeric and format-only values: nothing in them is a word.
-  "0.00",
   "₹ 0",
   "{tier} · ",
   "{action} · {amount}",

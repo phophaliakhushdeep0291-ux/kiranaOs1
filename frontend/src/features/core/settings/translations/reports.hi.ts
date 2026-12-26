@@ -87,8 +87,6 @@ export const reportsHi: Record<keyof typeof reportsEn, string> = {
   "reports.settlement.matchNone": "एक पक्का POS ऑर्डर नहीं मिला",
   "reports.settlement.confirm": "पक्का करें",
   "reports.settlement.match": "मिलाएँ",
-  "reports.settlement.boundaryFormat": "प्रोवाइडर का फ़ॉर्मैट कभी अंदाज़े से नहीं माना जाता।",
-  "reports.settlement.boundaryNoPost": "इम्पोर्ट से भुगतान नहीं चढ़ता और ऑर्डर अपने-आप नहीं बदलता।",
   "reports.settlement.boundaryOwnerMapping": "CSV कॉलम मालिक मैप करता है; KiranaOS Swiggy, Zomato, ONDC या किसी मार्केटप्लेस का निजी फ़ॉर्मैट अंदाज़े से नहीं मानता।",
   "reports.settlement.boundarySuggestions": "ऑर्डर उम्मीदवार केवल सुझाव हैं। पेआउट इम्पोर्ट से भुगतान नहीं चढ़ता और ऑर्डर या बिल अपने-आप नहीं बदलता।",
   "reports.settlement.boundaryContracts": "कमीशन और कटौती का मिलान गणना से होता है; कॉन्ट्रैक्ट रेट जाँचने के लिए प्रोवाइडर कॉन्ट्रैक्ट कॉन्फ़िगरेशन चाहिए।",

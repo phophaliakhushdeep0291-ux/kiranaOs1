@@ -51,7 +51,7 @@ export const marketplaceEventSchema = z.object({
 });
 
 export const marketplaceCommandSchema = z.object({
-  requestKey: z.string().uuid(),
+  requestKey: z.guid(),
   action: z.enum(["accept", "reject", "ready"]),
   preparationMinutes: z.number().int().min(1).max(180).optional(),
   rejectionReason: z.string().trim().min(1).max(500).optional(),

@@ -103,7 +103,8 @@ export const billingOptionsQuerySchema = z.object({
     .max(8_000)
     .transform((value) => [...new Set(value.split(",").map((id) => id.trim()).filter(Boolean))])
     .refine((ids) => ids.length <= 100, "A bill can be checked for at most 100 products at a time")
-    .default(""),
+    // prefault, not default: the empty string still has to be split into a list.
+    .prefault(""),
 });
 
 export const writeOffUnitSchema = z.object({

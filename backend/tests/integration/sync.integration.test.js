@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createIntegrationContext, resetDatabase, assertFailure, assertSuccess } from "./setup.js";
 import { activateDeviceViaApi, billPayload, createCustomer, createProduct, createStaff, createTenant, login, productPayload, unique } from "./factories.js";
 import { runSyncRetentionCleanup } from "../../src/workers/syncCleanup.worker.js";
+import { formatDateInTimeZone } from "../../src/utils/dates.js";
 
 const ctx = await createIntegrationContext();
 
@@ -51,7 +52,10 @@ if (ctx.skip) {
 
     test("offline drawer count is exact-once, attributed, and version-conflict safe", async () => {
       const { tenant, ownerAuth, device, deviceHeaders } = await ownerCtx();
-      const date = "2026-08-30";
+      // Yesterday in the shop's timezone. The history read below names no range,
+      // as the till's does, so it covers the last 90 days: a fixed date passes
+      // only until it ages out of that window.
+      const date = formatDateInTimeZone(new Date(Date.now() - 24 * 60 * 60 * 1000), "Asia/Kolkata");
       const event = {
         eventId: "drawer-count-exact-once-1",
         type: "RECORD_DRAWER_COUNT",
@@ -64,7 +68,7 @@ if (ctx.skip) {
           countedCashPaise: 11_900,
           clientExpectedCashPaise: 12_000,
           baseRevision: 0,
-          countedAt: "2026-08-30T16:30:00.000Z",
+          countedAt: `${date}T16:30:00.000Z`,
         },
       };
 

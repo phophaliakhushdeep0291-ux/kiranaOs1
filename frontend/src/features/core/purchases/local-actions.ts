@@ -3,7 +3,7 @@ import { mergeSupplierPaymentHistory, supplierPurchaseKeys } from "@/features/co
 import { filterRowsForCurrentScope, offlineDB } from "@/lib/offline/db";
 import { emitLocalDataChanged } from "@/lib/offline/instant-cache";
 import type { SupplierDueRow } from "@/features/core/finance/services/FinancialAggregationService";
-import { withLocalPurchaseOverride } from "@/features/core/purchases/sync-guards";
+import { movementBaseQty, purchaseMoneyFields, withLocalPurchaseOverride } from "@/features/core/purchases/sync-guards";
 import { buildOutboxOperation, createOutboxId } from "@/features/core/sync/outbox";
 import { getOfflineScope } from "@/lib/offline/context";
 import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
@@ -234,7 +234,7 @@ function buildPurchaseSyncPayload(
   };
 }
 
-function withPurchasePatch(row: MutableRow, input: PurchasePatchInput): MutableRow {
+function withPurchasePatch(row: MutableRow, input: PurchasePatchInput, operationId: string): MutableRow {
   const now = new Date().toISOString();
   const amount = roundMoney(Math.max(0, input.amount));
   const paid = roundMoney(Math.max(0, Math.min(input.paid, amount)));
@@ -252,21 +252,12 @@ function withPurchasePatch(row: MutableRow, input: PurchasePatchInput): MutableR
     purchase_bill_no: input.invoiceNumber || row.purchase_bill_no,
     supplierBillNo: input.invoiceNumber || row.supplierBillNo,
     supplier_bill_no: input.invoiceNumber || row.supplier_bill_no,
-    billAmount: amount,
-    bill_amount: amount,
-    purchaseBillAmount: amount,
-    purchase_bill_amount: amount,
-    purchasePaidAmount: paid,
-    purchase_paid_amount: paid,
-    purchaseDueAmount: due,
-    purchase_due_amount: due,
-    purchasePaymentStatus: status,
-    purchase_payment_status: status,
+    ...purchaseMoneyFields(amount, paid, due, status),
     purchasePaymentMode: mode,
     purchase_payment_mode: mode,
     updatedAt: now,
     updated_at: now,
-  }, action, row);
+  }, action, row, operationId);
 }
 
 async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: PurchaseEditInput) {
@@ -280,6 +271,9 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
   // its sync_status and a later pull simply confirms the same value.
   let productPatch: MutableRow | null = null;
   let newBaseSigned: number | null = null;
+  // What this till added to the product's stock itself, and when. A refusal takes it
+  // back out, unless the product has changed since: then the server's count is in it.
+  let stockMoved: MutableRow = {};
   if (input.quantity != null && Number.isFinite(input.quantity)) {
     const movementMatch = matches.find((match) => match.tableName === "inventory_movements");
     const productId = readString(movementMatch?.row, ["productId", "product_id"]);
@@ -295,7 +289,7 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
         const baseUnit = readString(product, ["baseUnit", "base_unit"]) || undefined;
         const enteredUnit = input.enteredUnit || readString(movementMatch.row, ["unit"]) || baseUnit || "piece";
         const newBase = toInventoryBaseQty(input.quantity, enteredUnit, baseUnit);
-        const signedRaw = readNumber(movementMatch.row, ["quantityDelta", "quantity_delta"]);
+        const signedRaw = movementBaseQty(movementMatch.row);
         const oldBase = Math.abs(signedRaw);
         const delta = roundMoney(newBase - oldBase);
         newBaseSigned = signedRaw < 0 ? -newBase : newBase;
@@ -307,6 +301,8 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
             updatedAt: now,
             updated_at: now,
           };
+          const earlier = movementMatch.row.local_purchase_stock_at === product.updated_at ? readNumber(movementMatch.row, ["local_purchase_stock_delta"]) : 0;
+          stockMoved = { local_purchase_stock_at: now, local_purchase_stock_delta: roundMoney(earlier + delta) };
         }
       }
     }
@@ -320,9 +316,9 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
   });
   await offlineDB.transaction(["purchase_bills", "inventory_movements", "sync_outbox", "products"], async (tx) => {
     for (const match of matches) {
-      let patched: MutableRow = { ...withPurchasePatch(match.row, input), local_purchase_operation_id: outbox.clientEventId };
+      let patched = withPurchasePatch(match.row, input, outbox.clientEventId);
       if (newBaseSigned != null && match.tableName === "inventory_movements") {
-        patched = { ...patched, quantityDelta: newBaseSigned, quantity_delta: newBaseSigned };
+        patched = { ...patched, quantityDelta: newBaseSigned, quantity_delta: newBaseSigned, ...stockMoved };
       }
       await tx.put(match.tableName, patched);
     }
@@ -411,7 +407,7 @@ async function recordPurchasePaymentLocalUnlocked(
     payload: { ...locator, paymentId, amount, mode: payment.mode, reference: payment.reference?.trim() || null, paidAt: now },
   });
   await offlineDB.transaction(["purchase_bills", "inventory_movements", "payments", "sync_outbox"], async (tx) => {
-    for (const match of matches) await tx.put(match.tableName, { ...withPurchasePatch(match.row, patch), local_purchase_operation_id: outbox.clientEventId });
+    for (const match of matches) await tx.put(match.tableName, withPurchasePatch(match.row, patch, outbox.clientEventId));
     await tx.put("payments", paymentRow);
     await tx.enqueueOutboxOperation(outbox);
   });
@@ -478,7 +474,7 @@ async function reverseSupplierPaymentLocalUnlocked(
   // `server_id` may point at the reconciled purchase history, so it is not a payment locator.
   const outbox = buildOutboxOperation({ entity_type: "payment", entity_id: paymentId, operation_type: "REVERSE_SUPPLIER_PAYMENT", payload: { ...buildPurchaseSyncPayload(displayRow, patch, matches), paymentId, reason, ownerPin: input.ownerPin } });
   await offlineDB.transaction(["purchase_bills", "inventory_movements", "payments", "sync_outbox"], async (tx) => {
-    for (const match of matches) await tx.put(match.tableName, { ...withPurchasePatch(match.row, patch), local_purchase_operation_id: outbox.clientEventId });
+    for (const match of matches) await tx.put(match.tableName, withPurchasePatch(match.row, patch, outbox.clientEventId));
     await tx.put("payments", { ...currentPayment, status: "reversed", reversed_at: new Date().toISOString(), reversal_reason: reason, sync_status: "pending_sync" });
     await tx.enqueueOutboxOperation(outbox);
   });
@@ -517,8 +513,7 @@ async function deletePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: { 
   await offlineDB.transaction(["purchase_bills", "inventory_movements", "sync_outbox"], async (tx) => {
     for (const match of matches) {
       await tx.put(match.tableName, {
-        ...withLocalPurchaseOverride(match.row, "deleted"),
-        local_purchase_operation_id: outbox.clientEventId,
+        ...withLocalPurchaseOverride(match.row, "deleted", match.row, outbox.clientEventId),
         deleted_at: match.row.deleted_at ?? now,
         deletedAt: match.row.deletedAt ?? now,
         updated_at: now,

@@ -1,4 +1,4 @@
-import { acknowledgeCompletedPurchaseRows } from "@/features/core/sync/purchase-acknowledgement";
+import { acknowledgeCompletedPurchaseRows, PURCHASE_OPERATIONS } from "@/features/core/sync/purchase-acknowledgement";
 import {
   filterRowsForCurrentScope,
   offlineDB,
@@ -339,6 +339,37 @@ function collectResultIdentityKeys(result: SyncPushEventResult): string[] {
   return [...new Set(nested.flatMap(collectIdentityKeysFromRecord))];
 }
 
+/**
+ * Find the one operation in the batch that a server result is a receipt for.
+ *
+ * The event id decides: it names a single operation, and the server echoes it on
+ * every result. A result naming an event that is not in this batch matches nothing,
+ * whatever entity it mentions. Only a legacy result with no event id falls back to
+ * the other identities, and then only to keys a single operation owns — two edits
+ * to one product share its id, so that id cannot say which of them was accepted.
+ */
+function createResultMatcher(
+  prepared: PreparedOperation[],
+): (result: SyncPushEventResult) => PreparedOperation | undefined {
+  const byEventId = new Map<string, PreparedOperation>();
+  const byLegacyKey = new Map<string, PreparedOperation | null>();
+  for (const item of prepared) {
+    byEventId.set(item.event.op_id, item);
+    byEventId.set(item.event.clientEventId, item);
+    for (const key of collectPreparedIdentityKeys(item)) {
+      byLegacyKey.set(key, byLegacyKey.has(key) ? null : item);
+    }
+  }
+  return (result) => {
+    const eventIds = [result.clientEventId, result.eventId, result.op_id, result.opId]
+      .map(readString)
+      .filter((id): id is string => Boolean(id));
+    if (eventIds.length > 0) return eventIds.map((id) => byEventId.get(id)).find(Boolean);
+    const owners = new Set(collectResultIdentityKeys(result).map((key) => byLegacyKey.get(key)).filter(Boolean));
+    return owners.size === 1 ? [...owners][0] ?? undefined : undefined;
+  };
+}
+
 function isRejectedNegativeUdharAdjustment(
   event: PendingSyncEvent,
   result: SyncPushEventResult,
@@ -362,23 +393,11 @@ async function discardRejectedOptimisticAdjustment(
   }
 }
 
-/** Operations whose optimistic purchase/stock rows are released once they settle. */
-const PURCHASE_ACK_OPERATIONS = new Set([
-  "UPDATE_PURCHASE_BILL",
-  "DELETE_PURCHASE_BILL",
-  "RECORD_SUPPLIER_PAYMENT",
-  "REVERSE_SUPPLIER_PAYMENT",
-]);
-
 async function handlePushResults(
   prepared: PreparedOperation[],
   results: SyncPushEventResult[],
 ): Promise<{ pushed: number; failed: number; conflicts: number; deferred: number }> {
-  const byId = new Map<string, PreparedOperation>();
-  prepared.forEach((item) => {
-    collectPreparedIdentityKeys(item).forEach((key) => byId.set(key, item));
-  });
-
+  const matchResult = createResultMatcher(prepared);
   const handled = new Set<string>();
   // Re-pointing references to a merged id walks all twelve offline tables, and
   // that walk costs the same for two hundred ids as for one. Collect the batch's
@@ -397,10 +416,13 @@ async function handlePushResults(
   let deferred = 0;
 
   for (const result of results) {
-    const resultIds = collectResultIdentityKeys(result);
-    const item = resultIds.map((key) => byId.get(key)).find(Boolean);
+    const item = matchResult(result);
     if (!item) continue;
     handled.add(item.event.clientEventId);
+    // Deferred with the settle below: releasing a purchase row requires its
+    // operation to already read SYNCED or CONFLICT, and the row may show others
+    // from this batch, so it happens once the batch finishes rather than mid-loop.
+    if (PURCHASE_OPERATIONS.has(item.event.operation_type)) needsPurchaseAck = true;
 
     const normalized = normalizeResultStatus(result);
     const { entityType, localId, serverId, serverEntity } = extractIdPair(
@@ -440,10 +462,6 @@ async function handlePushResults(
         await markEntitySynced(item.event, serverEntity, serverId);
       }
       settled.push(item.event);
-      // Deferred with the settle below: acknowledging a purchase row requires
-      // its operation to already read SYNCED, which now happens once the batch
-      // finishes rather than mid-loop.
-      if (PURCHASE_ACK_OPERATIONS.has(item.event.operation_type)) needsPurchaseAck = true;
       pushed += 1;
       continue;
     }
@@ -480,6 +498,7 @@ async function handlePushResults(
         localSnapshot: item.event.payload,
         serverSnapshot,
         errorMessage: result.error_message ?? result.error ?? "Sync conflict",
+        reasonCode: readString(serverConflict?.reason_code) ?? readString(result.code),
         serverConflictId,
         serverRecordVersion: Number.isInteger(rawServerRecordVersion) ? rawServerRecordVersion : undefined,
         serverVersion: typeof rawServerVersion === "string" || typeof rawServerVersion === "number" ? rawServerVersion : null,
@@ -513,33 +532,19 @@ async function handlePushResults(
     failed += 1;
   }
 
+  // No receipt means no verdict. An id mapping proves the entity exists on the
+  // server, not that this edit reached it, so it must never settle one. The row
+  // waits like any other operation the server did not judge and goes again under
+  // the same event id, which the server answers as a duplicate if it had in fact
+  // applied it. One write for all of them, paced like a batch that got no answer.
   const unreported = prepared
     .map((item) => item.event)
     .filter((event) => !handled.has(event.clientEventId));
   if (unreported.length > 0) {
-    const idMap = await loadIdMap();
-    const mapped = unreported.filter((event) => typeof idMap[event.entity_id] === "string");
-    const unmapped = unreported.filter((event) => typeof idMap[event.entity_id] !== "string");
-
-    for (const event of mapped) {
-      const entityType = entityTypeFromOperation(event.operation_type, event.entity_type);
-      const serverId = idMap[event.entity_id];
-      await putIdMapping(entityType, event.entity_id, serverId);
-      await replaceLocalEntityId(entityType, event.entity_id, serverId, undefined, mergedIds);
-      await markEntitySynced(event, undefined, serverId);
-    }
-    if (mapped.length > 0) {
-      await updateOutboxStatus(mapped, "SYNCED");
-      pushed += mapped.length;
-    }
-    if (unmapped.length > 0) {
-      await updateOutboxStatus(
-        unmapped,
-        "FAILED",
-        "No sync result returned by server",
-      );
-      failed += unmapped.length;
-    }
+    await updateOutboxStatus(unreported, "PENDING", "No sync result returned by server", {
+      deferMs: transientRetryDelayMs(Math.max(...unreported.map(transientFailureCount))),
+    });
+    deferred += unreported.length;
   }
 
   // One walk of the offline tables for every id this batch merged. Must happen
@@ -549,7 +554,7 @@ async function handlePushResults(
   // And one queue write for everything the server accepted. Last, so a row is
   // only called settled once its merge and its references have both landed.
   if (settled.length > 0) await updateOutboxStatus(settled, "SYNCED");
-  // Only now: a purchase row is released when its operation reads SYNCED, which
+  // Only now: a purchase row is released when its operations read SYNCED, which
   // is what the line above just made true.
   if (needsPurchaseAck) await acknowledgeCompletedPurchaseRows();
 

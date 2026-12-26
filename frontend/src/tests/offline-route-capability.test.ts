@@ -55,6 +55,22 @@ describe("offline route capability contract", () => {
     }
   });
 
+  it("wraps a page that frames a cloudPage in cloudPage() too", () => {
+    // /settings/devices frames DevicesPage inside the Settings shell. Its own
+    // import was not wrapped, so opening it before any other cloud screen drew
+    // every `devices.*` label as a raw key.
+    const pages = [...routes.matchAll(/const (\w+) = lazy\((cloudPage\()?\(\) => import\("@\/([^"]+)"\)/g)]
+      .map(([, name, wrapped, path]) => ({ name, wrapped: Boolean(wrapped), path }));
+    const cloudPaths = pages.filter((page) => page.wrapped).map((page) => page.path);
+    expect(cloudPaths).toContain("features/core/devices/pages/DevicesPage");
+    const unwrapped = pages.filter((page) => {
+      if (page.wrapped) return false;
+      const source = readFileSync(new URL(`../${page.path}.tsx`, import.meta.url), "utf8");
+      return cloudPaths.some((path) => source.includes(`"@/${path}"`));
+    });
+    expect(unwrapped.map((page) => page.name)).toEqual([]);
+  });
+
   it("precaches the background refresh bridge needed for reload-free offline updates", () => {
     expect(criticalEntries).toContain("src/features/core/sync/BackgroundRuntime.tsx");
   });

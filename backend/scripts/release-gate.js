@@ -75,7 +75,7 @@ if (!exists(rootReleaseWorkflow)) {
     "working-directory: backend",
     "working-directory: frontend",
     "npm run release:certify:ci",
-    "postgres:16-alpine",
+    "postgres:18-alpine",
     "redis:7-alpine",
     "actions/upload-artifact@v4",
   ]) {

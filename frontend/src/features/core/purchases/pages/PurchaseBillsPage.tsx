@@ -20,6 +20,7 @@ import {
 import { hydratePurchaseHistoryFromSyncPull } from "@/features/core/sync/cloud-hydration";
 import { useAuth } from "@/features/core/auth/useAuth";
 import { deletePurchaseLocal, listSupplierPaymentsLocal, recordPurchasePaymentLocal, reverseSupplierPaymentLocal, updatePurchaseLocal } from "@/features/core/purchases/local-actions";
+import { movementBaseQty } from "@/features/core/purchases/sync-guards";
 import { recordPurchaseBatchLocalFirst } from "@/features/core/inventory/local-actions";
 import { createSupplierLocalFirst } from "@/features/core/suppliers/local-actions";
 import { offlineDB } from "@/lib/offline/db";
@@ -84,8 +85,6 @@ interface MovementRow extends Record<string, unknown> {
   action?: string;
   type?: string;
   productName?: string;
-  quantityDelta?: number;
-  quantity_delta?: number;
 }
 
 interface PurchaseFormState {
@@ -321,7 +320,7 @@ export default function PurchaseBillsPage() {
   // Quantity for a purchase line, converted from base units (g/ml) to the product's display unit
   // so we show "5 litre" not "5000". Movements store quantity in base units.
   const movementDisplayQty = useCallback((m: MovementRow) => {
-    const baseQty = Math.abs(Number(m.quantityDelta ?? m.quantity_delta ?? 0));
+    const baseQty = Math.abs(movementBaseQty(m));
     if (baseQty <= 0) return 0;
     const product = productById.get(String((m as Record<string, unknown>).productId ?? (m as Record<string, unknown>).product_id ?? ""));
     return product ? fromBaseQty(baseQty, productDisplayUnit(product)) : baseQty;
@@ -335,7 +334,7 @@ export default function PurchaseBillsPage() {
   // invoice+supplier+product, preferring a non-zero quantity and then the most recently updated —
   // so totals aren't double-counted and an edited quantity wins over its stale copy.
   const purchaseMovements = useMemo(() => {
-    const baseOf = (m: MovementRow) => Math.abs(Number(m.quantityDelta ?? m.quantity_delta ?? 0));
+    const baseOf = (m: MovementRow) => Math.abs(movementBaseQty(m));
     const tsOf = (m: MovementRow) => {
       const r = m as Record<string, unknown>;
       return new Date(String(r.updatedAt ?? r.updated_at ?? r.createdAt ?? r.created_at ?? 0)).getTime() || 0;

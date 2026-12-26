@@ -50,7 +50,7 @@ export const createPrescriptionSchema = z.object({
 
   scheduleType: z.enum(SCHEDULE_TYPES).default("h"),
   prescribedOn: dayString,
-  items: z.array(prescriptionItemSchema).min(1, "Add at least one medicine"),
+  items: z.array(prescriptionItemSchema).min(1, "Add at least one medicine").max(200),
 
   billId: z.string().trim().min(1).nullish(),
   billNumber: z.string().trim().max(60).nullish(),
@@ -79,7 +79,7 @@ export const updatePrescriptionSchema = z.object({
 
   scheduleType: z.enum(SCHEDULE_TYPES).optional(),
   prescribedOn: dayString.optional(),
-  items: z.array(prescriptionItemSchema).min(1).optional(),
+  items: z.array(prescriptionItemSchema).min(1, "Add at least one medicine").max(200).optional(),
 
   billId: z.string().trim().min(1).nullish(),
   billNumber: z.string().trim().max(60).nullish(),

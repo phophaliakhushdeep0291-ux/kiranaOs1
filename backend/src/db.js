@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { numberFeedAtTransactionEnd } from "./lib/feed-numbering.js";
 
 const require = createRequire(import.meta.url);
 const databaseUrl = String(process.env.DATABASE_URL || "");
@@ -122,5 +123,7 @@ const db = new PrismaClient({
   log: process.env.NODE_ENV === "development" ? ["query", "warn", "error"] : ["warn", "error"],
   ...(sqliteUrl ? { datasources: { db: { url: sqliteUrl } } } : {}),
 });
+
+if (databaseEngine === "postgres") numberFeedAtTransactionEnd(db);
 
 export default db;

@@ -46,7 +46,6 @@ export const accountingHi: Record<keyof typeof accountingEn, string> = {
   "accounting.col.category": "किस्म",
   "accounting.col.debit": "डेबिट",
   "accounting.col.credit": "क्रेडिट",
-  "accounting.col.balance": "बाकी",
   "accounting.col.amount": "रकम",
   "accounting.col.status": "स्थिति",
 
@@ -89,12 +88,8 @@ export const accountingHi: Record<keyof typeof accountingEn, string> = {
   "accounting.coa.empty": "अभी कोई खाता नहीं है।",
 
   // ── लेखा अवधि ──
-  "accounting.period.name": "अवधि",
-  "accounting.period.starts": "शुरू",
-  "accounting.period.ends": "खत्म",
   "accounting.period.open": "खुली",
   "accounting.period.closed": "बंद",
-  "accounting.period.closedOn": "बंद हुई",
   "accounting.period.reason": "वजह",
   "accounting.period.empty": "अभी कोई अवधि नहीं है। अवधि बंद होने तक तारीखों पर प्रविष्टि हो सकती है।",
 

@@ -95,7 +95,7 @@ for (const snippet of [
   "working-directory: backend",
   "working-directory: frontend",
   "npm run release:certify:ci",
-  "postgres:16-alpine",
+  "postgres:18-alpine",
   "redis:7-alpine",
   "kiranaos_restore_ci",
   'ALLOW_RESTORE_TEST_DB: "true"',
@@ -104,6 +104,13 @@ for (const snippet of [
 ]) {
   assert.ok(workflow.includes(snippet), `root release workflow must include ${snippet}`);
 }
+
+// The restore drill proves the pairing production uses: the image's client
+// against the deployed server's major. Let them drift and it proves neither.
+const serverMajor = workflow.match(/image: postgres:(\d+)-alpine/)?.[1];
+const clientMajor = read("Dockerfile").match(/postgresql-client-(\d+)/)?.[1];
+assert.ok(serverMajor && clientMajor, "workflow and Dockerfile must both pin a PostgreSQL major");
+assert.equal(serverMajor, clientMajor, "certification must run the PostgreSQL major the backend image's client tools are built for");
 
 const compose = read("docker-compose.yml");
 const apiService = compose.match(/\r?\n  api:\r?\n[\s\S]*?\r?\n  worker:/)?.[0] ?? "";

@@ -10,7 +10,7 @@ if (ctx.skip) test("catalogue revision proof unavailable", { skip: ctx.reason },
 else {
   after(() => ctx.close());
   beforeEach(() => resetDatabase(ctx.db));
-  test("PostgreSQL out-of-order commits invalidate pending reads even when the highest change sequence stays unchanged", { skip: databaseEngine !== "postgres" }, async () => {
+  test("PostgreSQL: a transaction that started before a pending read and commits during it invalidates that read", { skip: databaseEngine !== "postgres" }, async () => {
     const tenant = await createTenant(ctx.db);
     const a = await createProduct(ctx.db, tenant.shop.id, { stockBaseQty: 10 });
     const b = await createProduct(ctx.db, tenant.shop.id, { stockBaseQty: 20 });
@@ -44,10 +44,11 @@ else {
       await capturedRead;
       commitOlder();
       await olderWrite;
-      assert.equal((await head()).seq, before.seq, "the old max-sequence key would not detect this commit");
+      // Before migration 000147 this commit kept its earlier number and the head did not move.
+      assert.ok((await head()).seq > before.seq, "a shop's numbers follow commit order");
       let timer;
       try {
-        const fresh = await Promise.race([read(where), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("out-of-order commit joined stale catalogue")), 5000); })]);
+        const fresh = await Promise.race([read(where), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("late commit joined stale catalogue")), 5000); })]);
         assert.equal(fresh.find(row => row.id === a.id).stockBaseQty, 8);
       } finally { clearTimeout(timer); }
     } finally { commitOlder(); releaseRead(); await olderWrite; if (old) await old; }

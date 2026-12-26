@@ -35,7 +35,7 @@ function server(id = "cloud-1", extra: Record<string, unknown> = {}) {
   return {
     id, client_conflict_id: null, source_event_id: "event-1", device_id: "device-b",
     entity_type: "product", entity_id: "product-1", status: "open", version: 2,
-    local_snapshot: { price: 10 }, server_snapshot: { price: 12 }, message: "Prices differ",
+    local_snapshot: { price: 10 }, server_snapshot: { price: 12 }, message: "Prices differ", reason_code: "PRICE_CONFLICT",
     created_at: "2026-01-01T10:00:00.000Z", updated_at: "2026-01-01T10:00:00.000Z", ...extra,
   };
 }
@@ -71,7 +71,7 @@ describe("shared server conflict cache", () => {
     await refreshServerConflictCache();
 
     expect(state.rows).toHaveLength(2);
-    expect(state.rows[0]).toEqual(expect.objectContaining({ ...state.scope, device_id: "device-b", server_conflict_id: "cloud-1", resolution: "unresolved" }));
+    expect(state.rows[0]).toEqual(expect.objectContaining({ ...state.scope, device_id: "device-b", server_conflict_id: "cloud-1", resolution: "unresolved", reason_code: "PRICE_CONFLICT" }));
     expect(state.list).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: "page-2" }));
     expect(state.notify).toHaveBeenCalledTimes(1);
   });

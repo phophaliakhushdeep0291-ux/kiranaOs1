@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { moneyAmount, percentageRate, quantityAmount } from "../../utils/validationSchemas.js";
+import { editSchema, moneyAmount, percentageRate, quantityAmount } from "../../utils/validationSchemas.js";
 
 /**
  * One axis of a variant grid: "Size" over S/M/L/XL.
@@ -45,7 +45,7 @@ const sellingUnitSchema = z.object({
 export const createProductSchema = z.object({
   name: z.string().min(1),
   category: z.string().default("general"),
-  aliases: z.array(z.string()).default([]),
+  aliases: z.array(z.string()).max(500).default([]),
   displayUnit: z.string().default("piece"),
   baseUnit: z.string().default("piece"),
   rateUnit: z.string().default("piece"),
@@ -123,7 +123,7 @@ export const createProductSchema = z.object({
   baseUpdatedAt: z.string().optional(),
 });
 
-export const updateProductSchema = createProductSchema.partial();
+export const updateProductSchema = editSchema(createProductSchema);
 
 /**
  * Capture-on-first-scan sends only the code it just read.

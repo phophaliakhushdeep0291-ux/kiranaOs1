@@ -30,6 +30,7 @@ export async function storeConflict(input: {
   localSnapshot?: unknown;
   serverSnapshot?: unknown;
   errorMessage?: string;
+  reasonCode?: string;
   serverConflictId?: string;
   serverRecordVersion?: number;
   serverVersion?: string | number | null;
@@ -56,6 +57,7 @@ export async function storeConflict(input: {
     local_snapshot: localSnapshot ?? null,
     server_snapshot: serverSnapshot ?? null,
     error_message: input.errorMessage ?? "Sync conflict",
+    reason_code: input.reasonCode,
     source_event_id: input.sourceId,
     server_conflict_id: input.serverConflictId,
     server_record_version: input.serverRecordVersion,

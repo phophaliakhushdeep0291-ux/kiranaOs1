@@ -1,7 +1,7 @@
 // Share only overlapping catalogue queries at the same database visibility.
 // SQLite serializes writers, so its shop ChangeLog head is sufficient. PostgreSQL
-// sequences are NOT commit-ordered: an older sequence can commit after a newer
-// one. Its transaction snapshot includes those pending transactions instead.
+// sequences are NOT commit-ordered; only the feed triggers keep a shop's numbers in
+// order (migration 000147). Its transaction snapshot does not depend on them.
 // Location inventory is deliberately applied separately by the caller.
 export function createCatalogueReader(client, { engine, maxPending = 128, project = value => value, copy = structuredClone } = {}) {
   const pending = new Map();

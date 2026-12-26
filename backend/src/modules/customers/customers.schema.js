@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { moneyAmount } from "../../utils/validationSchemas.js";
+import { editSchema, moneyAmount } from "../../utils/validationSchemas.js";
 import { validateGstin } from "../../utils/gst.js";
 
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
@@ -14,7 +14,7 @@ const customerFields = {
   gstNumber: z.string().trim().toUpperCase().optional().nullable(),
   stateCode: z.string().regex(/^\d{2}$/, "Two-digit GST state code required").optional().nullable(),
   type: z.enum(["regular", "udhar"]).default("regular"),
-  udharAmount: moneyAmount().default(0).optional(),
+  udharAmount: moneyAmount().optional(),
   udharLimit: moneyAmount().nullable().optional(),
   dueDate: calendarDate,
   promiseToPayDate: calendarDate,
@@ -41,7 +41,7 @@ function withGstIdentityValidation(schema) {
 
 export const createCustomerSchema = withGstIdentityValidation(z.object(customerFields));
 
-export const updateCustomerSchema = withGstIdentityValidation(z.object(customerFields).partial().extend({
+export const updateCustomerSchema = withGstIdentityValidation(editSchema(z.object(customerFields)).extend({
   reminderOverrideUntil: z.string().datetime().optional(),
 }));
 

@@ -177,6 +177,7 @@ export const syncEn = {
   "sync.conflict.keepLocal": "Keep local",
   "sync.conflict.keepCloud": "Keep cloud",
   "sync.conflict.decideLater": "Decide later",
+  "sync.conflict.clear": "Clear from review",
   "sync.conflict.useReversal": "Use reversal / correction workflow",
   "sync.conflict.correctionRequired": "Correction required",
   "sync.conflict.safeSuffix": "You can keep billing; local data has not been deleted.",
