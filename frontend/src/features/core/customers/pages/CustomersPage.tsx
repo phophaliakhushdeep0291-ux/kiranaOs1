@@ -1,3 +1,4 @@
+import { CustomerInvite } from "./components/CustomerInvite";
 import { useDataExport } from "@/features/core/reports/DataExportProvider";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearch } from "wouter";
@@ -1011,6 +1012,7 @@ export default function CustomersPage() {
             <DropdownMenuContent align="end" className="w-44"><DropdownMenuItem onClick={() => setFilter("all")}>{t("customers.filter.all")}</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("udhar")}>{t("customers.filter.withBalance")}</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("due")}>{t("customers.list.overdue")}</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("cleared")}>{t("customers.list.cleared")}</DropdownMenuItem></DropdownMenuContent>
           </DropdownMenu>
           <Button variant="outline" onClick={() => requestExport({ reportType: "customers", format: "csv" }, exportCustomers)} className="hidden h-11 gap-2 rounded-[10px] border-[#dfe7f2] px-3.5 text-[11px] font-bold lg:inline-flex"><Download size={16} />{t("customers.export")}</Button>
+          <CustomerInvite customers={dedupedCustomers} className="col-span-2 w-full lg:w-auto" />
           <Button variant="outline" onClick={() => openPayment()} className="h-12 w-full gap-2 rounded-[14px] border-[var(--brand-border)] bg-[var(--brand-softer)] px-3 text-[11px] font-bold text-[var(--brand)] hover:bg-[var(--brand-soft)] lg:h-11 lg:w-auto lg:rounded-[10px]"><Wallet size={16} />{t("customers.collectPayment")}</Button>
           <Button onClick={openCreate} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-[#174ea6] px-3 text-[11px] font-bold text-white shadow-[0_8px_18px_rgba(23,78,166,0.2)] hover:bg-[#123f86] lg:h-11 lg:w-auto lg:rounded-[10px] lg:px-[18px]"><Plus size={16} className="shrink-0" /><span>{t("customers.list.addCustomer")}</span></Button>
         </div>
@@ -1774,6 +1776,7 @@ function CustomerPaymentWorkspaceV3({ customer, risk, creditLimit, paymentRows, 
             <InfoMini label={t("customers.profile.lastPayment")} value={formatShortDate(customer.ledgerMetrics.lastPaymentAt)} />
           </div>
         </div>
+        <div className="px-[18px]"><CustomerInvite customer={customer} className="mb-3 w-full" /></div>
         <div className="grid grid-cols-2 border-t border-[#e8edf4] sm:grid-cols-5"><CompactSummaryV3 label={t("customers.profile.creditLimit")} value={creditLimit > 0 ? fmtMoney(creditLimit) : t("products.import.notSet")} /><CompactSummaryV3 label={t("customers.stat.totalPurchases")} value={fmtMoney(outstanding + paid)} /><CompactSummaryV3 label={t("customers.stat.totalPaid")} value={fmtMoney(paid)} /><CompactSummaryV3 label={t("customers.outstanding")} value={fmtMoney(outstanding)} danger /><CompactSummaryV3 label={t("customers.overdueDays")} value={`${overdueDays} Days`} danger={overdueDays > 0} /></div>
       </article>
 

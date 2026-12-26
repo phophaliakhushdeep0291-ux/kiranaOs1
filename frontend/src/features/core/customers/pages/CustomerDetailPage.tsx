@@ -1,3 +1,4 @@
+import { CustomerInvite } from "./components/CustomerInvite";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -331,6 +332,7 @@ export default function CustomerDetailPage() {
             <div className="min-w-0"><p className="text-[10px] font-black uppercase tracking-[0.12em] text-[#7b879b]">{t("customers.account.title")}</p><h1 className="mt-1 truncate font-display text-[22px] font-black tracking-tight text-[var(--brand-ink)]">{customer.name}</h1><p className="mt-1 truncate text-xs font-medium text-[#66758f]">{customer.mobile || t("customers.detail.noPhone")} {customer.address ? `• ${customer.address}` : ""}</p></div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end [&_button]:w-full sm:[&_button]:w-auto">
+            <CustomerInvite customer={customer} />
             <FeatureGate featureName="whatsapp_reminders" fallback={<UpgradePrompt compact featureName="whatsapp_reminders" description={t("customers.toast.whatsappNeedsPro")} />}>
               <Button variant="outline" className="bg-white" disabled={reminder.isPending || !customer.mobile || Number(customer.ledgerBalance || 0) <= 0} onClick={() => reminder.mutate(customer.id)} title={!customer.mobile ? t("customers.toast.needMobileFirst") : Number(customer.ledgerBalance || 0) <= 0 ? t("customers.toast.noPendingRemind") : undefined}>{reminder.isPending ? <Loader2 size={15} className="mr-1 animate-spin" /> : <MessageCircle size={15} className="mr-1" />}{t("customers.action.whatsapp")}</Button>
             </FeatureGate>

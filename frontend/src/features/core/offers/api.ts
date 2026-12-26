@@ -4,9 +4,14 @@ import type { ApplyOfferResult, Offer, OfferInput } from "@/types/api";
 
 const OFFERS_CACHE_KEY = "offers:server-cache:v1";
 
+// Invitations must never advertise a cached, paused or exhausted coupon.
+export function fetchCurrentOffers() {
+  return apiRequest<Offer[]>("/offers", { background: true, cache: "no-store" });
+}
+
 export async function listOffers() {
   try {
-    const offers = await apiRequest<Offer[]>("/offers", { background: true });
+    const offers = await fetchCurrentOffers();
     await offlineDB.setSetting(OFFERS_CACHE_KEY, offers).catch(() => undefined);
     return offers;
   } catch (error) {
