@@ -86,7 +86,7 @@ export const settingsPagesEn = {
   "settings.lock.checking": "Checking…",
   "settings.lock.unlock": "Unlock counter",
   "settings.lock.deviceNotVerified": "Device unlock was not verified.",
-  "settings.lock.connectionHelp": "PIN unlock requires a connection. For offline unlock, enroll this account's device fingerprint / face in Settings → Security while connected. Without enrollment, reconnect to unlock. Your saved work stays on this device.",
+  "settings.lock.connectionHelp": "The owner PIN opens this counter without internet once it has been entered here while connected. Fingerprint / face can be set up in Settings → Security. Until then, reconnect to unlock. Your saved work stays on this device.",
   "settings.security.deviceEnrollHelp": "Verify the owner PIN online, then approve the device prompt. This enables offline screen unlock for this account and shop only; it does not approve payments or other protected actions. Signing out removes this enrollment.",
   "settings.modules.hidesNeverDeletes": "Hides, never deletes",
   "settings.modules.alwaysAvailable": "Always available",

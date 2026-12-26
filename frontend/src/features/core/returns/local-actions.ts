@@ -14,6 +14,7 @@ import { normaliseLocalCustomer } from "@/features/core/customers/local-actions"
 import { buildAuditLogOutboxInput, buildAuditLogRow } from "@/features/core/audit-logs/local-actions";
 import { buildReturnLineBalances, consumeReturnLine, linkedReturnRefundTotal, remainingReturnQuantity } from "@/features/core/returns/return-math";
 import { withCustomerFinancialLock } from "@/features/core/ledger/customer-financial-lock";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import { productTracksStock } from "@/features/core/inventory/stock-display";
 import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
 import { dedupeBillItemsForDisplay, dedupeBillsForDisplay } from "@/features/core/sync/bill-reconciliation";
@@ -76,7 +77,9 @@ const RETURN_TRANSACTION_TABLES = [
  * is queued as a CREATE_SALE_RETURN outbox op; the server recomputes authoritative
  * money/stock on sync. Owner PIN is required (re-verified server-side).
  */
-export function createSaleReturnLocalFirst(input: SaleReturnInput): Promise<Bill> {
+export async function createSaleReturnLocalFirst(input: SaleReturnInput): Promise<Bill> {
+  // The refund leaves the drawer the moment this says "recorded".
+  await assertOwnerPinBeforeLocalChange(input.ownerPin);
   if (input.refundMode === "udhar" && input.customerId) {
     return withCustomerFinancialLock(input.customerId, () => createSaleReturnLocalUnlocked(input));
   }

@@ -1,6 +1,7 @@
 import { generateKeyPairSync, createHash, sign, webcrypto } from "node:crypto";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { verifyCounterPin } from "@/features/core/settings/counter-unlock";
+import { armOfflineUnlock, verifyCounterPin } from "@/features/core/settings/counter-unlock";
+import { ApiClientError } from "@/lib/api/http";
 import { enrolBiometric, verifyBiometric, isBiometricEnrolled, forgetBiometric } from "@/features/core/settings/biometric-unlock";
 import { saveAuthSession, clearAuthStorage } from "@/lib/storage/auth-storage";
 import { COUNTER_PIN_OFFLINE_KEY, DEVICE_UNLOCK_KEY, LEGACY_DEVICE_UNLOCK_KEY } from "@/lib/storage/device-unlock-storage";
@@ -245,6 +246,44 @@ describe("offline counter unlock with the owner PIN", () => {
     }
     // The lockout holds even for the correct PIN.
     await expect(verifyCounterPin("2468", { allowOffline: true })).rejects.toThrow("Too many wrong PINs");
+  });
+
+  // A shop's Wi-Fi usually outlives its internet line, and then the browser still
+  // says "online" while no request gets an answer.
+  const unanswered: [string, unknown][] = [
+    ["the line is down", new TypeError("Failed to fetch")],
+    ["the request timed out", new ApiClientError("Request timed out", 408, { code: "REQUEST_TIMEOUT" })],
+    ["the server is down", new ApiClientError("Bad gateway", 502)],
+  ];
+  it.each(unanswered)("unlocks with the right PIN, and only that, when the browser says online but %s", async (_case, failure) => {
+    await trustThisDevice();
+    mocks.pin.mockRejectedValue(failure);
+    await expect(verifyCounterPin("1111", { allowOffline: true })).rejects.toThrow("did not match");
+    await expect(verifyCounterPin("2468", { allowOffline: true })).resolves.toBeUndefined();
+    await expect(verifyCounterPin("2468")).rejects.toBe(failure);
+  });
+
+  it.each(unanswered)("stays locked on a device that was never verified when %s", async (_case, failure) => {
+    mocks.pin.mockRejectedValue(failure);
+    await expect(verifyCounterPin("2468", { allowOffline: true })).rejects.toThrow("needs a connection");
+  });
+
+  it.each([
+    new ApiClientError("Wrong owner PIN", 403, { code: "OWNER_PIN_INVALID" }),
+    new ApiClientError("Owner PIN is locked", 429, { code: "OWNER_PIN_LOCKED" }),
+    new ApiClientError("Session expired", 401),
+  ])("never overrules an answer the server gave: %s", async (answer) => {
+    await trustThisDevice();
+    mocks.pin.mockRejectedValue(answer);
+    await expect(verifyCounterPin("2468", { allowOffline: true })).rejects.toBe(answer);
+  });
+
+  it("is ready before turning it on reports success, and stays off when the PIN is refused", async () => {
+    mocks.pin.mockRejectedValueOnce(new ApiClientError("Wrong owner PIN", 403));
+    await expect(armOfflineUnlock("1111")).rejects.toThrow("Wrong owner PIN");
+    expect(canVerifyCounterPinOffline()).toBe(false);
+    await armOfflineUnlock("2468");
+    expect(canVerifyCounterPinOffline()).toBe(true);
   });
 
   it("does not fall back unless the caller asks, so enrolment stays server-checked", async () => {

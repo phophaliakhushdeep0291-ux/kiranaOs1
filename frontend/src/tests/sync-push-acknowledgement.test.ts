@@ -31,7 +31,7 @@ vi.mock("@/features/core/sync/api", () => ({ syncPush }));
 
 import { dexieDB, offlineDB, type PendingSyncEvent } from "@/lib/offline/db";
 import { pushPendingOutboxOperations } from "@/features/core/sync/sync-push";
-import { readSyncQueueCounts } from "@/features/core/sync/sync-status-repair";
+import { clearRetryBackoffAfterReconnect, readSyncQueueCounts } from "@/features/core/sync/sync-status-repair";
 
 type Json = Record<string, unknown>;
 type SentOperation = Json & { clientEventId: string; idempotency_key: string; payload: Json };
@@ -214,6 +214,61 @@ describe("an operation the server's response left out", () => {
   });
 });
 
+describe("an owner PIN the server refused", () => {
+  // As the server sends it: the refusal is filed under the general code.
+  const wrongPin = (eventId: string) => ({
+    clientEventId: eventId, eventId, status: "failed", success: false, code: "PERMISSION_DENIED",
+    error: "Wrong owner PIN", result: { code: "PERMISSION_DENIED", retryable: false },
+  });
+  const denied = (eventId: string) => ({ ...wrongPin(eventId), error: "You do not have permission for this" });
+  const refund = () => queue("evt_refund", "CREATE_SALE_RETURN", "bill", "bill_return", { ownerPin: "9999", items: [] });
+
+  it("is sent once, however long the till stays open, so one mistype cannot lock the PIN", async () => {
+    await refund();
+    syncPush.mockImplementation(async ({ operations }: { operations: SentOperation[] }) => ({ results: operations.map((op) => wrongPin(op.clientEventId)) }));
+    expect(await pushPendingOutboxOperations()).toMatchObject({ failed: 1 });
+
+    // An afternoon of cycles, a reload and the wifi coming back.
+    for (let cycle = 0; cycle < 20; cycle += 1) {
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      if (cycle === 5) await reload();
+      if (cycle === 10) await clearRetryBackoffAfterReconnect();
+      await pushPendingOutboxOperations();
+    }
+    expect(syncPush).toHaveBeenCalledTimes(1);
+    // Still there for the shop to see, with the number of times it was really tried.
+    expect(await row("evt_refund")).toMatchObject({ status: "FAILED", sync_status: "failed", retry_count: 1, error_message: "Wrong owner PIN" });
+    expect((await readSyncQueueCounts()).failed).toBe(1);
+  });
+
+  it("goes again when a person asks, and stops again if it is still wrong", async () => {
+    await refund();
+    syncPush.mockImplementation(async ({ operations }: { operations: SentOperation[] }) => ({ results: operations.map((op) => wrongPin(op.clientEventId)) }));
+    await pushPendingOutboxOperations();
+    // What Retry on the Sync Status screen writes.
+    await dexieDB.sync_outbox.update("evt_refund", { status: "PENDING", sync_status: "pending_sync", next_retry_at: null });
+    await pushPendingOutboxOperations();
+    expect(syncPush).toHaveBeenCalledTimes(2);
+    waitOutBackoff();
+    await pushPendingOutboxOperations();
+    expect(syncPush).toHaveBeenCalledTimes(2);
+
+    await dexieDB.sync_outbox.update("evt_refund", { status: "PENDING", sync_status: "pending_sync", next_retry_at: null });
+    syncPush.mockResolvedValue({ results: [accepted("evt_refund", { billId: "srv_return" })] });
+    await pushPendingOutboxOperations();
+    expect(await statusOf("evt_refund")).toBe("SYNCED");
+  });
+
+  it("leaves every other refusal on its ordinary retries", async () => {
+    await refund();
+    syncPush.mockImplementation(async ({ operations }: { operations: SentOperation[] }) => ({ results: operations.map((op) => denied(op.clientEventId)) }));
+    await pushPendingOutboxOperations();
+    waitOutBackoff();
+    await pushPendingOutboxOperations();
+    expect(syncPush).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("matching a receipt to its operation", () => {
   const twoEdits = async () => {
     await mapId("product", "product_local", "srv_product");
@@ -291,4 +346,62 @@ it("settles a batch in one write, after every reference has moved to the server'
   await pushPendingOutboxOperations();
 
   expect(settles).toEqual([{ ids: ["evt_one", "evt_two"], itemProduct: "srv_one" }]);
+});
+
+/**
+ * Loading the starter catalogue wrote to IndexedDB about 1,100 times per item
+ * uploaded: 35 items cost 38,815 writes, and 164 took seven minutes. Counted at
+ * the object store, because time depends on the machine and this does not.
+ */
+it("costs a few writes per item uploaded, not one per row the till holds", async () => {
+  const HELD = 120;
+  const SENT = 10;
+  // Every real product carries arrays, which is what made each one look changed.
+  const lists = { aliases: ["cheeni"], sellingUnits: [{ id: "unit", code: "PC", conversionToBase: 1 }] };
+  for (let index = 0; index < HELD; index += 1) {
+    await saveProduct(`srv_held_${index}`, { server_id: `srv_held_${index}`, sync_status: "synced", ...lists });
+  }
+  for (let index = 0; index < SENT; index += 1) {
+    await saveProduct(`product_${index}`, lists);
+    await queue(`evt_${index}`, "CREATE_PRODUCT", "product", `product_${index}`, { localProductId: `product_${index}`, product: { name: "Sugar", ...lists } });
+  }
+  await dexieDB.bills.put({ ...scope, ...stamps, id: "bill_1", sync_status: "pending_sync" } as never);
+  await dexieDB.bill_items.put({ ...scope, ...stamps, id: "item_1", bill_id: "bill_1", product_id: "product_3", tags: ["loose"], sync_status: "pending_sync" } as never);
+  const names = Array.from({ length: SENT }, (_, index) => index);
+  syncPush.mockResolvedValueOnce({
+    idMappings: { products: Object.fromEntries(names.map((index) => [`product_${index}`, `srv_${index}`])) },
+    results: names.map((index) => accepted(`evt_${index}`, { productId: `srv_${index}`, localProductId: `product_${index}` })),
+  });
+
+  const writes: Record<string, number> = {};
+  const nativePut = IDBObjectStore.prototype.put;
+  vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function put(this: IDBObjectStore, ...args: Parameters<IDBObjectStore["put"]>) {
+    writes[this.name] = (writes[this.name] ?? 0) + 1;
+    return nativePut.apply(this, args);
+  });
+  // Nothing in this batch concerns expenses, so only a reference walk reads them.
+  let walks = 0;
+  for (const read of ["getAll", "openCursor"] as const) {
+    const native = IDBObjectStore.prototype[read] as (...args: unknown[]) => IDBRequest;
+    vi.spyOn(IDBObjectStore.prototype, read).mockImplementation(function walk(this: IDBObjectStore, ...args: unknown[]) {
+      if (this.name === "expenses") walks += 1;
+      return native.apply(this, args);
+    } as never);
+  }
+  expect(await pushPendingOutboxOperations()).toMatchObject({ pushed: SENT, failed: 0 });
+
+  // Each product's own marks and merges, and no write to any of the 120 others.
+  expect(writes.products).toBeLessThanOrEqual(SENT * 5);
+  // SYNCING, the reference moving to the server's id, SYNCED.
+  expect(writes.sync_outbox).toBeLessThanOrEqual(SENT * 3);
+  expect(writes.bill_items).toBe(1);
+  // One walk for the response's id map and one for its receipts, whatever the batch size.
+  expect(walks).toBe(2);
+
+  // Fewer writes, same result: one row per product, and the queued sale points at the server's.
+  expect(await dexieDB.table("products").count()).toBe(HELD + SENT);
+  expect(await dexieDB.table("products").get("product_3")).toBeUndefined();
+  expect(await dexieDB.table("products").get("srv_3")).toMatchObject({ server_id: "srv_3", sync_status: "synced" });
+  expect(await dexieDB.bill_items.get("item_1")).toMatchObject({ product_id: "srv_3" });
+  expect((await readSyncQueueCounts()).pending).toBe(0);
 });

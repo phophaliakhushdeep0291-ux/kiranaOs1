@@ -9,7 +9,9 @@ describe("billing sensitive approval handoff", () => {
     expect(page).toContain("const effectiveSensitiveApproval = approvalOverride ?? sensitiveApproval");
     expect(page).toContain("billingSensitiveApprovalCovers(sensitiveActions, effectiveSensitiveApproval)");
     expect(page).toContain("ownerPin: sensitiveActions.length > 0 ? effectiveSensitiveApproval?.ownerPin : undefined");
-    expect(page).toContain("handleConfirm(nextType, undefined, approval)");
+    // Through the ref: checking the PIN waits on the server, and the cart can change meanwhile.
+    expect(page).toContain("handleConfirmRef.current = handleConfirm;");
+    expect(page).toContain("handleConfirmRef.current(nextType, undefined, approval)");
     expect(page).not.toContain("setTimeout(() => handleConfirm(nextType), 0)");
   });
 });
