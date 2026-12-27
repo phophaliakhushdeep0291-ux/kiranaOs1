@@ -167,6 +167,16 @@ export const syncEn = {
   "sync.reason.noDetail": "No detailed reason received from backend yet.",
 
   // ── Review (conflict) list ──
+  "sync.held.title": "Did you already correct this balance by hand?",
+  "sync.held.body": "These reversed payments never reached the cloud. The balance was changed by hand afterwards, so only the owner can say whether to send them.",
+  "sync.held.reversed": "{name}: payment of {amount} on {paid}, reversed on {when}",
+  "sync.held.adjusted": "Balance changed by hand on {when}: {amount}",
+  "sync.held.remove": "Yes, already corrected",
+  "sync.held.removeResult": "The reversal is removed. {name} will owe {amount}.",
+  "sync.held.send": "No, send the reversal",
+  "sync.held.sendResult": "The reversal is sent. {name} will owe {amount}.",
+  "sync.held.saved": "Answer saved",
+  "sync.held.offline": "Connect to the internet to check the owner PIN. Nothing was changed.",
   "sync.conflict.title": "Backup review",
   "sync.conflict.empty": "No cloud backup item needs review.",
   "sync.conflict.some": "These items are safe locally and need a retry or quick review.",

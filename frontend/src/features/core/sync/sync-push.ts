@@ -29,7 +29,7 @@ import {
 } from "@/features/core/sync/sync-id-mapping";
 import { getStoredCursor, setStoredCursor } from "@/features/core/sync/sync-pull";
 import { refreshBusinessCaches } from "@/features/core/sync/sync-reconcile";
-import { getLedgerCustomerId, getLedgerDate, isManualAdjustmentEntry, type CustomerLedgerEntry } from "@/features/core/ledger/accounting";
+import { reversalsForOwnerToDecide } from "@/features/core/sync/held-reversals";
 import {
   entityTypeFromOperation,
   extractIdPair,
@@ -114,28 +114,6 @@ function operationByteSize(operation: SyncPushOperationPayload): number {
     return SYNC_BATCH_MAX_BYTES;
   }
   return utf8 ? utf8.encode(json).length : json.length * 3;
-}
-
-/**
- * Reversals that waited in the queue while the owner put the balance right by hand.
- *
- * No till could send a reversal before `localCorrectionId`; those older ones name the
- * same row `correctionId`. They go out now, except where a balance adjustment for that
- * customer is newer than the reversal. It may already make up for the missing reversal
- * or have nothing to do with it, and only the owner knows, so that one goes on waiting.
- */
-async function reversalsForOwnerToDecide(
-  pending: PendingSyncEvent[],
-  idMap: Record<string, string>,
-): Promise<Set<string>> {
-  const older = pending.filter((event) => event.operation_type === "REVERSE_PAYMENT" && event.payload.correctionId);
-  if (older.length === 0) return new Set();
-  const adjustments = filterRowsForCurrentScope(await offlineDB.getAll<CustomerLedgerEntry>("customer_ledger"))
-    .filter((row) => !row.deleted_at && isManualAdjustmentEntry(row));
-  const serverIdOf = (id: unknown) => idMap[String(id)] ?? id;
-  return new Set(older.filter((event) => adjustments.some((row) =>
-    serverIdOf(getLedgerCustomerId(row)) === serverIdOf(event.payload.customerId)
-    && getLedgerDate(row) > event.client_created_at)).map((event) => event.clientEventId));
 }
 
 export async function preparePendingOperations(

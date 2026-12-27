@@ -1,6 +1,7 @@
 import { LocalDataUnavailable } from "@/features/core/sync/LocalDataUnavailable";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SyncDiagnosticsSection } from "./SyncDiagnosticsSection";
+import { HeldReversalsCard } from "./HeldReversalsCard";
 import { readSyncSubjectAmount } from "../subject-amount";
 import { formatDistanceToNow } from "date-fns";
 import { hi as hiDateLocale } from "date-fns/locale";
@@ -53,6 +54,7 @@ import {
 import { getCurrentSubscriptionSnapshot } from "@/features/core/subscription/access";
 import type { SyncConflictRecord, SyncFleetResponse, SyncStatusResponse } from "@/types/api";
 import { repairResolvedSyncStatusNoise, retryableStoredGuestBillConflict } from "@/features/core/sync/sync-status-repair";
+import { readHeldReversals, type HeldReversal } from "@/features/core/sync/held-reversal-answer";
 import { clearablePurchaseRefusals } from "@/features/core/sync/purchase-acknowledgement";
 import { conflictSourceEventId, isUnresolvedSyncConflict, syncOperationIds, syncOperationState, syncReviewRows, syncReviewSourceIds } from "@/features/core/sync/sync-health";
 import { refreshServerConflictCache } from "@/features/core/sync/sync-conflict-cache";
@@ -75,7 +77,7 @@ interface ConflictRow extends OfflineRow {
   resolution?: string;
   error_message?: string;
   reason_code?: string;
-  /** A refused purchase change that nothing on this till still needs. */
+  /** A refused change that nothing on this till still needs. */
   clearable?: boolean;
   local_snapshot?: unknown;
   server_snapshot?: unknown;
@@ -95,6 +97,8 @@ interface SyncStatusSnapshot {
   pendingOperations: PendingSyncEvent[];
   failedOperations: PendingSyncEvent[];
   conflicts: ConflictRow[];
+  /** Reversals the owner must decide on. Left out of the pending and failed lists. */
+  heldReversals: HeldReversal[];
   lastSuccessfulSyncAt: string | null;
   deviceId: string;
   apiBaseUrl: string;
@@ -115,6 +119,7 @@ const initialSnapshot: SyncStatusSnapshot = {
   pendingOperations: [],
   failedOperations: [],
   conflicts: [],
+  heldReversals: [],
   lastSuccessfulSyncAt: null,
   deviceId: getOfflineScope().device_id,
   apiBaseUrl: getApiBaseUrl(),
@@ -438,8 +443,14 @@ export async function readSyncSnapshot(options: { localOnly?: boolean } = {}): P
   const conflicts = syncReviewRows(
     allOperations,
     filterRowsForCurrentScope(cachedConflictRows),
-  ).map((row) => ({ ...row, clearable: clearable.has(conflictSourceEventId(row)) })) as ConflictRow[];
+  ).map((row) => ({
+    ...row,
+    // Another till reversed that payment first. The two count once, so nothing is lost with it.
+    clearable: clearable.has(conflictSourceEventId(row)) || row.reason_code === "UDHAR_PAYMENT_ALREADY_REVERSED",
+  })) as ConflictRow[];
   const reviewSources = syncReviewSourceIds(conflicts);
+  const heldReversals = await readHeldReversals();
+  for (const reversal of heldReversals) reviewSources.add(reversal.eventId);
   const operationsWithoutReview = allOperations.filter(
     (operation) => !syncOperationIds(operation).some((id) => reviewSources.has(id)),
   );
@@ -461,6 +472,7 @@ export async function readSyncSnapshot(options: { localOnly?: boolean } = {}): P
     pendingOperations,
     failedOperations,
     conflicts,
+    heldReversals,
     lastSuccessfulSyncAt,
     deviceId: getOfflineScope().device_id,
     apiBaseUrl: getApiBaseUrl(),
@@ -941,8 +953,8 @@ export default function SyncStatusPage() {
 
   const pendingCount = snapshot.pendingOperations.length;
   const failedCount = snapshot.failedOperations.length;
-  const conflictCount = snapshot.conflicts.length;
-  const retryableCount = failedCount + conflictCount;
+  const conflictCount = snapshot.conflicts.length + snapshot.heldReversals.length;
+  const retryableCount = failedCount + snapshot.conflicts.length;
   const neverBackedUp =
     snapshot.localBusinessRowsCount > 0 && !snapshot.lastSuccessfulSyncAt;
 
@@ -1345,7 +1357,12 @@ export default function SyncStatusPage() {
         </Alert>
       )}
 
-      {(failedCount > 0 || conflictCount > 0 || pendingCount > 0) && (
+      <HeldReversalsCard
+        reversals={snapshot.heldReversals}
+        onAnswered={(answer) => void (answer === "send" ? handleForceSync() : refresh())}
+      />
+
+      {(failedCount > 0 || snapshot.conflicts.length > 0 || pendingCount > 0) && (
         <Card className="border-amber-200 bg-amber-50/60 dark:bg-amber-950/10">
           <CardHeader>
             <CardTitle className="text-lg">{t("sync.attention.title")}</CardTitle>
@@ -1359,7 +1376,7 @@ export default function SyncStatusPage() {
                 // entity, so the readable half alone says more, in either language.
                 <Badge key={group} variant="outline">{getSimpleOperationName(t, group.split(":")[1] ?? group)} x {count}</Badge>
               ))}
-              {conflictCount > 0 && <Badge variant="destructive">{t("sync.attention.reviewBadge", { count: conflictCount })}</Badge>}
+              {snapshot.conflicts.length > 0 && <Badge variant="destructive">{t("sync.attention.reviewBadge", { count: snapshot.conflicts.length })}</Badge>}
             </div>
             <div className="grid gap-3 lg:grid-cols-2">
               {[...snapshot.failedOperations, ...snapshot.pendingOperations].slice(0, 6).map((operation) => (

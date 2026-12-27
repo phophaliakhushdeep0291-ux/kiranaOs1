@@ -4,6 +4,7 @@ import { dexieDB, filterRowsForCurrentScope, MAX_AUTOMATIC_RETRY_ATTEMPTS, offli
 import { nowIso } from "@/lib/offline/context";
 import { hardenLocalFinancialData } from "@/features/core/sync/local-data-hardening";
 import { buildBackendSyncOperation } from "@/features/core/sync/sync-operation-normalizer";
+import { reversalsForOwnerToDecide } from "@/features/core/sync/held-reversals";
 import { calculateSyncQueueCounts, type SyncQueueCounts } from "@/features/core/sync/sync-health";
 import { replaceLocalEntityId, replaceReferencesMany } from "@/features/core/sync/sync-id-mapping";
 import { tableNameForEntity } from "@/features/core/sync/sync-types";
@@ -827,5 +828,10 @@ export async function readSyncQueueCounts(): Promise<SyncQueueCounts> {
     await offlineDB.getAll<PendingSyncEvent>("sync_outbox"),
   );
   const syncConflicts = await offlineDB.getAll<OfflineRow>("sync_conflicts");
-  return calculateSyncQueueCounts(outbox, filterRowsForCurrentScope(syncConflicts));
+  // A reversal held for the owner's answer is a review: "waiting" says it will go by itself.
+  const held = await reversalsForOwnerToDecide(outbox);
+  return calculateSyncQueueCounts(
+    outbox.map((event) => held.has(event.clientEventId) ? { ...event, status: "CONFLICT" } : event),
+    filterRowsForCurrentScope(syncConflicts),
+  );
 }

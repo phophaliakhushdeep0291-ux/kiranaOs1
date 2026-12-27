@@ -151,6 +151,16 @@ export const syncHi: Record<keyof typeof syncEn, string> = {
   "sync.reason.noDetail": "सर्वर से अभी कोई वजह नहीं मिली।",
 
   // ── Review (conflict) list ──
+  "sync.held.title": "क्या आपने यह बाकी रकम पहले ही हाथ से ठीक कर दी थी?",
+  "sync.held.body": "ये रिवर्स किए गए पेमेंट क्लाउड तक नहीं पहुँचे। बाद में बाकी रकम हाथ से बदली गई, इसलिए इन्हें भेजना है या नहीं, यह मालिक ही बता सकते हैं।",
+  "sync.held.reversed": "{name}: {paid} का {amount} पेमेंट, {when} को रिवर्स हुआ",
+  "sync.held.adjusted": "बाकी रकम {when} को हाथ से बदली: {amount}",
+  "sync.held.remove": "हाँ, पहले ही ठीक कर दी",
+  "sync.held.removeResult": "रिवर्सल हटा दिया जाएगा। {name} पर {amount} बाकी रहेंगे।",
+  "sync.held.send": "नहीं, रिवर्सल भेजें",
+  "sync.held.sendResult": "रिवर्सल भेजा जाएगा। {name} पर {amount} बाकी रहेंगे।",
+  "sync.held.saved": "जवाब सेव हो गया",
+  "sync.held.offline": "मालिक का PIN जाँचने के लिए इंटरनेट चालू करें। कुछ नहीं बदला गया।",
   "sync.conflict.title": "बैकअप की जाँच",
   "sync.conflict.empty": "किसी बैकअप आइटम की जाँच बाकी नहीं है।",
   "sync.conflict.some": "ये आइटम इस डिवाइस पर सुरक्षित हैं, इन्हें दोबारा कोशिश या छोटी जाँच चाहिए।",
