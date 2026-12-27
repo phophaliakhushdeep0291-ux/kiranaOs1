@@ -19,6 +19,8 @@ import {
   readStockCountMemoryCache,
   STOCK_COUNT_CACHE_KEYS,
   stockCountCacheUpdatedAt,
+  stockCountLineFigures,
+  stockCountLineInput,
   submitStockCount,
   updateStockCountLines,
   type StockCountLine,
@@ -89,22 +91,22 @@ export default function StockCountsPage() {
 
   useEffect(() => {
     if (!session) return;
-    setDrafts(Object.fromEntries(session.lines.map((line) => [line.productId, {
-      quantity: line.countedBaseQty === null ? "" : String(line.countedBaseQty),
-      reason: line.reason ?? "",
-    }])));
+    setDrafts(Object.fromEntries(session.lines.map((line) => {
+      const { counted } = stockCountLineFigures(line);
+      return [line.id, { quantity: counted === null ? "" : String(counted), reason: line.reason ?? "" }];
+    })));
     setDirty(new Set());
   }, [session?.id, session?.updatedAt, session?.summary.countedLines]);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
-    return (session?.lines ?? []).filter((line) => !term || line.productName.toLocaleLowerCase().includes(term));
+    return (session?.lines ?? []).filter((line) => !term || `${line.productName} ${line.sellingUnitName ?? ""}`.toLocaleLowerCase().includes(term));
   }, [search, session?.lines]);
   const pageSize = 50;
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const effectiveCounted = session?.lines.filter((line) => (drafts[line.productId]?.quantity ?? "").trim() !== "").length ?? 0;
+  const effectiveCounted = session?.lines.filter((line) => (drafts[line.id]?.quantity ?? "").trim() !== "").length ?? 0;
   const effectiveRemaining = Math.max(0, (session?.summary.totalLines ?? 0) - effectiveCounted);
   const progress = session?.summary.totalLines ? Math.round(effectiveCounted / session.summary.totalLines * 100) : 0;
 
@@ -123,14 +125,14 @@ export default function StockCountsPage() {
     mutationFn: () => createStockCount({ name: name.trim(), blindCount }),
     onSuccess: (data) => {
       setSelectedId(data.id); setStartOpen(false); setName(""); refresh(data);
-      // Naming what was left out matters more than the count that succeeded: a
-      // per-pack product is missing from the list on purpose, and without this the
-      // shopkeeper walks the aisle looking for a row that is never going to appear.
+      // Naming what was left out matters more than the count that succeeded:
+      // without this the shopkeeper walks the aisle looking for a row that is
+      // never going to appear.
       const skipped = data.excludedPerPackProducts ?? [];
       const skippedNote = skipped.length
-        ? ` ${skipped.length === 1 ? `${skipped[0].name} is` : `${skipped.length} products are`} counted per pack size and must be recounted on the product itself.`
+        ? ` ${t("inventory.counts.noSizes", { names: skipped.map((product) => product.name).join(", ") })}`
         : "";
-      toast({ title: t("inventory.counts.started"), description: `${data.summary.totalLines} products were snapshotted for ${data.location.name}.${skippedNote}` });
+      toast({ title: t("inventory.counts.started"), description: `${t("inventory.counts.startedLines", { count: data.summary.totalLines, location: data.location.name })}${skippedNote}` });
     },
     onError: (error: Error) => toast({ title: t("inventory.counts.notStarted"), description: error.message, variant: "destructive" }),
   });
@@ -138,13 +140,13 @@ export default function StockCountsPage() {
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!session) throw new Error(t("inventory.counts.chooseCountFirst"));
-      const changes = [...dirty].map((productId) => ({
-        productId,
-        countedBaseQty: Number(drafts[productId]?.quantity),
-        ...(drafts[productId]?.reason.trim() ? { reason: drafts[productId].reason.trim() } : {}),
-      }));
-      if (!changes.length) return session;
-      if (changes.some((line) => !Number.isFinite(line.countedBaseQty) || line.countedBaseQty < 0 || drafts[line.productId]?.quantity.trim() === "")) throw new Error(t("inventory.counts.countsMustBeZeroOrMore"));
+      const changed = session.lines.filter((line) => dirty.has(line.id));
+      if (!changed.length) return session;
+      if (changed.some((line) => {
+        const typed = (drafts[line.id]?.quantity ?? "").trim();
+        return typed === "" || !Number.isFinite(Number(typed)) || Number(typed) < 0;
+      })) throw new Error(t("inventory.counts.countsMustBeZeroOrMore"));
+      const changes = changed.map((line) => stockCountLineInput(line, Number(drafts[line.id].quantity), drafts[line.id].reason));
       let result = session;
       for (const chunk of batches(changes, 500)) result = await updateStockCountLines(session.id, chunk);
       return result;
@@ -176,8 +178,8 @@ export default function StockCountsPage() {
   });
 
   function changeLine(line: StockCountLine, field: keyof Draft, value: string) {
-    setDrafts((current) => ({ ...current, [line.productId]: { quantity: current[line.productId]?.quantity ?? "", reason: current[line.productId]?.reason ?? "", [field]: value } }));
-    setDirty((current) => new Set(current).add(line.productId));
+    setDrafts((current) => ({ ...current, [line.id]: { quantity: current[line.id]?.quantity ?? "", reason: current[line.id]?.reason ?? "", [field]: value } }));
+    setDirty((current) => new Set(current).add(line.id));
   }
 
   const completed = (listQ.data ?? []).filter((item) => item.status === "applied" || item.status === "cancelled");
@@ -238,14 +240,16 @@ export default function StockCountsPage() {
                 <thead className="bg-slate-50 text-[10px] font-black uppercase tracking-wider text-slate-500"><tr><th className="px-5 py-3">{t("inventory.col.product")}</th>{session.status !== "counting" || !session.blindCount ? <th className="px-3 py-3 text-right">{t("inventory.counts.expected")}</th> : null}<th className="px-3 py-3 text-right">{t("inventory.counts.counted")}</th>{session.status !== "counting" ? <th className="px-3 py-3 text-right">{t("inventory.counts.variance")}</th> : null}<th className="px-5 py-3">{t("inventory.col.note")}</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {visible.map((line) => {
-                    const draft = drafts[line.productId] ?? { quantity: "", reason: "" };
-                    const variance = Number(line.varianceBaseQty ?? 0);
-                    return <tr key={line.id} className={cn("transition", dirty.has(line.productId) && "bg-blue-50/50")}>
-                      <td className="px-5 py-3"><p className="text-sm font-bold text-slate-900">{line.productName}</p><p className="text-[11px] text-slate-500">{t("inventory.counts.baseUnitLabel", { unit: line.baseUnit })}</p></td>
-                      {session.status !== "counting" || !session.blindCount ? <td className="px-3 py-3 text-right text-sm font-semibold text-slate-600">{displayQty(line.expectedBaseQty)}</td> : null}
-                      <td className="px-3 py-3 text-right">{session.status === "counting" ? <Input aria-label={`Counted quantity for ${line.productName}`} disabled={!isOnline} className="ml-auto w-28 text-right font-bold" type="number" min="0" step="any" value={draft.quantity} onChange={(event) => changeLine(line, "quantity", event.target.value)} placeholder="0" /> : <span className="text-sm font-black text-slate-900">{displayQty(line.countedBaseQty)}</span>}</td>
-                      {session.status !== "counting" && <td className={cn("px-3 py-3 text-right text-sm font-black", Math.sign(variance) === 1 ? "text-emerald-700" : Math.sign(variance) === -1 ? "text-rose-700" : "text-slate-500")}>{variance > 0 ? "+" : ""}{displayQty(line.varianceBaseQty)}</td>}
-                      <td className="px-5 py-3">{session.status === "counting" ? <Input aria-label={`Count note for ${line.productName}`} disabled={!isOnline} className="min-w-44" value={draft.reason} onChange={(event) => changeLine(line, "reason", event.target.value.slice(0, 300))} placeholder={t("inventory.counts.notePlaceholder")} /> : <span className="text-xs text-slate-600">{line.reason || "—"}</span>}</td>
+                    const draft = drafts[line.id] ?? { quantity: "", reason: "" };
+                    const figures = stockCountLineFigures(line);
+                    const variance = Number(figures.variance ?? 0);
+                    const rowName = line.sellingUnitCode ? `${line.productName} ${line.sellingUnitName ?? line.sellingUnitCode}` : line.productName;
+                    return <tr key={line.id} className={cn("transition", dirty.has(line.id) && "bg-blue-50/50")}>
+                      <td className="px-5 py-3"><p className="text-sm font-bold text-slate-900">{line.productName}</p>{line.sellingUnitCode ? <p className="mt-0.5 text-[12px] font-black text-blue-700">{t("billing.cart.size", { name: line.sellingUnitName ?? line.sellingUnitCode })}</p> : <p className="text-[11px] text-slate-500">{t("inventory.counts.baseUnitLabel", { unit: line.baseUnit })}</p>}</td>
+                      {session.status !== "counting" || !session.blindCount ? <td className="px-3 py-3 text-right text-sm font-semibold text-slate-600">{displayQty(figures.expected)}</td> : null}
+                      <td className="px-3 py-3 text-right">{session.status === "counting" ? <Input aria-label={`Counted quantity for ${rowName}`} disabled={!isOnline} className="ml-auto w-28 text-right font-bold" type="number" min="0" step="any" value={draft.quantity} onChange={(event) => changeLine(line, "quantity", event.target.value)} placeholder="0" /> : <span className="text-sm font-black text-slate-900">{displayQty(figures.counted)}</span>}</td>
+                      {session.status !== "counting" && <td className={cn("px-3 py-3 text-right text-sm font-black", Math.sign(variance) === 1 ? "text-emerald-700" : Math.sign(variance) === -1 ? "text-rose-700" : "text-slate-500")}>{variance > 0 ? "+" : ""}{displayQty(figures.variance)}</td>}
+                      <td className="px-5 py-3">{session.status === "counting" ? <Input aria-label={`Count note for ${rowName}`} disabled={!isOnline} className="min-w-44" value={draft.reason} onChange={(event) => changeLine(line, "reason", event.target.value.slice(0, 300))} placeholder={t("inventory.counts.notePlaceholder")} /> : <span className="text-xs text-slate-600">{line.reason || "—"}</span>}</td>
                     </tr>;
                   })}
                 </tbody>

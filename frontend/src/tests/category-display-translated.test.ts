@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
-import { translateCategory } from "@/features/core/settings/business-types";
+import { BUSINESS_TYPE_DEFS, canonicalCategory, sameCategory, translateCategory } from "@/features/core/settings/business-types";
 import { reportCategoryLabel, UNCATEGORISED_CATEGORY } from "@/features/core/reports/local-reporting";
 import { loadHindiDictionary, type Translate, type TranslationKey } from "@/features/core/settings/i18n";
+import { tradeStarterCatalog } from "@/features/core/products/starter-catalog/trade-catalogs";
 import { englishTranslations } from "@/features/core/settings/translations/english";
 
 /**
@@ -24,6 +25,38 @@ function interpolate(template: string, vars?: Record<string, string | number>): 
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) => (vars[name] === undefined ? match : String(vars[name])));
 }
+
+describe("one category, however it was spelled when it was saved", () => {
+  it("files a starter item's words under the key the product form saves", () => {
+    expect(canonicalCategory("Men")).toBe("men");
+    expect(canonicalCategory(" Main Course ")).toBe("main_course");
+    expect(canonicalCategory("Skin Care")).toBe("skincare");
+    expect(sameCategory("MEN", "men")).toBe(true);
+    expect(sameCategory("Men", "Women")).toBe(false);
+  });
+
+  it("leaves a category the shop invented as it was typed", () => {
+    expect(canonicalCategory(" Dry Fruits ")).toBe("Dry Fruits");
+    expect(canonicalCategory("मिठाई")).toBe("मिठाई");
+    expect(canonicalCategory(null)).toBe("");
+  });
+
+  it("never folds two shipped categories of one trade together", () => {
+    for (const definition of Object.values(BUSINESS_TYPE_DEFS)) {
+      expect(definition.categories.map(canonicalCategory)).toEqual(definition.categories);
+    }
+  });
+
+  it("gives every starter item a category its own trade's picker can show once", () => {
+    for (const trade of ["restaurant", "clothing", "footwear", "manufacturing"] as const) {
+      const labels = new Set(BUSINESS_TYPE_DEFS[trade].categories.map((category) => translateCategory(category, enT)));
+      for (const item of tradeStarterCatalog(trade)) {
+        if (BUSINESS_TYPE_DEFS[trade].categories.includes(item.category)) continue;
+        expect(labels.has(item.category), `${trade}: ${item.category}`).toBe(false);
+      }
+    }
+  });
+});
 
 describe("a stored category becomes words before it is shown", () => {
   it("gives a shipped category the trade's own vocabulary, in both languages", async () => {

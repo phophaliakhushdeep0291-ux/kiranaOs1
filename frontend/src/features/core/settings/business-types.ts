@@ -117,6 +117,37 @@ export function categoryLabelKey(category: string): TranslationKey | null {
   return shippedCategories.has(category) ? (`shopType.category.${category}` as TranslationKey) : null;
 }
 
+let shippedCategoryBySpelling: Map<string, string> | null = null;
+
+const squashCategory = (value: string) => value.toLocaleLowerCase().replace(/[\s_-]+/g, "");
+
+/**
+ * One category, however it was spelled when it was saved.
+ *
+ * The product form stores the shipped key ("men", "main_course"); starter items
+ * and spreadsheets stored the words ("Men", "Main Course"). Compared as text
+ * those are different categories, so a clothing shop saw "Men" twice in the
+ * billing chips, each holding half its shirts. Anything that groups, filters or
+ * counts by category goes through here first.
+ *
+ * A category the shop invented is returned as typed, only trimmed.
+ */
+export function canonicalCategory(category: string | null | undefined): string {
+  const typed = String(category ?? "").trim();
+  if (!typed) return "";
+  shippedCategoryBySpelling ??= new Map(
+    Object.values(BUSINESS_TYPE_DEFS)
+      .flatMap((definition) => definition.categories)
+      .map((shipped) => [squashCategory(shipped), shipped]),
+  );
+  return shippedCategoryBySpelling.get(squashCategory(typed)) ?? typed;
+}
+
+/** Are these two stored values the same category to the person reading them? */
+export function sameCategory(a: string | null | undefined, b: string | null | undefined): boolean {
+  return canonicalCategory(a).toLocaleLowerCase() === canonicalCategory(b).toLocaleLowerCase();
+}
+
 /**
  * A category in the reader's language, or as typed if the shop invented it.
  *
@@ -131,7 +162,7 @@ export function categoryLabelKey(category: string): TranslationKey | null {
  * "grocery", so the stored value stands in until the words arrive.
  */
 export function translateCategory(category: string, t: Translate): string {
-  const key = categoryLabelKey(category);
+  const key = categoryLabelKey(canonicalCategory(category));
   if (!key) return category.replace(/_/g, " ");
   const words = t(key);
   return words === key ? category.replace(/_/g, " ") : words;

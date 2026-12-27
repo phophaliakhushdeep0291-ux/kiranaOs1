@@ -1,7 +1,7 @@
 import { registerStorefrontMode } from "../../../shared/storefront-modes.js";
 import { restaurantWebsiteUrl } from "./restaurant-website.js";
 import { businessTypeFromSettings } from "../../registry.js";
-import { groupMenuByCourse, parseTags, PORTION_UNIT_TYPE, UNCATEGORISED_COURSE } from "../menu/menu.service.js";
+import { groupMenuByCourse, isKitchenIngredient, parseTags, PORTION_UNIT_TYPE, UNCATEGORISED_COURSE } from "../menu/menu.service.js";
 import { addonGroupsByProduct, validateSelection } from "../menu/addons.service.js";
 import { portionsPossible } from "../recipes/recipes.service.js";
 import { resolvePublicTable } from "../tables/tables.service.js";
@@ -96,6 +96,18 @@ export function cancellationWindowMinutes(settings) {
   return Math.max(0, Math.min(60, Math.trunc(raw)));
 }
 
+/**
+ * The note the starter catalogue used to write into every item it created. It is
+ * addressed to the owner, and sat in the one field a guest reads. New shops no
+ * longer get it; shops that already have it must not keep showing it.
+ */
+const STARTER_ITEM_NOTE = /^starter item\b.*\breview price, tax and stock before first sale\.?$/i;
+
+export function guestDescription(description) {
+  const text = String(description ?? "").trim();
+  return !text || STARTER_ITEM_NOTE.test(text) ? null : text;
+}
+
 function toMenuItem(product, { portionsLeft, hasRecipe, addonGroups = [] }) {
   return {
     id: product.id,
@@ -105,7 +117,7 @@ function toMenuItem(product, { portionsLeft, hasRecipe, addonGroups = [] }) {
     course: String(product.menuCourse ?? "").trim() || UNCATEGORISED_COURSE,
     menuCourse: String(product.menuCourse ?? "").trim() || null,
     menuSortOrder: Number(product.menuSortOrder ?? 0),
-    description: product.description ?? null,
+    description: guestDescription(product.description),
     price: Number(product.storefrontPrice ?? product.defaultPricePerRateUnit ?? 0),
     unit: product.rateUnit || product.displayUnit || "plate",
     imageUrl: product.imageUrl ?? null,
@@ -160,9 +172,12 @@ async function shapeCatalog({ shopId, shop, settings, products, request }) {
   }
   const stock = new Map(products.map((product) => [product.id, Number(product.stockBaseQty ?? 0)]));
 
+  const ingredientIds = new Set(components.map((component) => component.ingredientProductId));
+
   const items = [];
   for (const product of products) {
     const dishComponents = componentsByDish.get(product.id) ?? null;
+    if (isKitchenIngredient(product, { ingredientIds, hasRecipe: Boolean(dishComponents?.length) })) continue;
     if (!dishIsOrderable(product, { components: dishComponents, stock })) continue;
     items.push(toMenuItem(product, {
       hasRecipe: Boolean(dishComponents?.length),

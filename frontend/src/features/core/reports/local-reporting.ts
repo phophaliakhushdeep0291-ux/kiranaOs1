@@ -20,7 +20,7 @@ import {
   inventoryPackUnitCost,
 } from "@/features/core/inventory/stock-display";
 import { isMergedBillTwin } from "@/features/core/sync/bill-reconciliation";
-import { translateCategory } from "@/features/core/settings/business-types";
+import { canonicalCategory, translateCategory } from "@/features/core/settings/business-types";
 import type { Translate } from "@/features/core/settings/i18n";
 
 /**
@@ -89,6 +89,9 @@ export interface ReportMetricWindow {
   paymentsReceived: number;
   discount: number;
   profitEstimate: number;
+  /** Part of `sales` with no cost price, so counted wholly in `profitEstimate`. */
+  uncostedRevenue: number;
+  uncostedProducts: number;
 }
 
 export interface ReportTopCustomer {
@@ -109,6 +112,7 @@ export interface ReportTopProduct {
   revenue: number;
   profitEstimate: number;
   marginPct: number;
+  uncostedRevenue: number;
 }
 
 export interface ReportDailyPoint {
@@ -228,6 +232,9 @@ export interface DailyClosingReport {
   date: string;
   totalSales: number;
   profitEstimate: number;
+  /** Sales of items with no cost price; absent on a closing saved before this was tracked. */
+  uncostedRevenue?: number;
+  uncostedProducts?: number;
   billCount: number;
   cashSales: number;
   upiSales: number;
@@ -455,6 +462,8 @@ function toMetricWindow(snapshot: FinancialAggregationSnapshot): ReportMetricWin
     paymentsReceived: roundMoney(snapshot.cashSalesToday + snapshot.upiSalesToday + snapshot.bankSalesToday),
     discount: snapshot.discountToday,
     profitEstimate: snapshot.profitToday,
+    uncostedRevenue: snapshot.uncostedRevenueToday,
+    uncostedProducts: snapshot.uncostedProductsToday,
   };
 }
 
@@ -522,11 +531,12 @@ function topProductsFromSnapshot(snapshot: FinancialAggregationSnapshot, product
   return snapshot.profitByProduct.slice(0, 10).map((row) => ({
     productId: row.productId,
     name: row.productName,
-    category: productById.get(row.productId)?.category || UNCATEGORISED_CATEGORY,
+    category: canonicalCategory(productById.get(row.productId)?.category) || UNCATEGORISED_CATEGORY,
     quantitySold: row.quantity,
     revenue: row.revenue,
     profitEstimate: row.profit,
     marginPct: row.marginPct,
+    uncostedRevenue: row.uncostedRevenue,
   }));
 }
 
@@ -534,7 +544,7 @@ function categoryPerformanceFromSnapshot(
   snapshot: FinancialAggregationSnapshot,
   products: Product[],
 ): ReportCategoryPerformance[] {
-  const categoryByProduct = new Map(products.map((product) => [product.id, product.category || UNCATEGORISED_CATEGORY]));
+  const categoryByProduct = new Map(products.map((product) => [product.id, canonicalCategory(product.category) || UNCATEGORISED_CATEGORY]));
   const categories = new Map<string, ReportCategoryPerformance>();
   for (const row of snapshot.profitByProduct) {
     const name = categoryByProduct.get(row.productId) || UNCATEGORISED_CATEGORY;
@@ -902,6 +912,8 @@ export async function buildDailyClosingReport(date: string, drawer?: DrawerAdjus
     furnitureTenders: drawer?.furnitureTenders,
     totalSales: snapshot.selected.sales,
     profitEstimate: snapshot.selected.profitEstimate,
+    uncostedRevenue: snapshot.selected.uncostedRevenue,
+    uncostedProducts: snapshot.selected.uncostedProducts,
     billCount: snapshot.selected.bills,
     cashSales: snapshot.paymentBreakdown.cash,
     upiSales: snapshot.paymentBreakdown.upi,

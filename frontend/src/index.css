@@ -840,15 +840,20 @@
   .ocr-review button { @apply mt-auto h-8 w-full border-amber-300 bg-white; }
   .purchase-lines { @apply space-y-2 overflow-x-auto pb-1; }
   .purchase-lines > h3 { @apply text-[13px] font-black text-[#13274d]; }
-  .purchase-lines-head { @apply grid min-w-[440px] grid-cols-[1fr_56px_76px_76px_44px] items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-[#94a3b8]; }
-  .purchase-line { @apply grid min-w-[440px] grid-cols-[1fr_56px_76px_76px_44px] items-center gap-1.5; }
+  /* Every column fits the panel: at its default width there is 399px of room, and a
+     fixed 440px row hid the total and the remove button behind a sideways scroll.
+     A phone has less still, so there the product takes a line of its own. */
+  .purchase-lines-head { @apply grid grid-cols-[repeat(3,minmax(0,1fr))_44px] sm:grid-cols-[minmax(0,1fr)_52px_72px_72px_44px] items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-[#94a3b8]; }
+  .purchase-lines-head > span:first-child { @apply hidden sm:block; }
+  .purchase-line { @apply grid grid-cols-[repeat(3,minmax(0,1fr))_44px] sm:grid-cols-[minmax(0,1fr)_52px_72px_72px_44px] items-center gap-1.5; }
+  .purchase-line > :first-child { @apply col-span-full min-w-0 sm:col-span-1; }
   .purchase-line-remove { @apply grid h-11 w-11 place-items-center rounded text-rose-400 hover:bg-rose-50; }
   /* The lot in hand, under the line it belongs to. `col-span-full` because the
      row above is a fixed five-column grid and this is a sixth child — without it
      the block would be squeezed into the 44px remove-button column. */
-  .purchase-line-batch { @apply col-span-full mb-1 grid grid-cols-2 gap-1.5 rounded-lg border border-dashed border-[#cddcf0] bg-[#f7fbff] p-2 sm:grid-cols-4; }
+  .purchase-line-batch { @apply col-span-full mb-1 grid grid-cols-2 gap-1.5 rounded-lg border border-dashed border-[#cddcf0] bg-[#f7fbff] p-2; }
   .purchase-line-batch label { @apply mb-1 block text-[9.5px] font-bold uppercase tracking-wide text-[#71809b]; }
-  .purchase-lines-actions { @apply flex min-w-[420px] items-center justify-between pt-1; }
+  .purchase-lines-actions { @apply flex flex-wrap items-center justify-between gap-x-2 pt-1; }
   .purchase-lines-actions > button:first-child { @apply flex min-h-11 items-center gap-1 px-2 text-[12px] font-bold text-[var(--brand)] hover:underline; }
   .purchase-lines-actions > button:last-child { @apply h-8 gap-1.5 rounded-[8px] text-[11.5px] font-bold; }
   .purchase-totals { @apply grid grid-cols-2 gap-y-2 rounded-[10px] bg-[#f7f9fd] px-3.5 py-3 sm:grid-cols-4; }

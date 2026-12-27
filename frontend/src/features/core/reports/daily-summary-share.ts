@@ -1,3 +1,4 @@
+import { profitIsUnknown } from "@/features/core/finance/profit-confidence";
 import type { DailyClosingReport } from "@/features/core/reports/local-reporting";
 
 // "Aaj ka Hisaab" — a glanceable end-of-day summary the owner can send to themselves or their
@@ -43,7 +44,12 @@ export function buildDailyClosingShareText({ report, shopName, include }: DailyC
   if (report.isLocalEstimate) lines.push("_(some bills still backing up — figures may update)_");
   lines.push("");
   if (show.sales) lines.push(`💰 Sales: *${rupees(report.totalSales)}*${report.billCount > 0 ? ` (${report.billCount} ${report.billCount === 1 ? "bill" : "bills"})` : ""}`);
-  if (show.profit) lines.push(`📈 Profit: *${rupees(report.profitEstimate)}*`);
+  if (show.profit) {
+    const uncosted = report.uncostedRevenue ?? 0;
+    lines.push(profitIsUnknown({ sales: report.totalSales, uncostedRevenue: uncosted })
+      ? "📈 Profit: not known yet — these items have no cost price"
+      : `📈 Profit: *${rupees(report.profitEstimate)}*${uncosted > 0 ? ` (too high: ${rupees(uncosted)} of sales has no cost price)` : ""}`);
+  }
   lines.push("");
   if (show.cashUpi) {
     lines.push(`🪙 Cash in: ${rupees(report.cashReceived)}`);

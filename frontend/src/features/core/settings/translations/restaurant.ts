@@ -293,6 +293,8 @@ export const restaurantEn = {
   "restaurant.menu.statWithRecipes": "With recipes",
   "restaurant.menu.findDish": "Find a dish",
   "restaurant.menu.portionsLeft": "{count} left",
+  "restaurant.menu.kitchenOnly": "Kitchen only",
+  "restaurant.menu.kitchenOnlyHelp": "Used in recipes, so guests don't see it on the menu. Give it a course if you also sell it.",
   "restaurant.menu.ingredientsOut": "Ingredients have run out — guests can't order this even while it's switched on.",
   "restaurant.menu.course": "Course",
   "restaurant.menu.coursePlaceholder": "Starters / Main course / Breads",

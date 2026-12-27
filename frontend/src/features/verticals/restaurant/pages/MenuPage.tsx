@@ -18,6 +18,7 @@ import { useAuth } from "@/features/core/auth/useAuth";
 import { useSettingsPrefs } from "@/features/core/settings/use-settings-prefs";
 import type { FoodType, MenuAddonGroup, MenuBoard, MenuDish } from "@/types/api";
 import { getMenuBoard, listAddonGroups, saveComboComponents, saveDishAddonGroups, saveDishVariations, updateDishMenu, type ComboComponentInput, type DishVariationInput } from "../service/restaurant-api";
+import { halfAndFullPortions } from "../service/portions";
 import { AddonManagerDialog } from "./components/AddonManagerDialog";
 import {
   BLANK_BRAND, guestCancellationWindow, guestOrdersEnabled, MENU_THEME_OPTIONS, readMenuBrand, readRestaurantSettings,
@@ -395,6 +396,11 @@ function DishCard({
                 {Array.from({ length: dish.spiceLevel }).map((_, index) => <Flame key={index} size={10} className="text-[#dc2626]" />)}
               </span>
             ) : null}
+            {dish.kitchenIngredient ? (
+              <span className="rounded-full bg-[#f1f5f9] px-1.5 py-0.5 text-[9.5px] font-black uppercase text-[#475569]" title={t("restaurant.menu.kitchenOnlyHelp")}>
+                {t("restaurant.menu.kitchenOnly")}
+              </span>
+            ) : null}
             {dish.hasRecipe && dish.portionsLeft !== null ? (
               <span className={cn("rounded-full px-1.5 py-0.5 text-[9.5px] font-black uppercase",
                 CHIP_TONES[dish.portionsLeft <= 0 ? "red" : dish.portionsLeft <= 5 ? "amber" : "green"])}>
@@ -682,12 +688,9 @@ function PortionEditor({
             <button
               type="button"
               className="rounded-full border border-[#dbe4f0] px-3 py-1.5 text-[11px] font-bold text-[#31527e]"
-              onClick={() => {
-                // The pair almost every Indian menu uses, priced off the dish so the
-                // owner adjusts two numbers rather than inventing both.
-                add("Half", 0.5, Math.round(dishPrice * 0.6));
-                add("Full", 1, dishPrice);
-              }}
+              // One change carrying both rows. Two calls to add() each started from
+              // the same empty list, so the second replaced the first.
+              onClick={() => onChange(halfAndFullPortions(dishPrice))}
             >
               {t("restaurant.menu.addHalfFull")}
             </button>

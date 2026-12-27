@@ -2,6 +2,7 @@ import { dexieDB, rowMatchesCurrentScope, type PendingSyncEvent } from "@/lib/of
 import { nowIso } from "@/lib/offline/context";
 import { roundMoney } from "@/lib/money";
 import { isLocalPurchaseOverride, ownsPurchaseStock, serverPurchaseMoney } from "@/features/core/purchases/sync-guards";
+import { moveSizeStock } from "@/features/core/purchases/size-stock";
 import { isRecord } from "@/features/core/sync/sync-types";
 
 /** Operations whose optimistic purchase/stock rows are released once they settle. */
@@ -12,6 +13,7 @@ const MARKERS = [
   "local_purchase_action", "localPurchaseAction", "local_purchase_override_at", "localPurchaseOverrideAt",
   "local_purchase_previous_keys", "localPurchasePreviousKeys", "local_purchase_operation_id", "local_purchase_operations",
   "local_purchase_base", "local_purchase_base_version", "local_purchase_stock_at", "local_purchase_stock_delta", "local_purchase_stock_op",
+  "local_purchase_stock_size", "local_purchase_stock_size_delta",
 ];
 const TABLES = ["purchase_bills", "inventory_movements"] as const;
 type PurchaseTable = typeof TABLES[number];
@@ -72,6 +74,9 @@ async function settleStock(row: Row, refused: boolean): Promise<void> {
   if (refused) {
     const now = nowIso();
     clean.stockBaseQty = roundMoney(Number(product.stockBaseQty) - Number(row.local_purchase_stock_delta));
+    if (row.local_purchase_stock_size) {
+      clean.sellingUnits = moveSizeStock(product.sellingUnits, String(row.local_purchase_stock_size), -Number(row.local_purchase_stock_size_delta));
+    }
     clean.updatedAt = clean.updated_at = now;
   }
   await dexieDB.products.put(clean);
