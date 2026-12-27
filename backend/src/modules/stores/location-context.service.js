@@ -261,7 +261,9 @@ async function movePackagingStock(client, { shopId, location = null, product, pa
 
 export async function decrementLocationInventory(client, { shopId, location, product, quantityBase, allowShortfall = false, packs = null }) {
   const quantity = round2(quantityBase);
-  const oldLocationStock = await getLocationQuantity(client, shopId, location, product);
+  // The old balance is only needed for rejection. For a completed sale the
+  // ledger reconstructs it from the balance after the atomic write below.
+  const oldLocationStock = allowShortfall ? null : await getLocationQuantity(client, shopId, location, product);
   if (!allowShortfall && oldLocationStock < quantity) throw insufficientLocationStock(location, product, oldLocationStock, quantity);
 
   if (!location.isPrimary) {
