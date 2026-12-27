@@ -3042,7 +3042,7 @@ async function applyReverseUdharPayment(shopId, event, user, context) {
     payload.customerId,
     ledgerEntryId,
     { reason: payload.reason },
-    { actorUserId: user?.userId ?? null, deviceId: user?.deviceId ?? null }
+    { actorUserId: user?.userId ?? null, deviceId: user?.deviceId ?? null, syncEventId: getClientEventId(event) }
   );
   return { type: event.type, ...data };
 }

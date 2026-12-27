@@ -476,15 +476,27 @@ export async function recordUdharPayment(shopId, customerId, input, actor = {}) 
  * Reverse a previously recorded udhar payment.
  * This preserves financial history by creating an opposite debit ledger entry
  * and marking the original payment as reversed instead of deleting it.
+ *
+ * `syncEventId` names the request. The reversal keeps it as its key, saved together with the
+ * money, so an event that comes back finds the reversal it made, even when its own row is gone.
+ * Only the event says that two requests are one. The till's `reverse-payment:<id>` names the
+ * payment, and two tills that reverse one payment send the same. The counter's own route has no
+ * event, and releases before December 2026 kept none: such a reversal is nobody's to repeat.
  */
-export async function reverseUdharPayment(shopId, customerId, ledgerEntryId, { reason }, { actorUserId = null, deviceId = null, req = null } = {}) {
-  const customer = await getCustomer(shopId, customerId);
+export async function reverseUdharPayment(shopId, customerId, ledgerEntryId, { reason }, { actorUserId = null, deviceId = null, req = null, syncEventId = null } = {}) {
+  const idempotencyKey = syncEventId ? `udhar-payment-reversal:${syncEventId}` : null;
 
   return db.$transaction(async (tx) => {
     // Serialize the read-before-append decision with payments and adjustments.
     // Without this row lock, two application instances can both observe an
     // unreversed payment and each append a correction under READ COMMITTED.
     await lockCustomerUdharBalance(tx, shopId, customerId);
+    // Before anything that may have changed since: the customer can be deleted by now.
+    const made = idempotencyKey && await tx.udharLedger.findUnique({ where: { shopId_idempotencyKey: { shopId, idempotencyKey } } });
+    if (made) return answerWithEarlierReversal(tx, shopId, made, ledgerEntryId);
+
+    const customer = await tx.customer.findFirst({ where: { id: customerId, shopId, deletedAt: null }, select: { name: true } });
+    if (!customer) throw new AppError("Customer not found", 404);
     const payment = await tx.udharLedger.findFirst({
       where: {
         id: ledgerEntryId,
@@ -523,6 +535,7 @@ export async function reverseUdharPayment(shopId, customerId, ledgerEntryId, { r
         billNo: payment.billNo ?? null,
         note: `Payment reversed: ${reason}`,
         reversalOfLedgerId: payment.id,
+        idempotencyKey,
       },
     });
 
@@ -579,6 +592,24 @@ export async function reverseUdharPayment(shopId, customerId, ledgerEntryId, { r
       reversedAt,
     };
   });
+}
+
+/** What the first attempt answered, with the balance as it is now. */
+async function answerWithEarlierReversal(tx, shopId, reversal, ledgerEntryId) {
+  if (reversal.reversalOfLedgerId !== ledgerEntryId) {
+    throw new AppError("An earlier copy of this entry was for something else, so this one was not saved. Check both before entering it again.", 409, "SYNC_EVENT_CONTENT_CHANGED");
+  }
+  const payment = await tx.udharLedger.findUniqueOrThrow({ where: { id: ledgerEntryId } });
+  const { balance } = await calculateCustomerUdharBalance(tx, shopId, reversal.customerId);
+  return {
+    customerId: reversal.customerId,
+    reversedLedgerEntryId: payment.id,
+    reversalLedgerEntryId: reversal.id,
+    amountReversed: payment.amount,
+    newBalance: balance,
+    reversedAt: payment.reversedAt,
+    idempotentReplay: true,
+  };
 }
 
 function normalizeLedgerIdentity(input, actor, prefix) {
