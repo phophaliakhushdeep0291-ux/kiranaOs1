@@ -7,7 +7,7 @@ describe("billing sensitive approval handoff", () => {
 
     expect(page).toContain("approvalOverride?: NonNullable<typeof sensitiveApproval>");
     expect(page).toContain("const effectiveSensitiveApproval = approvalOverride ?? sensitiveApproval");
-    expect(page).toContain("billingSensitiveApprovalCovers(sensitiveActions, effectiveSensitiveApproval)");
+    expect(page).toContain("billingSensitiveApprovalCovers(sensitiveActions, nextBillType, effectiveSensitiveApproval)");
     expect(page).toContain("ownerPin: sensitiveActions.length > 0 ? effectiveSensitiveApproval?.ownerPin : undefined");
     // Through the ref: checking the PIN waits on the server, and the cart can change meanwhile.
     expect(page).toContain("handleConfirmRef.current = handleConfirm;");

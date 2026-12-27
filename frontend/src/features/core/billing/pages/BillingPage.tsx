@@ -33,7 +33,7 @@ import { shouldWaitForBillingCatalogue } from "../catalogue-readiness";
 import { commitBillingWorkspace, prepareNewBillWorkspace, prepareResumeBillWorkspace } from "./billing-workspace";
 import { updateCustomerOrder } from "@/features/core/orders/api";
 import { BillingVoicePanel } from "./components/BillingVoicePanel";
-import { applyRoundOff, billNeedsCustomer, billingDiscountApprovalSummary, billingSensitiveApprovalFingerprint, calculateCartSubtotal, calculateLineDiscountTotal, cartItemGross, cartItemLineDiscount, cartItemUnitRate, clampAmount, LARGE_DISCOUNT_MIN_AMOUNT, LARGE_DISCOUNT_MIN_PERCENT, lineNeedsOwnerApproval, normalizeSearchText, productMatchRank, productSearchText, roundMoney, roundQuantity } from "./billing-calculations";
+import { applyRoundOff, billNeedsCustomer, billingDiscountApprovalSummary, billingSensitiveApprovalFingerprint, creditLimitBreach, calculateCartSubtotal, calculateLineDiscountTotal, cartItemGross, cartItemLineDiscount, cartItemUnitRate, clampAmount, LARGE_DISCOUNT_MIN_AMOUNT, LARGE_DISCOUNT_MIN_PERCENT, lineNeedsOwnerApproval, normalizeSearchText, productMatchRank, productSearchText, roundMoney, roundQuantity } from "./billing-calculations";
 import { parseQuantityQuery } from "./billing-quantity-input";
 import { resolveLinePrice } from "@/features/core/pricing/resolve-line-price";
 import { sellingUnitCostPrice, sellingUnitMaxPrice } from "@/features/core/products/pages/product-pricing";
@@ -551,7 +551,8 @@ export default function Billing() {
         ? grandTotal
         : plainPaidAmount;
   const advanceAmount = allowAdvancePayment && paymentMode !== SPLIT_PAYMENT ? roundMoney(Math.max(0, effectivePaidAmount - grandTotal)) : 0;
-  const creditAmount = billType === BillInputBillType.udhar_entry ? grandTotal : roundMoney(Math.max(0, grandTotal - Math.min(effectivePaidAmount, grandTotal)));
+  const creditForBillType = (type: BillTypeSelection) => type === BillInputBillType.udhar_entry ? grandTotal : roundMoney(Math.max(0, grandTotal - Math.min(effectivePaidAmount, grandTotal)));
+  const creditAmount = creditForBillType(billType);
   const upiTenderAmount = paymentMode === SPLIT_PAYMENT ? splitUpi : paymentMode === BillPaymentMode.upi ? Math.min(effectivePaidAmount, grandTotal) : 0;
   const upiTenderPaise = Math.round(upiTenderAmount * 100);
   const retailPaymentVerified = Boolean(verifiedRetailPayment
@@ -1761,10 +1762,11 @@ export default function Billing() {
 
   function billingSensitiveApprovalCovers(
     actions: BillingSensitiveAction[],
+    nextBillType: BillTypeSelection,
     approval: typeof sensitiveApproval = sensitiveApproval,
   ) {
     if (actions.length === 0) return true;
-    const fingerprint = billingSensitiveApprovalFingerprint(cart, safeDiscount, effectiveLoyaltyPoints);
+    const fingerprint = sensitiveApprovalFingerprint(nextBillType);
     return Boolean(
       approval?.ownerPin
       && approval.fingerprint === fingerprint
@@ -1772,7 +1774,11 @@ export default function Billing() {
     );
   }
 
-  function requiredBillingSensitiveActions(): BillingSensitiveAction[] {
+  function sensitiveApprovalFingerprint(nextBillType: BillTypeSelection) {
+    return billingSensitiveApprovalFingerprint(cart, safeDiscount, effectiveLoyaltyPoints, creditLimitBreach(resolvedCustomerRecord, creditForBillType(nextBillType)));
+  }
+
+  function requiredBillingSensitiveActions(nextBillType: BillTypeSelection): BillingSensitiveAction[] {
     const actions: BillingSensitiveAction[] = [];
     // The counter prompts early for good UX; the server independently derives
     // the same actions from catalogue and money data and cannot be switched off.
@@ -1781,7 +1787,22 @@ export default function Billing() {
     const hasBelowMinimumRate = cart.some(lineNeedsOwnerApproval);
     if (hasBelowMinimumRate && isActionProtected("sellBelowMin")) actions.push("selling_below_minimum_price");
     if (effectiveLoyaltyPoints > 0) actions.push("loyalty_redemption"); // server-enforced on redeem
+    if (creditLimitBreach(resolvedCustomerRecord, creditForBillType(nextBillType))) actions.push("credit_limit_exceeded");
     return actions;
+  }
+
+  /** Says which rule stopped the bill; the owner is approving that, not a formality. */
+  function sensitiveApprovalDescription() {
+    if (!sensitivePinOpen) return undefined;
+    const nextBillType = pendingSensitiveBillType ?? billType;
+    const breach = creditLimitBreach(resolvedCustomerRecord, creditForBillType(nextBillType));
+    const rupees = (value: number) => value.toLocaleString("en-IN");
+    return [
+      breach ? t("billing.page.creditLimitDetail", { name: resolvedCustomerName, limit: rupees(breach.limit), balance: rupees(breach.balance), next: rupees(breach.nextBalance) }) : "",
+      requiredBillingSensitiveActions(nextBillType).some((action) => action !== "credit_limit_exceeded")
+        ? t("billing.page.ownerApprovalDetail", { amount: LARGE_DISCOUNT_MIN_AMOUNT, percent: LARGE_DISCOUNT_MIN_PERCENT })
+        : "",
+    ].filter(Boolean).join(" ");
   }
 
   function handleConfirm(
@@ -1884,9 +1905,9 @@ export default function Billing() {
       return;
     }
 
-    const sensitiveActions = requiredBillingSensitiveActions();
+    const sensitiveActions = requiredBillingSensitiveActions(nextBillType);
     const effectiveSensitiveApproval = approvalOverride ?? sensitiveApproval;
-    if (sensitiveActions.length > 0 && !billingSensitiveApprovalCovers(sensitiveActions, effectiveSensitiveApproval)) {
+    if (sensitiveActions.length > 0 && !billingSensitiveApprovalCovers(sensitiveActions, nextBillType, effectiveSensitiveApproval)) {
       setPendingSensitiveBillType(nextBillType);
       setSensitivePinOpen(true);
       return;
@@ -2622,16 +2643,17 @@ export default function Billing() {
         loading={sensitivePinCheck.busy}
         error={sensitivePinCheck.error}
         title={t("billing.page.ownerApprovalRequired")}
-        description={t("billing.page.ownerApprovalDetail", { amount: LARGE_DISCOUNT_MIN_AMOUNT, percent: LARGE_DISCOUNT_MIN_PERCENT })}
+        description={sensitiveApprovalDescription()}
         confirmLabel={t("billing.page.approveBill")}
         reasonRequired
         onConfirm={async ({ ownerPin, reason }) => {
-          const actions = requiredBillingSensitiveActions();
+          const approvedBillType = pendingSensitiveBillType ?? billType;
+          const actions = requiredBillingSensitiveActions(approvedBillType);
           const approval = {
             ownerPin,
             reason,
             actions,
-            fingerprint: billingSensitiveApprovalFingerprint(cart, safeDiscount, effectiveLoyaltyPoints),
+            fingerprint: sensitiveApprovalFingerprint(approvedBillType),
           };
           setSensitivePinCheck({ busy: true, error: null });
           try {

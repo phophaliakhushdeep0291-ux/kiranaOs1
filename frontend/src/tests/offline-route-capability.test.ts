@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const routes = readFileSync(new URL("../app/routes.tsx", import.meta.url), "utf8");
 const viteConfig = readFileSync(new URL("../../vite.config.ts", import.meta.url), "utf8");
@@ -65,7 +65,11 @@ describe("offline route capability contract", () => {
     expect(cloudPaths).toContain("features/core/devices/pages/DevicesPage");
     const unwrapped = pages.filter((page) => {
       if (page.wrapped) return false;
-      const source = readFileSync(new URL(`../${page.path}.tsx`, import.meta.url), "utf8");
+      // A folder import names its barrel. Following it here is what lets the app
+      // layout be loaded that way, which it has to be: see shop-type-wiring.test.ts.
+      const file = ["tsx", "ts"].flatMap((ext) => [`../${page.path}.${ext}`, `../${page.path}/index.${ext}`])
+        .map((path) => new URL(path, import.meta.url)).find((url) => existsSync(url));
+      const source = readFileSync(file!, "utf8");
       return cloudPaths.some((path) => source.includes(`"@/${path}"`));
     });
     expect(unwrapped.map((page) => page.name)).toEqual([]);

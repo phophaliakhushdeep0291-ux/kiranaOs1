@@ -37,7 +37,9 @@ import { fromBaseQty, productDisplayUnit } from "@/features/core/products/pages/
 import type { Product, Supplier } from "@/types/api";
 import { PurchaseOrdersPanel } from "@/features/core/purchases/components/PurchaseOrdersPanel";
 import { PurchaseWorkflow } from "@/features/core/purchases/components/PurchaseWorkflow";
-import { resolvePurchaseBarcode } from "@/features/core/purchases/purchase-barcode";
+import { resolvePurchaseScan } from "@/features/core/purchases/purchase-barcode";
+import { needsPurchaseSize, purchaseLineSize, purchaseRowSize, purchaseSizes } from "@/features/core/purchases/purchase-size";
+import { inventoryPackUnitCost } from "@/features/core/inventory/stock-display";
 import { extractPurchaseInvoice, type PurchaseInvoiceDraft } from "@/features/core/purchases/invoice-ocr-api";
 import { ACTIVITY_EVENTS, trackEvent } from "@/lib/activity";
 
@@ -110,6 +112,8 @@ function purchaseFormFromRow(row: SupplierDueRow): PurchaseFormState {
 interface PurchaseLine {
   key: number;
   productId: string;
+  // Which size arrived, for a product that counts each size on its own.
+  unitCode: string;
   qty: string;
   cost: string;
   // Only ever filled for a batch-tracked product. Held as strings because they
@@ -134,7 +138,7 @@ function lineNeedsBatch(products: Product[], line: PurchaseLine): boolean {
 
 /** A blank line, so every place that adds one agrees on the shape. */
 function emptyPurchaseLine(key: number): PurchaseLine {
-  return { key, productId: "", qty: "", cost: "", batchNumber: "", manufacturedOn: "", expiresOn: "", batchMrp: "" };
+  return { key, productId: "", unitCode: "", qty: "", cost: "", batchNumber: "", manufacturedOn: "", expiresOn: "", batchMrp: "" };
 }
 
 export default function PurchaseBillsPage() {
@@ -331,13 +335,19 @@ export default function PurchaseBillsPage() {
 
   // A single purchase line often exists as several movement rows (a pending local row + the synced
   // / hydrated copy, and they can diverge after an edit). Collapse to one row per
-  // invoice+supplier+product, preferring a non-zero quantity and then the most recently updated —
+  // invoice+supplier+product (and size, where sizes are counted apart), preferring a non-zero quantity and then the most recently updated —
   // so totals aren't double-counted and an edited quantity wins over its stale copy.
   const purchaseMovements = useMemo(() => {
     const baseOf = (m: MovementRow) => Math.abs(movementBaseQty(m));
     const tsOf = (m: MovementRow) => {
       const r = m as Record<string, unknown>;
       return new Date(String(r.updatedAt ?? r.updated_at ?? r.createdAt ?? r.created_at ?? 0)).getTime() || 0;
+    };
+    // The till names a size by its code and the server by its id; one name for both.
+    const sizeOf = (row: Record<string, unknown>) => {
+      const size = purchaseRowSize(row);
+      const sizes = purchaseSizes(productById.get(String(row.productId ?? row.product_id ?? "")));
+      return sizes.find((unit) => unit.unitCode.toLowerCase() === size.code || String(unit.id ?? "").toLowerCase() === size.id)?.unitCode ?? "";
     };
     const byLine = new Map<string, MovementRow>();
     for (const m of movements) {
@@ -347,6 +357,7 @@ export default function PurchaseBillsPage() {
         String(row.invoiceNumber ?? row.invoice_number ?? "").trim().toLowerCase(),
         String(row.supplierName ?? row.supplier_name ?? row.supplierId ?? "").trim().toLowerCase(),
         String(row.productId ?? row.product_id ?? row.productName ?? "").trim().toLowerCase(),
+        sizeOf(row),
       ].join("|");
       const existing = byLine.get(key);
       if (!existing) { byLine.set(key, m); continue; }
@@ -357,7 +368,7 @@ export default function PurchaseBillsPage() {
       byLine.set(key, pick);
     }
     return [...byLine.values()];
-  }, [movements]);
+  }, [movements, productById]);
 
   // Map a purchase quantity by every identity key AND by an invoice+supplier business key. The
   // displayed rows are SupplierDueRows whose id is the purchase_bill id once synced (≠ movement
@@ -383,8 +394,8 @@ export default function PurchaseBillsPage() {
     return byKey ?? null;
   }, [itemsByKey]);
 
-  // The single purchased line for a row, when the bill has exactly one product — only then can we
-  // unambiguously edit "the quantity". Returns null for multi-product bills (qty edit hidden).
+  // The single purchased line for a row, when the bill has exactly one product in one size — only
+  // then can we unambiguously edit "the quantity". Returns null for any other bill (qty edit hidden).
   const rowPurchaseLine = useCallback((row: SupplierDueRow): { unit: string; qty: number } | null => {
     const mine = purchaseMovements.filter((m) => {
       const r = m as Record<string, unknown>;
@@ -396,7 +407,7 @@ export default function PurchaseBillsPage() {
       const r = m as Record<string, unknown>;
       return String(r.productId ?? r.product_id ?? r.productName ?? "");
     }));
-    if (mine.length === 0 || productIds.size !== 1) return null;
+    if (mine.length === 0 || productIds.size !== 1 || new Set(mine.map((m) => purchaseRowSize(m).code || purchaseRowSize(m).id)).size !== 1) return null;
     const m = mine[0] as Record<string, unknown>;
     const product = productById.get(String(m.productId ?? m.product_id ?? ""));
     const unit = product ? productDisplayUnit(product) : String(m.unit ?? "piece");
@@ -1091,6 +1102,11 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
   const paidAmount = payStatus === "paid" ? totalAmount : payStatus === "due" ? 0 : Math.min(Math.max(Number(paidInput) || 0, 0), totalAmount);
   const dueAmount = Math.max(0, totalAmount - paidAmount);
 
+  function sizeCost(product: Product | undefined, unitCode: string) {
+    const cost = product ? inventoryPackUnitCost(product, purchaseLineSize(product, unitCode)) : 0;
+    return cost > 0 ? String(cost) : "";
+  }
+
   function setLine(key: number, patch: Partial<PurchaseLine>) {
     setLines((prev) => prev.map((line) => {
       if (line.key !== key) return line;
@@ -1099,6 +1115,13 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
       if (patch.productId) {
         const product = products.find((p) => p.id === patch.productId);
         if (product && !line.cost) next.cost = String((product as { costPerRateUnit?: number }).costPerRateUnit ?? "");
+        next.unitCode = purchaseLineSize(product)?.unitCode ?? "";
+      }
+      // A size can have its own cost. Use it, unless a cost was typed from the bill.
+      if (patch.unitCode) {
+        const product = products.find((p) => p.id === next.productId);
+        const suggested = [line.unitCode ? sizeCost(product, line.unitCode) : "", String(product?.costPerRateUnit ?? "")];
+        if (!line.cost || suggested.includes(line.cost)) next.cost = sizeCost(product, patch.unitCode) || line.cost;
       }
       return next;
     }));
@@ -1143,22 +1166,25 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
   }
 
   function acceptBarcode() {
-    const product = resolvePurchaseBarcode(products, scanValue);
-    if (!product) {
+    const scanned = resolvePurchaseScan(products, scanValue);
+    if (!scanned) {
       toast({ title: "Barcode not found or duplicated", description: "Check the code or assign a unique barcode to the product.", variant: "destructive" });
       return;
     }
+    const { product } = scanned;
+    const size = purchaseLineSize(product, scanned.unit?.unitCode);
+    const unitCode = size?.unitCode ?? "";
     setLines((current) => {
-      const existing = current.find((line) => line.productId === product.id);
+      const existing = current.find((line) => line.productId === product.id && line.unitCode === unitCode);
       if (existing) {
         return current.map((line) => line.key === existing.key
           ? { ...line, qty: String((Number(line.qty) || 0) + 1) }
           : line);
       }
       const empty = current.find((line) => !line.productId);
-      const cost = String(product.costPerRateUnit ?? product.costPrice ?? "");
-      if (empty) return current.map((line) => line.key === empty.key ? { ...line, productId: product.id, qty: "1", cost } : line);
-      return [...current, { ...emptyPurchaseLine(keyRef.current++), productId: product.id, qty: "1", cost }];
+      const cost = (unitCode && sizeCost(product, unitCode)) || String(product.costPerRateUnit ?? product.costPrice ?? "");
+      if (empty) return current.map((line) => line.key === empty.key ? { ...line, productId: product.id, unitCode, qty: "1", cost } : line);
+      return [...current, { ...emptyPurchaseLine(keyRef.current++), productId: product.id, unitCode, qty: "1", cost }];
     });
     setScanValue("");
     toast({ title: `${product.name} added`, description: "Scan again to increase quantity." });
@@ -1170,6 +1196,17 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
     const supplierName = supplierId === "new" ? newSupplierName.trim() : selectedSupplier?.name ?? "";
     if (!supplierName) { toast({ title: "Choose a supplier", description: "Pick an existing supplier or add a new one.", variant: "destructive" }); return; }
     if (validLines.length === 0) { toast({ title: "Add at least one product", description: "Each line needs a product, quantity, and cost.", variant: "destructive" }); return; }
+    // Sized stock with no size lands on the default one, and nothing afterwards
+    // can say which size was really in the box.
+    const missingSize = validLines.filter((line) => {
+      const product = products.find((p) => p.id === line.productId);
+      return needsPurchaseSize(product) && !purchaseLineSize(product, line.unitCode);
+    });
+    if (missingSize.length > 0) {
+      const names = [...new Set(missingSize.map((line) => products.find((product) => product.id === line.productId)?.name).filter(Boolean))].join(", ");
+      toast({ title: t("purchases.size.required"), description: t("purchases.size.requiredDetail", { names }), variant: "destructive" });
+      return;
+    }
     // Batch-tracked stock without a lot is stock FEFO can never allocate and a
     // recall can never find. Enforced here rather than on the server: an older
     // device can hold a purchase queued before this field existed, and an event
@@ -1246,6 +1283,7 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
       let allocatedPaid = 0;
       const purchaseLines = validLines.map((line, index) => {
         const product = products.find((p) => p.id === line.productId);
+        const size = purchaseLineSize(product, line.unitCode);
         const amount = lineTotal(line);
         const share = totalAmount > 0 ? amount / totalAmount : 0;
         const linePaid = index === validLines.length - 1
@@ -1259,7 +1297,9 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
           productName: product?.name,
           quantity: Number(line.qty) || 0,
           quantityDelta: Number(line.qty) || 0,
-          enteredUnit: (product as { rateUnit?: string; displayUnit?: string } | undefined)?.rateUnit ?? (product as { displayUnit?: string } | undefined)?.displayUnit ?? "piece",
+          // The size's code is what decides whose count goes up.
+          sellingUnitId: size?.id,
+          enteredUnit: size?.unitCode ?? (product as { rateUnit?: string; displayUnit?: string } | undefined)?.rateUnit ?? (product as { displayUnit?: string } | undefined)?.displayUnit ?? "piece",
           supplierId: resolvedSupplierId,
           supplierName,
           invoiceNumber: invoice,
@@ -1399,6 +1439,21 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
               <Input aria-labelledby="purchase-cost-label" className="h-9 px-2 text-[12px]" type="number" min="0" step="0.01" placeholder="₹0" value={line.cost} onChange={(e) => setLine(line.key, { cost: e.target.value })} />
               <span className="truncate text-right text-[12px] font-bold text-[var(--brand-ink)]">{fmt(lineTotal(line))}</span>
               <button onClick={() => setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.key !== line.key) : prev))} className="purchase-line-remove" aria-label="Remove line"><Trash2 size={13} /></button>
+              {needsPurchaseSize(products.find((p) => p.id === line.productId)) && (
+                <div className="purchase-line-batch">
+                  <div className="col-span-full">
+                    <label id={`purchase-size-${line.key}`}>{t("purchases.size.label")}</label>
+                    <Select value={line.unitCode} onValueChange={(v) => setLine(line.key, { unitCode: v })}>
+                      <SelectTrigger aria-labelledby={`purchase-size-${line.key}`} className="h-9 text-[12px]"><SelectValue placeholder={t("purchases.size.placeholder")} /></SelectTrigger>
+                      <SelectContent>
+                        {purchaseSizes(products.find((p) => p.id === line.productId)).map((unit) => (
+                          <SelectItem key={unit.unitCode} value={unit.unitCode}>{t("purchases.size.option", { size: unit.name, count: Number(unit.onHandQty ?? 0) })}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
               {lineNeedsBatch(products, line) && (
                 /* Spans the whole row: these four sit UNDER the line they belong
                    to, because a lot read off the wrong strip is worse than a

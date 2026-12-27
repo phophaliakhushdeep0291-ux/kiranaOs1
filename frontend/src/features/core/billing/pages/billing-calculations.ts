@@ -1,5 +1,5 @@
 import { applyRoundOff, roundMoney, roundToRupee } from "@/lib/money";
-import type { Product, ProductSellingUnit } from "@/lib/api/client";
+import type { Customer, Product, ProductSellingUnit } from "@/lib/api/client";
 import { addonUnitPrice, type CartItem } from "./billing-types";
 import { sellingUnitMaxPrice } from "@/features/core/products/pages/product-pricing";
 
@@ -348,9 +348,34 @@ export function billingDiscountApprovalSummary(cart: CartItem[], billDiscount: n
   };
 }
 
-/** Exact commercial state an owner approved; any later edit must prompt again. */
-export function billingSensitiveApprovalFingerprint(cart: CartItem[], billDiscount: number, loyaltyPoints: number): string {
+export interface CreditLimitBreach {
+  customerId: string;
+  limit: number;
+  balance: number;
+  credit: number;
+  nextBalance: number;
+}
+
+/**
+ * The customer's udhar limit, when this bill's credit would take them past it.
+ * No limit set (blank or 0) means the owner has not asked for one.
+ */
+export function creditLimitBreach(customer: Pick<Customer, "id"> & Partial<Pick<Customer, "udharAmount" | "totalUdhar" | "udharLimit">> | null | undefined, credit: number): CreditLimitBreach | null {
+  const limit = Number(customer?.udharLimit) || 0;
+  if (!customer || limit <= 0 || credit <= 0) return null;
+  const balance = roundMoney(Number(customer.udharAmount ?? customer.totalUdhar) || 0);
+  const nextBalance = roundMoney(balance + credit);
+  return nextBalance > limit + 0.005 ? { customerId: customer.id, limit, balance, credit, nextBalance } : null;
+}
+
+/**
+ * Exact commercial state an owner approved; any later edit must prompt again.
+ * Credit is part of it only when it breaks a limit: the owner allowed that customer
+ * that much, not the next one picked.
+ */
+export function billingSensitiveApprovalFingerprint(cart: CartItem[], billDiscount: number, loyaltyPoints: number, breach?: CreditLimitBreach | null): string {
   return JSON.stringify({
+    ...(breach ? { creditLimit: breach } : {}),
     discount: roundMoney(billDiscount),
     loyaltyPoints: Math.max(0, Math.floor(Number(loyaltyPoints) || 0)),
     lines: cart.map((item) => ({

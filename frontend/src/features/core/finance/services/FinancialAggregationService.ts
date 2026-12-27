@@ -1,5 +1,6 @@
 import { allocateAmountByWeights } from "@/lib/gst";
 import { roundMoney } from "@/lib/money";
+import { purchaseRowSize, purchaseSizesDiffer, type PurchaseRowSize } from "@/features/core/purchases/purchase-size";
 import { mergeSupplierPaymentHistory, supplierPurchaseKeys } from "./supplier-payment-history";
 import { filterRowsForCurrentScope, offlineDB } from "@/lib/offline/db";
 import type { Bill, Customer, Expense, Product, Supplier } from "@/types/api";
@@ -111,6 +112,9 @@ export interface SupplierDueRow {
 interface SupplierDueCandidate extends SupplierDueRow {
   dedupeKeys: string[];
   priority: number;
+  size: PurchaseRowSize;
+  /** The server's id for the bill, when this row is that bill or was received against it. */
+  serverBillId: string;
 }
 
 export interface CashDrawerSummary {
@@ -948,6 +952,8 @@ function purchaseStableKey(row: RecordLike): string {
   ].join("|");
 }
 
+const PURCHASE_ID_PREFIX = "purchase-id:";
+
 function purchaseIdentityKeys(row: RecordLike): string[] {
   const purchaseIds = [
     readString(row, ["purchaseHistoryId", "purchase_history_id"]),
@@ -963,7 +969,7 @@ function purchaseIdentityKeys(row: RecordLike): string[] {
     // "Supplier due (unpaid) ₹960" for a single ₹480 bill.
     purchaseSourceBillId(row),
   ].filter(Boolean);
-  return purchaseIds.map((id) => `purchase-id:${id}`);
+  return purchaseIds.map((id) => `${PURCHASE_ID_PREFIX}${id}`);
 }
 
 /**
@@ -1013,31 +1019,54 @@ function buildSupplierDueCandidate(
     paymentMode: purchasePaymentMode(row),
     status: readString(row, statusKeys, due > 0 ? "due" : "paid"),
     source,
-    dedupeKeys: [...purchaseIdentityKeys(row), ...(source === "purchase_bill" ? ["id", "local_id", "server_id", "localId", "serverId"].map((key) => row[key] ? `purchase-id:${row[key]}` : "").filter(Boolean) : []), purchaseStableKey(row), purchaseBusinessKey(row)],
+    dedupeKeys: [...purchaseIdentityKeys(row), ...(source === "purchase_bill" ? ["id", "local_id", "server_id", "localId", "serverId"].map((key) => row[key] ? `${PURCHASE_ID_PREFIX}${row[key]}` : "").filter(Boolean) : []), purchaseStableKey(row), purchaseBusinessKey(row)],
     priority: purchaseRowPriority(row, source),
+    size: purchaseRowSize(row),
+    serverBillId: source === "purchase_bill" ? readString(row, ["server_id", "serverId"]) : "",
   };
 }
 
+/**
+ * Whether two look-alike rows are known to be separate purchases.
+ *
+ * A clothing invoice for ten S and ten M of one shirt is two purchases that agree on
+ * supplier, product, invoice, day and amount. Merging them would halve what the shop
+ * owes, so a resemblance is only believed when nothing says otherwise: a different
+ * size, or two bills the server has under different ids.
+ */
+function areSeparatePurchases(left: SupplierDueCandidate, right: SupplierDueCandidate): boolean {
+  if (purchaseSizesDiffer(left.size, right.size)) return true;
+  return Boolean(left.serverBillId && right.serverBillId && left.serverBillId !== right.serverBillId);
+}
+
 function dedupeSupplierDueCandidates(candidates: SupplierDueCandidate[]): SupplierDueRow[] {
-  const seen = new Set<string>();
+  const byKey = new Map<string, SupplierDueCandidate[]>();
   const picked: SupplierDueCandidate[] = [];
+  const index = (candidate: SupplierDueCandidate, keys: string[]) => keys.forEach((key) => {
+    const rows = byKey.get(key);
+    if (!rows) byKey.set(key, [candidate]);
+    else if (!rows.includes(candidate)) rows.push(candidate);
+  });
   const sorted = [...candidates].sort((a, b) => b.priority - a.priority || b.date.localeCompare(a.date));
   for (const candidate of sorted) {
-    if (candidate.dedupeKeys.some((key) => seen.has(key))) {
-      const existing = picked.find((row) => row.dedupeKeys.some((key) => candidate.dedupeKeys.includes(key)));
-      if (existing) {
-        existing.purchaseKeys = [...new Set([...(existing.purchaseKeys ?? []), ...(candidate.purchaseKeys ?? [])])];
-        existing.dedupeKeys = [...new Set([...existing.dedupeKeys, ...candidate.dedupeKeys])];
-        candidate.dedupeKeys.forEach((key) => seen.add(key));
-      }
+    const isIdentity = (key: string) => key.startsWith(PURCHASE_ID_PREFIX);
+    const existing = candidate.dedupeKeys.filter(isIdentity).map((key) => byKey.get(key)?.[0]).find(Boolean)
+      ?? candidate.dedupeKeys.filter((key) => !isIdentity(key)).flatMap((key) => byKey.get(key) ?? []).find((row) => !areSeparatePurchases(row, candidate));
+    if (existing) {
+      existing.purchaseKeys = [...new Set([...(existing.purchaseKeys ?? []), ...(candidate.purchaseKeys ?? [])])];
+      existing.dedupeKeys = [...new Set([...existing.dedupeKeys, ...candidate.dedupeKeys])];
+      // A bill does not say its size; the movement that received it does.
+      existing.size = { code: existing.size.code || candidate.size.code, id: existing.size.id || candidate.size.id };
+      existing.serverBillId ||= candidate.serverBillId;
+      index(existing, candidate.dedupeKeys);
       continue;
     }
-    candidate.dedupeKeys.forEach((key) => seen.add(key));
+    index(candidate, candidate.dedupeKeys);
     picked.push(candidate);
   }
   return picked
     .sort((a, b) => b.date.localeCompare(a.date))
-    .map(({ dedupeKeys, priority, ...row }) => row);
+    .map(({ dedupeKeys, priority, size, serverBillId, ...row }) => row);
 }
 
 function buildSupplierDueRows(

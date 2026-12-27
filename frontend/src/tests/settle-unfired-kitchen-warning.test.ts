@@ -107,7 +107,7 @@ describe("the check registry core billing consults", () => {
     // must hand back everything that confirm was already carrying — otherwise
     // the approval just collected is dropped and the PIN is asked for twice.
     expect(page).toContain("handleConfirm(pending?.billType, pending?.printDecision, pending?.approval)");
-    expect(page.indexOf("firstSettleWarning")).toBeLessThan(page.indexOf("const sensitiveActions = requiredBillingSensitiveActions();"));
+    expect(page.indexOf("firstSettleWarning")).toBeLessThan(page.indexOf("const sensitiveActions = requiredBillingSensitiveActions(nextBillType);"));
   });
 
   it("is declared by the restaurant pack and nothing else", () => {

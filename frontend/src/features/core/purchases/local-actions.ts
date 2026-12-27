@@ -7,6 +7,7 @@ import { movementBaseQty, purchaseMoneyFields, withLocalPurchaseOverride } from 
 import { buildOutboxOperation, createOutboxId } from "@/features/core/sync/outbox";
 import { getOfflineScope } from "@/lib/offline/context";
 import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
+import { purchaseRowSize, purchaseSizesDiffer } from "@/features/core/purchases/purchase-size";
 import { withPurchaseFinancialLock } from "@/features/core/purchases/purchase-financial-lock";
 import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 
@@ -142,6 +143,13 @@ function identityKeys(row: MutableRow): string[] {
   ].filter(Boolean);
 }
 
+const serverId = (row: MutableRow) => readString(row, ["server_id", "serverId"]);
+
+/** The bill a stock movement was received against, when it names one. */
+function receivedBillId(row: MutableRow): string {
+  return readString(row, ["sourceType", "source_type"]) === "purchase" ? readString(row, ["sourceId", "source_id"]) : "";
+}
+
 async function getPurchaseRows() {
   const [purchaseBills, inventoryMovements] = await Promise.all([
     offlineDB.getAll<MutableRow>("purchase_bills").catch(() => []),
@@ -178,11 +186,19 @@ async function findMatchingPurchaseRows(displayRow: SupplierDueRow) {
     });
   }
 
-  const targetIdentities = new Set(identityKeys(target.row));
+  const targetIdentities = new Set([...identityKeys(target.row), receivedBillId(target.row)].filter(Boolean));
   const targetKey = businessKey(target.row);
-  return rows.filter(({ row }) =>
-    identityKeys(row).some((key) => targetIdentities.has(key)) || businessKey(row) === targetKey,
-  );
+  const isSame = (row: MutableRow) => [...identityKeys(row), receivedBillId(row)].some((key) => targetIdentities.has(key));
+  // A row that only looks alike is a copy unless it is known to be another purchase:
+  // one invoice can hold the same shirt in two sizes for the same amount, and an edit
+  // to one must not reach the other. A bill does not carry its size, so its movement
+  // speaks for it.
+  const own = rows.filter(({ row }) => isSame(row));
+  const isOther = ({ tableName, row }: (typeof rows)[number]) =>
+    own.some((mine) => purchaseSizesDiffer(purchaseRowSize(mine.row), purchaseRowSize(row)))
+    || (tableName === "purchase_bills" && Boolean(serverId(row))
+      && own.some((mine) => mine.tableName === "purchase_bills" && Boolean(serverId(mine.row)) && serverId(mine.row) !== serverId(row)));
+  return rows.filter((entry) => isSame(entry.row) || (businessKey(entry.row) === targetKey && !isOther(entry)));
 }
 
 function buildPurchaseSyncPayload(
