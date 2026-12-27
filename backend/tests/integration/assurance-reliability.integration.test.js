@@ -4,7 +4,7 @@ import { createIntegrationContext, resetDatabase } from "./setup.js";
 import { createTenant, createProduct } from "./factories.js";
 import { evaluateEntity, createRun, executeRun, collectEntitiesForPeriod } from "../../src/modules/assurance/evaluation.service.js";
 import { RULES_BY_CODE } from "../../src/modules/assurance/rules/index.js";
-import { runTransactionTriggeredAssurance, runScheduledAssurance, recomputeBaselinesForShops, handleAssuranceJob } from "../../src/workers/assurance.worker.js";
+import { runTransactionTriggeredAssurance, runScheduledAssurance, recomputeBaselinesForShops, handleAssuranceJob, collectSweepEntities } from "../../src/workers/assurance.worker.js";
 import { buildAssuranceReport } from "../../src/modules/assurance/report.service.js";
 import { moneyShadows } from "../../src/utils/money.js";
 
@@ -195,6 +195,117 @@ if (ctx.skip) {
       assert.equal((await ctx.db.auditRun.findFirst({ where: { shopId: broken.id } })).status, "FAILED");
       assert.equal((await ctx.db.auditRun.findFirst({ where: { shopId: healthy.shop.id } })).status, "COMPLETED");
     } finally { delegate.findMany = original; }
+  });
+
+  // The scheduled job exactly as src/workers/index.js hands it to the handler.
+  const HOUR = 3600000;
+  const hoursAgo = hours => new Date(Date.now() - hours * HOUR);
+  const sweep = (extra = {}) => handleAssuranceJob({ name: "RUN_SCHEDULED_ASSURANCE", id: "sweep-1",
+    attemptsMade: 0, data: { lookbackHours: 26 }, ...extra });
+  const expenseAt = (shopId, title, hours) => ctx.db.expense.create({ data: { shopId, title, category: "transport",
+    amount: 100, spentAt: hoursAgo(hours), createdAt: hoursAgo(hours), updatedAt: hoursAgo(hours) } });
+  async function checkedIn(run) {
+    const rows = await ctx.db.auditEvaluation.findMany({ where: { auditRunId: run.runId, sourceEntityType: "EXPENSE" } });
+    const expenses = await ctx.db.expense.findMany({ where: { id: { in: rows.map(row => row.sourceEntityId) } } });
+    return expenses.map(row => row.title).sort();
+  }
+  async function sweptShop(sweptHoursAgo) {
+    await resetDatabase(ctx.db);
+    const { shop } = await createTenant(ctx.db);
+    await expenseAt(shop.id, "already checked", sweptHoursAgo + 5);
+    const previous = await runScheduledAssurance({ to: hoursAgo(sweptHoursAgo), lookbackHours: 26 });
+    assert.deepEqual(await checkedIn(previous.results[0]), ["already checked"]);
+    return shop;
+  }
+
+  test("a sweep that starts late checks everything recorded since the shop's last sweep", async () => {
+    const shop = await sweptShop(40);
+    await expenseAt(shop.id, "in the gap", 35);
+    await expenseAt(shop.id, "recent", 1);
+    const late = await sweep();
+    assert.deepEqual(await checkedIn(late.results[0]), ["in the gap", "recent"]);
+    const run = await ctx.db.auditRun.findUnique({ where: { id: late.results[0].runId } });
+    assert.ok(run.periodFrom < hoursAgo(40), "the window overlaps the previous one");
+  });
+
+  test("a sweep that starts on time keeps its usual window", async () => {
+    const shop = await sweptShop(24);
+    await expenseAt(shop.id, "inside the overlap", 25);
+    await expenseAt(shop.id, "recent", 1);
+    const normal = await sweep();
+    assert.deepEqual(await checkedIn(normal.results[0]), ["inside the overlap", "recent"]);
+    const run = await ctx.db.auditRun.findUnique({ where: { id: normal.results[0].runId } });
+    assert.ok(Math.abs(run.periodTo - run.periodFrom - 26 * HOUR) < 60000, "still a 26-hour window");
+  });
+
+  test("the window ends when the sweep starts, not when BullMQ made the job a day earlier", async () => {
+    const shop = await sweptShop(24);
+    await expenseAt(shop.id, "recent", 1);
+    const result = await sweep({ timestamp: hoursAgo(24).getTime() });
+    assert.deepEqual(await checkedIn(result.results[0]), ["recent"]);
+  });
+
+  test("a shop that opened while the worker was down is swept from its first record", async () => {
+    await resetDatabase(ctx.db);
+    const { shop } = await createTenant(ctx.db);
+    await expenseAt(shop.id, "first day", 60);
+    const late = await sweep();
+    assert.deepEqual(await checkedIn(late.results[0]), ["first day"]);
+  });
+
+  test("a late sweep's retry covers the whole gap again, and the next sweep moves on", async () => {
+    const shop = await sweptShop(40);
+    const gap = await expenseAt(shop.id, "in the gap", 35);
+    await expenseAt(shop.id, "recent", 1);
+    const delegate = ctx.db.expense;
+    const original = delegate.findFirst;
+    const failOnGap = () => { delegate.findFirst = query => {
+      if (query.where.id === gap.id) throw Error("Injected read failure");
+      return original(query);
+    }; };
+    const latest = async () => {
+      const run = await ctx.db.auditRun.findFirst({ where: { shopId: shop.id }, orderBy: { createdAt: "desc" } });
+      return { runId: run.id, status: run.status };
+    };
+    try {
+      failOnGap();
+      await assert.rejects(sweep(), error => error.code === "ASSURANCE_SWEEP_INCOMPLETE");
+      assert.equal((await latest()).status, "PARTIAL");
+      delegate.findFirst = original;
+      const retry = await sweep({ attemptsMade: 1 });
+      assert.deepEqual(await checkedIn(retry.results[0]), ["in the gap", "recent"]);
+      // One record that can never be checked is reported each time it is met, but
+      // must not drag a growing window behind it night after night.
+      failOnGap();
+      await ctx.db.auditRun.deleteMany({ where: { id: retry.results[0].runId } });
+      const nextNight = await sweep({ id: "sweep-2" });
+      assert.deepEqual(await checkedIn(nextNight.results[0]), ["recent"]);
+    } finally { delegate.findFirst = original; }
+  });
+
+  test("catching up on several busy days does not hit the 2,000-record limit", async () => {
+    // 1,500 bills a day for three days: 4,500 in the window, never 2,000 in one step.
+    const from = hoursAgo(72);
+    const bills = Array.from({ length: 4500 }, (_, i) => ({ id: `bill-${i}`, at: from.getTime() + (i / 4500) * 72 * HOUR }));
+    const none = { async findMany() { return []; } };
+    const client = { expense: none, purchaseReceipt: none, purchaseHistory: none, dailyClosingSnapshot: none,
+      offlineSyncEvent: none, customer: none, product: none,
+      bill: { async findMany({ where, take }) {
+        const { gte, lte } = where.OR[0].createdAt;
+        return bills.filter(row => row.at >= gte.getTime() && row.at <= lte.getTime()).slice(0, take);
+      } } };
+    let passes = 0;
+    client.expense = { async findMany() { passes += 1; return []; } };
+    const window = { from, to: new Date(), stepMs: 26 * HOUR, client };
+    const { entities, truncated } = await collectSweepEntities("shop", window);
+    assert.equal(entities.length, 4500);
+    assert.deepEqual(truncated, []);
+    assert.equal(passes, 4, "the whole window once, then three steps");
+    passes = 0;
+    await collectSweepEntities("shop", { ...window, client: { ...client, bill: none } });
+    assert.equal(passes, 1, "a window under the limit is read once");
+    // One step over the limit is still reported, never hidden.
+    assert.deepEqual((await collectSweepEntities("shop", { ...window, stepMs: 72 * HOUR + 60000 })).truncated, [{ entityType: "BILL", cap: 2000 }]);
   });
 
   test("configuration failures finish the run instead of leaving it running forever", async () => {

@@ -161,7 +161,10 @@ than guessed.
   shared BullMQ scheduler (`AUDIT_SCHEDULED_RUNS_ENABLED`, default on, every 24 h
   with a 26 h overlapping window), so they only actually run when
   `QUEUES_ENABLED=true`, Redis is reachable and a worker process is running.
-  Without a worker, runs are transaction-triggered or manual only. The sweep
+  Without a worker, runs are transaction-triggered or manual only. A sweep that
+  starts late, or after the worker was down, begins at each shop's own last sweep
+  instead, up to 30 days back; a longer outage needs a manual run for the older
+  part. A shop with no earlier sweep is checked 30 days back once. The sweep
   covers shops with activity in the window rather than every shop that ever
   existed, and caps at 200 shops per tick.
 - **Transaction-triggered evaluation is durable when queues are enabled.** A

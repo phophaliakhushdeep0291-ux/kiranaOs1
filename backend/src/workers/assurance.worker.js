@@ -11,21 +11,26 @@
 import db from "../db.js";
 import { scheduledActivity } from "../modules/assurance/scheduled-activity.js";
 import { JOB_NAMES } from "./queueNames.js";
-import { ENTITY_TYPES, RUN_TYPES } from "../modules/assurance/assurance.constants.js";
+import { ENTITY_TYPES, RUN_STATUS, RUN_TYPES } from "../modules/assurance/assurance.constants.js";
 import { collectEntitiesForPeriod, createRun, executeRun } from "../modules/assurance/evaluation.service.js";
 import { recomputeShopBaselines } from "../modules/assurance/baseline.service.js";
 
+const HOUR_MS = 60 * 60 * 1000;
 const DEFAULT_LOOKBACK_HOURS = 26; // a day plus overlap, so a late sync is never missed
+const SWEEP_OVERLAP_HOURS = 2; // the same overlap, kept when a sweep resumes from the last one
+const MAX_CATCH_UP_HOURS = 24 * 30; // how far back a sweep goes after an outage
 const MAX_SHOPS_PER_JOB = 200;
 
+// Windows end when the work starts, never at job.timestamp: BullMQ creates a
+// repeating job when the previous one is picked up, so that is a day too early.
 export async function handleAssuranceJob(job) {
   switch (job.name) {
     case JOB_NAMES.RUN_TRANSACTION_ASSURANCE:
       return runTransactionTriggeredAssurance(job.data ?? {});
     case JOB_NAMES.RUN_SCHEDULED_ASSURANCE:
-      return requireCompleteSweep(await runScheduledAssurance({ ...job.data, to: job.timestamp ?? Date.now() }));
+      return requireCompleteSweep(await runScheduledAssurance({ ...job.data, isRetry: job.attemptsMade > 0 }));
     case JOB_NAMES.RECOMPUTE_ASSURANCE_BASELINES:
-      return requireCompleteSweep(await recomputeBaselinesForShops({ ...job.data, to: job.timestamp ?? Date.now() }));
+      return requireCompleteSweep(await recomputeBaselinesForShops(job.data));
     case JOB_NAMES.WORKER_HEALTHCHECK:
       return { status: "ok", jobName: JOB_NAMES.WORKER_HEALTHCHECK, time: new Date().toISOString() };
     default: {
@@ -97,18 +102,60 @@ function boundedInteger(value, fallback, min, max) {
 }
 
 /**
- * Evaluate every shop that has been active in the window.
+ * Where one shop's sweep begins: the usual look-back, or earlier when the shop's
+ * last sweep ended before that because the worker was down or the job ran late.
+ * Kept per shop, so a sweep that died half way resumes for the shops it missed.
  *
- * @param {{ lookbackHours?: number, shopIds?: string[], shopLimit?: number }} payload
+ * A PARTIAL sweep looked at its whole window and reported what it could not
+ * check, so the next sweep moves on. Only a retry of that job repeats its window.
+ */
+async function sweepStart(shopId, { to, usualFrom, earliest, isRetry }) {
+  const last = await db.auditRun.findFirst({
+    where: { shopId, runType: RUN_TYPES.SCHEDULED, status: { in: [RUN_STATUS.COMPLETED, RUN_STATUS.PARTIAL] }, periodTo: { lte: to } },
+    orderBy: { periodTo: "desc" },
+    select: { status: true, periodFrom: true, periodTo: true },
+  });
+  if (!last) return earliest;
+  const resumeAt = isRetry && last.status === RUN_STATUS.PARTIAL
+    ? last.periodFrom
+    : last.periodTo.getTime() - SWEEP_OVERLAP_HOURS * HOUR_MS;
+  return new Date(Math.max(earliest, Math.min(usualFrom, resumeAt)));
+}
+
+/**
+ * Collect a window. When a long one passes the per-type record limit, collect it
+ * again one usual look-back at a time, so the limit applies to each step and
+ * catching up on several days is not cut short.
+ */
+export async function collectSweepEntities(shopId, { from, to, stepMs, client }) {
+  const whole = await collectEntitiesForPeriod(shopId, { from, to, includeRecentChanges: true, client });
+  if (!whole.truncated.length || to - from <= stepMs) return whole;
+  const entities = new Map();
+  const truncated = [];
+  for (let start = from.getTime(); start < to.getTime(); start += stepMs) {
+    const end = Math.min(start + stepMs, to.getTime());
+    const step = await collectEntitiesForPeriod(shopId, { from: new Date(start), to: new Date(end), includeRecentChanges: true, client });
+    for (const entity of step.entities) entities.set(`${entity.entityType}:${entity.entityId}`, entity);
+    truncated.push(...step.truncated);
+  }
+  return { entities: [...entities.values()], truncated };
+}
+
+/**
+ * Evaluate, for every recently active shop, whatever changed since its last sweep.
+ *
+ * @param {{ lookbackHours?: number, shopIds?: string[], shopLimit?: number, to?: Date | number | string, isRetry?: boolean }} payload
  */
 export async function runScheduledAssurance(payload = {}) {
   const lookbackHours = boundedInteger(payload.lookbackHours, DEFAULT_LOOKBACK_HOURS, 1, 24 * 30);
   const shopLimit = boundedInteger(payload.shopLimit, MAX_SHOPS_PER_JOB, 1, 5000);
   const to = new Date(payload.to ?? Date.now());
   if (!Number.isFinite(to.getTime())) throw new Error("Invalid assurance window end");
-  const from = new Date(to.getTime() - lookbackHours * 60 * 60 * 1000);
+  const stepMs = lookbackHours * HOUR_MS;
+  const usualFrom = new Date(to.getTime() - stepMs);
+  const earliest = new Date(to.getTime() - MAX_CATCH_UP_HOURS * HOUR_MS);
 
-  const shops = activeShopPages({ from, to, pageSize: shopLimit, shopIds: payload.shopIds });
+  const shops = activeShopPages({ from: earliest, to, pageSize: shopLimit, shopIds: payload.shopIds });
   let shopsConsidered = 0;
 
   const results = [];
@@ -119,7 +166,8 @@ export async function runScheduledAssurance(payload = {}) {
   for await (const shop of shops) {
     shopsConsidered += 1;
     try {
-      const { entities, truncated } = await collectEntitiesForPeriod(shop.id, { from, to, includeRecentChanges: true });
+      const from = await sweepStart(shop.id, { to, usualFrom, earliest, isRetry: Boolean(payload.isRetry) });
+      const { entities, truncated } = await collectSweepEntities(shop.id, { from, to, stepMs });
       if (!entities.length) {
         results.push({ shopId: shop.id, skipped: true, reason: "NO_ACTIVITY" });
         continue;
@@ -152,7 +200,8 @@ export async function runScheduledAssurance(payload = {}) {
 
   return {
     jobName: JOB_NAMES.RUN_SCHEDULED_ASSURANCE,
-    window: { from: from.toISOString(), to: to.toISOString(), lookbackHours },
+    // The usual window; a shop that had to catch up has its own periodFrom on its run.
+    window: { from: usualFrom.toISOString(), to: to.toISOString(), lookbackHours },
     shopsConsidered,
     complete: results.every((row) => row.skipped || row.status === "COMPLETED"),
     shopsPartial: results.filter((row) => row.status === "PARTIAL").length,
