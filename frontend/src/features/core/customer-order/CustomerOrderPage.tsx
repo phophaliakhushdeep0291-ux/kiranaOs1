@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAppLanguage, type TranslationKey } from "@/features/core/settings/i18n";
-import { translateCategory } from "@/features/core/settings/business-types";
+import { canonicalCategory, translateCategory } from "@/features/core/settings/business-types";
 import { useParams } from "wouter";
 import { guestWebsiteRedirect } from "./restaurant-website";
 import {
@@ -140,7 +140,7 @@ export default function CustomerOrderPage() {
   // A shop files its products under category KEYS ("main_course"), so a chip
   // that printed the stored value showed the shopkeeper's database to a
   // customer. The key still identifies the chip; only the words are translated.
-  const categoryKey = (product: CustomerCatalogProduct) => (product.category ?? "").trim().toLowerCase();
+  const categoryKey = (product: CustomerCatalogProduct) => canonicalCategory(product.category).toLowerCase();
   const categoryWords = useCallback(
     (product: CustomerCatalogProduct) => {
       const stored = (product.category ?? "").trim();

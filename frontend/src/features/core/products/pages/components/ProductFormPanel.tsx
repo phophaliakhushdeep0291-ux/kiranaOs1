@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Loader2, Package, Plus, Scale, ScanLine, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
-import { translateCategory, useBusinessType } from "@/features/core/settings/business-types";
+import { canonicalCategory, translateCategory, useBusinessType } from "@/features/core/settings/business-types";
 import { getShopWorkflow } from "@/features/core/settings/shop-workflows";
 import { useFeature } from "@/features/core/subscription";
 import { getLocalProductAliasSuggestions, splitProductAliases, uniqueProductAliases } from "@/features/core/products/product-reliability";
@@ -283,7 +283,8 @@ export function ProductFormPanel({
   const categories = useMemo(() => {
     const builtIn = def.categories.filter((category) => category !== "all");
     const names = new Map(builtIn.map((category) => [category.toLocaleLowerCase(), category]));
-    for (const category of activeCategoryNames(mergeCategories(cloudCategories, savedCategories))) {
+    for (const saved of activeCategoryNames(mergeCategories(cloudCategories, savedCategories))) {
+      const category = canonicalCategory(saved);
       if (!names.has(category.toLocaleLowerCase())) names.set(category.toLocaleLowerCase(), category);
     }
     return [...names.values()];
@@ -647,7 +648,7 @@ export function ProductFormPanel({
       }
       // Only a category this shop actually files things under: a lookup's own
       // wording would otherwise invent one nobody browses by.
-      const match = categories.find((row) => row.toLowerCase() === String(known.category ?? "").trim().toLowerCase());
+      const match = categories.find((row) => row.toLowerCase() === canonicalCategory(known.category).toLowerCase());
       if (match) fillBlank("category", match);
       // Pack size only while it is still the untouched default, so a size the shop
       // has already described is never replaced by a general-purpose answer.

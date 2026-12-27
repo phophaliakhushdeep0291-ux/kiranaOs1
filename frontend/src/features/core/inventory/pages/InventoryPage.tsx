@@ -82,7 +82,7 @@ import {
 import { PageShell, StatCard, StatsGrid, TradeFocusStrip } from "@/components/shared";
 import { offlineDB } from "@/lib/offline/db";
 import { ACTIVITY_EVENTS, trackEvent } from "@/lib/activity";
-import { translateCategory, useBusinessType } from "@/features/core/settings/business-types";
+import { canonicalCategory, translateCategory, useBusinessType } from "@/features/core/settings/business-types";
 import { getShopInventoryProfile, tradeFirstUnits } from "@/features/core/settings/shop-inventory";
 
 const UNITS = [
@@ -388,7 +388,7 @@ export default function InventoryPage() {
   const filterOptions = useMemo(() => ({
     // Sorted by the LABEL, not the stored key: a Hindi counter reading
     // "राशन, डेयरी, पेय" expects them alphabetical in its own script, not in English.
-    categories: [...new Set(allInventoryRows.map((item) => item.category?.trim()).filter(Boolean) as string[])]
+    categories: [...new Set(allInventoryRows.map((item) => canonicalCategory(item.category)).filter(Boolean) as string[])]
       .sort((a, b) => categoryLabel(a, t).localeCompare(categoryLabel(b, t))),
     brands: [...new Set(allInventoryRows.map((item) => item.brand?.trim()).filter(Boolean) as string[])].sort(),
     units: [...new Set(allInventoryRows.map((item) => inventoryUnitLabel(item).trim()).filter(Boolean))].sort(),
@@ -400,7 +400,7 @@ export default function InventoryPage() {
       // The translated category is in the haystack as well as the stored key:
       // the shop searches for the word it can see.
       .filter((item) => !q || [item.name, item.category, item.category ? categoryLabel(item.category, t) : "", item.brand, item.barcode, item.sku, ...(item.aliases ?? [])].filter(Boolean).join(" ").toLowerCase().includes(q))
-      .filter((item) => categoryFilter === "all" || item.category === categoryFilter)
+      .filter((item) => categoryFilter === "all" || canonicalCategory(item.category) === categoryFilter)
       .filter((item) => brandFilter === "all" || item.brand === brandFilter)
       .filter((item) => unitFilter === "all" || inventoryUnitLabel(item) === unitFilter)
       .filter((item) => {

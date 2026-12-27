@@ -30,6 +30,7 @@ export const billingHi: Record<keyof typeof billingEn, string> = {
   "billing.cart.guestItemProtected": "स्वीकृत QR आइटम · मूल मात्रा और हिस्सा सुरक्षित है",
   "billing.cart.unitOption": "{name} · ₹{price}",
   "billing.cart.pack": "पैक: {name}",
+  "billing.cart.size": "साइज़: {name}",
   "billing.cart.readScaleFor": "{name} का वजन कांटे से लें",
   "billing.cart.scaleReading": "पढ़ रहे हैं...",
   "billing.cart.useScale": "कांटा लगाएं",
@@ -468,7 +469,7 @@ export const billingHi: Record<keyof typeof billingEn, string> = {
   "billing.page.negativeStockDetail": "{product}: स्टॉक में {available} {unit}, बिक रहा {requested} {unit}। स्टॉक {after} {unit} हो जाएगा।",
 
   "billing.search.searchedBefore": "पहले खोजा",
-  "billing.search.packSizes": "{count} पैक साइज़",
+  "billing.search.packSizes": "{count} साइज़",
 
   "billing.bills.pendingSync": "{count} सिंक बाकी",
   "billing.bills.filters": "छांटें",

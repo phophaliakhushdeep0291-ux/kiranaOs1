@@ -1,6 +1,7 @@
 import { reportCalendarDay } from "@/features/core/reports/report-calendar";
 import { LocalDataUnavailable } from "@/features/core/sync/LocalDataUnavailable";
 import { roundMoney, formatMoney as fmt } from "@/lib/money";
+import { MissingCostNote } from "@/features/core/finance/components/MissingCostNote";
 import { buildDashboardStats, dashboardCashInDrawer, summariseDashboardPayments, dashboardHourlyChart, type DashboardStats } from "@/features/core/dashboard/financial-display";
 import { resolveBillPaymentMode } from "@/features/core/bills/payment-mode";
 import { useShopBillingWords } from "@/features/core/settings/shop-billing";
@@ -261,6 +262,9 @@ function buildDashboardSalesChart(period: DashboardPeriod, range: { from: string
 }
 
 // ─── shared prop types ────────────────────────────────────────────────────────
+
+/** The profit figure, or a dash when no sale has a cost price to work it out from. */
+const profitText = (dashboard: DashboardStats) => (dashboard.profitUnknown ? "—" : fmt(dashboard.grossProfit));
 
 type DrilldownType = "revenue" | "profit" | "collection";
 
@@ -747,7 +751,7 @@ function GeneralLayout({ businessType, dashboard, ownerReport, isLoading, lowSto
         </Link>
         {canViewProfit ? <KpiCard
           label={t("dashboard.kpi.profitEst")}
-          value={fmt(dashboard.grossProfit)}
+          value={profitText(dashboard)}
           delta={profitDelta}
           deltaLabel="vs yesterday"
           icon={<TrendingUp size={18} />}
@@ -769,6 +773,7 @@ function GeneralLayout({ businessType, dashboard, ownerReport, isLoading, lowSto
           />
         </Link>
       </div>
+      {canViewProfit ? <MissingCostNote products={dashboard.uncostedProducts} revenue={dashboard.uncostedRevenue} /> : null}
 
       {/* Sales, payments, and stock */}
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2 2xl:auto-rows-[clamp(270px,29dvh,390px)] 2xl:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.68fr)_minmax(320px,0.9fr)]">
@@ -1105,11 +1110,12 @@ function MobileGeneralDashboard({
           <Link href="/reports" className="inline-flex min-h-11 items-center gap-1 rounded-[12px] px-3 text-[12px] font-black text-[var(--brand)]">{t("dashboard.allReports")} <ChevronRight size={15} /></Link>
         </div>
         <div className="grid grid-cols-2 gap-2.5">
-          {canViewProfit ? <MobileHealthCard href="/reports" label={t("dashboard.kpi.grossProfit")} value={fmt(dashboard.grossProfit)} detail={t("dashboard.kpi.estimatedToday")} delta={profitDelta} icon={<TrendingUp size={18} />} tone="green" /> : null}
+          {canViewProfit ? <MobileHealthCard href="/reports" label={t("dashboard.kpi.grossProfit")} value={profitText(dashboard)} detail={t("dashboard.kpi.estimatedToday")} delta={profitDelta} icon={<TrendingUp size={18} />} tone="green" /> : null}
           <MobileHealthCard href="/customers?filter=udhar" label={t("dashboard.kpi.udharDue")} value={fmt(dashboard.totalOutstanding)} detail={t("dashboard.mobile.customerCount", { count: dashboard.outstandingCustomers.length })} delta={outstandingDelta} positiveIsBad icon={<AlertTriangle size={18} />} tone="red" />
           <MobileHealthCard href="/expenses" label={t("dashboard.kpi.expenses")} value={fmt(dashboard.expensesToday)} detail={t("dashboard.kpi.recordedToday")} delta={expenseDelta} positiveIsBad icon={<Wallet size={18} />} tone="amber" />
           <MobileHealthCard href="/inventory" label={t("dashboard.lowStock")} value={lowStockCount.toLocaleString("en-IN")} detail={lowStockCount > 0 ? t("dashboard.signal.itemsToReorder") : t("dashboard.signal.stockHealthy")} icon={<Package size={18} />} tone={lowStockCount > 0 ? "violet" : "green"} />
         </div>
+        {canViewProfit ? <MissingCostNote products={dashboard.uncostedProducts} revenue={dashboard.uncostedRevenue} className="mt-2.5" /> : null}
       </section>
 
       <div className="overflow-hidden rounded-[20px] border border-[#e1e9f3] bg-white shadow-[0_10px_28px_rgba(26,57,112,0.055)]">
@@ -1758,9 +1764,10 @@ function RestaurantLayout({ businessType, btDef, dashboard, ownerReport, isLoadi
       <StatsGrid className="mb-6" columns={canViewProfit ? 4 : 3}>
         <StatCard label={t(dbCfg.kpi.revenue)} value={fmt(dashboard.revenue)} description={`${dashboard.billCount} orders`} icon={<ChefHat size={20} aria-hidden="true" />} loading={isLoading} tone="green" data-testid="metric-revenue" role="button" tabIndex={0} className="cursor-pointer" onClick={() => openDrilldown("revenue")} onKeyDown={drilldownKeyHandler("revenue")} />
         <StatCard label={t("dashboard.kpi.ordersToday")} value={String(dashboard.billCount)} description={avgOrder > 0 ? `Avg ${fmt(avgOrder)} per order` : t("dashboard.restaurant.noOrders")} icon={<ReceiptText size={20} aria-hidden="true" />} loading={isLoading} tone="blue" />
-        {canViewProfit ? <StatCard label={t(dbCfg.kpi.profit)} value={fmt(dashboard.grossProfit)} description={`${Math.round(dashboard.grossMarginPct)}% margin`} icon={<TrendingUp size={20} aria-hidden="true" />} loading={isLoading} tone="amber" role="button" tabIndex={0} className="cursor-pointer" onClick={() => openDrilldown("profit")} onKeyDown={drilldownKeyHandler("profit")} /> : null}
+        {canViewProfit ? <StatCard label={t(dbCfg.kpi.profit)} value={profitText(dashboard)} description={dashboard.grossMarginPct === null ? t("finance.costNotSet") : t("dashboard.tile.marginPct", { percent: dashboard.grossMarginPct })} icon={<TrendingUp size={20} aria-hidden="true" />} loading={isLoading} tone="amber" role="button" tabIndex={0} className="cursor-pointer" onClick={() => openDrilldown("profit")} onKeyDown={drilldownKeyHandler("profit")} /> : null}
         <StatCard label={t(dbCfg.kpi.cash)} value={fmt(dashboard.cashCollected)} description={`Drawer ${fmt(cashInDrawer)}`} icon={<Wallet size={20} aria-hidden="true" />} loading={isLoading} tone="violet" role="button" tabIndex={0} className="cursor-pointer" onClick={() => openDrilldown("collection")} onKeyDown={drilldownKeyHandler("collection")} />
       </StatsGrid>
+      {canViewProfit ? <MissingCostNote products={dashboard.uncostedProducts} revenue={dashboard.uncostedRevenue} className="mb-6" /> : null}
 
       <AttentionStrip supplierDue={dashboard.supplierDue} purchaseDue={dashboard.purchaseDue} lowStockCount={lowStockCount} pendingSyncCount={pendingSyncCount} hasUnsyncedOperations={hasUnsyncedOperations} />
 
@@ -1848,7 +1855,7 @@ function TechnicalLayout({ businessType, btDef, dashboard, ownerReport, isLoadin
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">{t("dashboard.salesToday")}</p>
                 <p className="mt-1 font-display text-4xl font-black tracking-tight text-foreground">{fmt(dashboard.revenue)}</p>
-                {canViewProfit ? <p className="mt-1 text-xs text-muted-foreground">{t("dashboard.tile.grossMargin", { percent: Math.round(dashboard.grossMarginPct) })}</p> : null}
+                {canViewProfit ? <p className="mt-1 text-xs text-muted-foreground">{dashboard.grossMarginPct === null ? t("finance.costNotSet") : t("dashboard.tile.grossMargin", { percent: dashboard.grossMarginPct })}</p> : null}
               </div>
               <div className={`rounded-xl p-4 ring-1 ${dashboard.supplierDue > 0 ? "bg-rose-50 ring-rose-200/60 dark:bg-rose-950/30 dark:ring-rose-900" : "bg-muted/40 ring-black/[0.06]"}`}>
                 <p className={`text-xs font-bold uppercase tracking-widest ${dashboard.supplierDue > 0 ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"}`}>{t("dashboard.supplierDue")}</p>
@@ -1891,6 +1898,7 @@ function TechnicalLayout({ businessType, btDef, dashboard, ownerReport, isLoadin
 
       <ShopWorkflowPanel businessType={businessType} />
 
+      {canViewProfit ? <MissingCostNote products={dashboard.uncostedProducts} revenue={dashboard.uncostedRevenue} className="mb-6" /> : null}
       <StatsGrid className="mb-6">
         <StatCard label={t(dbCfg.kpi.revenue)} value={fmt(dashboard.revenue)} description={`${dashboard.billCount} bills · tap for details`} icon={<Wrench size={20} aria-hidden="true" />} loading={isLoading} tone="green" role="button" tabIndex={0} className="cursor-pointer" onClick={() => openDrilldown("revenue")} onKeyDown={drilldownKeyHandler("revenue")} />
         <StatCard label={t("dashboard.supplierDues")} value={dashboard.supplierDue > 0 ? fmt(dashboard.supplierDue) : t("dashboard.signal.clear")} description={dashboard.purchaseDue > 0 ? `Today due ${fmt(dashboard.purchaseDue)}` : t("dashboard.signal.noUrgentDue")} icon={<Truck size={20} aria-hidden="true" />} loading={isLoading} tone={dashboard.supplierDue > 0 ? "red" : "green"} />
@@ -2112,8 +2120,14 @@ function DashboardDrilldownDialog({
                     <p className="mt-1 text-xs text-muted-foreground">{t("dashboard.tile.productBreakdown", { qty: row.quantity.toLocaleString("en-IN"), revenue: fmt(row.revenue), cost: fmt(row.cost) })}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-bold text-emerald-700">{fmt(row.profit)}</p>
-                    <p className="text-xs text-muted-foreground">{t("dashboard.tile.marginPct", { percent: row.marginPct })}</p>
+                    {row.uncostedRevenue > 0 ? (
+                      <p className="text-xs font-bold text-amber-700">{t("finance.costNotSet")}</p>
+                    ) : (
+                      <>
+                        <p className="text-sm font-bold text-emerald-700">{fmt(row.profit)}</p>
+                        <p className="text-xs text-muted-foreground">{t("dashboard.tile.marginPct", { percent: row.marginPct })}</p>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

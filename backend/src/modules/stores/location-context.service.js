@@ -124,6 +124,29 @@ export async function getVariantLocationQuantity(client, shopId, location, produ
   return round2(Number(unit?.onHandQty ?? 0) - atBranches);
 }
 
+/**
+ * The batched twin of getVariantLocationQuantity: sellingUnitId -> own-unit count.
+ * `units` are the rows themselves, since the primary's share starts from onHandQty.
+ */
+export async function getVariantLocationQuantities(client, shopId, location, units) {
+  const held = new Map();
+  for (let at = 0; at < units.length; at += 1000) {
+    const rows = await client.locationStock.findMany({
+      where: {
+        shopId,
+        sellingUnitId: { in: units.slice(at, at + 1000).map((unit) => unit.id) },
+        ...(!location.isPrimary && { locationId: location.id }),
+      },
+      select: { sellingUnitId: true, stockBaseQty: true },
+    });
+    for (const row of rows) held.set(row.sellingUnitId, (held.get(row.sellingUnitId) ?? 0) + Number(row.stockBaseQty || 0));
+  }
+  return new Map(units.map((unit) => {
+    const atRows = held.get(unit.id) ?? 0;
+    return [unit.id, round2(location.isPrimary ? Number(unit.onHandQty ?? 0) - atRows : atRows)];
+  }));
+}
+
 export async function getLocationQuantity(client, shopId, location, product) {
   if (!location.isPrimary) {
     const row = await findLocationStockRow(client, { shopId, locationId: location.id, productId: product.id });
@@ -386,7 +409,7 @@ export async function setLocationInventory(client, { shopId, location, product, 
   // until it exists rather than silently desynchronise the two numbers.
   if (product?.packagingMode === "per_pack") {
     throw new AppError(
-      `"${product.name}" is counted per packaging, so its stock cannot be set as one total. Count each pack size instead.`,
+      `"${product.name}" is counted per packaging, so its stock cannot be set as one total. Count each size in Stock counts instead.`,
       400,
       "PACKAGING_STOCK_PATH_UNSUPPORTED",
     );

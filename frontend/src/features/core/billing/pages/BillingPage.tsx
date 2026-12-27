@@ -67,7 +67,7 @@ import { lookupGiftCard } from "@/features/core/gift-cards/api";
 import { backendTranscriptionErrorMessage, startBackendTranscription, type BackendTranscriptionSession } from "@/features/core/voice/backend-transcription";
 import { isScaleBillingUnit, readScaleViaHardwareBridge, scaleReadingToBillingQuantity, showCustomerDisplayViaHardwareBridge, type HardwareCustomerDisplayState } from "@/features/core/hardware/local-hardware-bridge";
 import { useAppLanguage } from "@/features/core/settings/i18n";
-import { translateCategory } from "@/features/core/settings/business-types";
+import { canonicalCategory, translateCategory } from "@/features/core/settings/business-types";
 import type { SpeechRecognitionLike } from "@/features/core/voice/voice-types";
 import { createOneShotRecognition, getSpeechRecognitionConstructor, speechRecognitionLocale } from "@/features/core/voice/voice-recognition";
 import { Loader2 } from "lucide-react";
@@ -679,7 +679,7 @@ export default function Billing() {
   const categories = useMemo(() => {
     const set = new Set<string>();
     allProducts.forEach((product) => {
-      const category = product.category?.trim();
+      const category = canonicalCategory(product.category);
       if (category) set.add(category);
     });
     // Ordered by the chip's WORDS, because the cut to fourteen decides which
@@ -714,7 +714,7 @@ export default function Billing() {
   const productSearchIndex = useMemo(() => allProducts.map((product) => ({
     product,
     searchText: productSearchText(product),
-    category: product.category ?? "",
+    category: canonicalCategory(product.category),
   })), [allProducts]);
 
 
@@ -770,9 +770,10 @@ export default function Billing() {
     filterRestored.current = true;
     const preferred = preferredFilterFor(personalization.data, "/billing");
     if (!preferred || preferred === "all") return;
-    // Stored lowercased by the aggregator; the product's own casing is what the
+    // Stored lowercased by the aggregator; the chip's own spelling is what the
     // filter compares against.
-    const match = categories.find((category) => category.toLowerCase() === preferred.toLowerCase());
+    const wanted = canonicalCategory(preferred).toLowerCase();
+    const match = categories.find((category) => category.toLowerCase() === wanted);
     if (match) setSelectedCategory(match);
   }, [personalization.data, categories]);
 

@@ -1,3 +1,4 @@
+import { canonicalCategory } from "@/features/core/settings/business-types";
 import { inventoryBaseQuantity, inventoryStockValue } from "@/features/core/inventory/stock-display";
 import { deleteProductLocalFirst } from "@/features/core/products/local-actions";
 import { isDeletedProduct } from "@/features/core/products/pages/product-pricing";
@@ -42,7 +43,7 @@ export function summariseBulkDelete(products: SelectedProduct[]): BulkDeleteSumm
   let stockValue = 0;
 
   for (const product of products) {
-    const category = String(product.category ?? "").trim() || "general";
+    const category = canonicalCategory(product.category) || "general";
     counts.set(category, (counts.get(category) ?? 0) + 1);
     if (inventoryBaseQuantity(product) > 0) {
       withStock += 1;

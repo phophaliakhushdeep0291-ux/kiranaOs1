@@ -20,7 +20,6 @@ import {
 import { hydratePurchaseHistoryFromSyncPull } from "@/features/core/sync/cloud-hydration";
 import { useAuth } from "@/features/core/auth/useAuth";
 import { deletePurchaseLocal, listSupplierPaymentsLocal, recordPurchasePaymentLocal, reverseSupplierPaymentLocal, updatePurchaseLocal } from "@/features/core/purchases/local-actions";
-import { movementBaseQty } from "@/features/core/purchases/sync-guards";
 import { recordPurchaseBatchLocalFirst } from "@/features/core/inventory/local-actions";
 import { createSupplierLocalFirst } from "@/features/core/suppliers/local-actions";
 import { offlineDB } from "@/lib/offline/db";
@@ -33,12 +32,12 @@ import { Fld } from "@/features/core/settings/ui";
 import { useBusinessTypeKey } from "@/features/core/settings/business-types";
 import { getShopPurchasesProfile } from "@/features/core/settings/shop-purchases";
 import { cn } from "@/lib/utils";
-import { fromBaseQty, productDisplayUnit } from "@/features/core/products/pages/product-pricing";
 import type { Product, Supplier } from "@/types/api";
 import { PurchaseOrdersPanel } from "@/features/core/purchases/components/PurchaseOrdersPanel";
 import { PurchaseWorkflow } from "@/features/core/purchases/components/PurchaseWorkflow";
 import { resolvePurchaseScan } from "@/features/core/purchases/purchase-barcode";
-import { needsPurchaseSize, purchaseLineSize, purchaseRowSize, purchaseSizes } from "@/features/core/purchases/purchase-size";
+import { collapsePurchaseMovements, purchaseLineDetail, purchaseRowLines, type PurchaseLineDetail } from "@/features/core/purchases/purchase-row-lines";
+import { needsPurchaseSize, purchaseLineSize, purchaseSizes } from "@/features/core/purchases/purchase-size";
 import { inventoryPackUnitCost } from "@/features/core/inventory/stock-display";
 import { extractPurchaseInvoice, type PurchaseInvoiceDraft } from "@/features/core/purchases/invoice-ocr-api";
 import { ACTIVITY_EVENTS, trackEvent } from "@/lib/activity";
@@ -163,7 +162,7 @@ export default function PurchaseBillsPage() {
   const [movements, setMovements] = useState<MovementRow[]>([]);
   const [panelOpen, setPanelOpen] = useState(false);
   const [editingRow, setEditingRow] = useState<SupplierDueRow | null>(null);
-  const [editLine, setEditLine] = useState<{ unit: string; qty: number } | null>(null);
+  const [editLine, setEditLine] = useState<PurchaseLineDetail | null>(null);
   const [payingRow, setPayingRow] = useState<SupplierDueRow | null>(null);
   const [deletingRow, setDeletingRow] = useState<SupplierDueRow | null>(null);
   const [editOwnerPin, setEditOwnerPin] = useState("");
@@ -321,111 +320,39 @@ export default function PurchaseBillsPage() {
 
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
-  // Quantity for a purchase line, converted from base units (g/ml) to the product's display unit
-  // so we show "5 litre" not "5000". Movements store quantity in base units.
-  const movementDisplayQty = useCallback((m: MovementRow) => {
-    const baseQty = Math.abs(movementBaseQty(m));
-    if (baseQty <= 0) return 0;
-    const product = productById.get(String((m as Record<string, unknown>).productId ?? (m as Record<string, unknown>).product_id ?? ""));
-    return product ? fromBaseQty(baseQty, productDisplayUnit(product)) : baseQty;
-  }, [productById]);
-
-  const purchaseKey = (invoice: unknown, supplier: unknown) =>
-    `${String(invoice ?? "").trim().toLowerCase()}|${String(supplier ?? "").trim().toLowerCase()}`;
-
-  // A single purchase line often exists as several movement rows (a pending local row + the synced
-  // / hydrated copy, and they can diverge after an edit). Collapse to one row per
-  // invoice+supplier+product (and size, where sizes are counted apart), preferring a non-zero quantity and then the most recently updated —
-  // so totals aren't double-counted and an edited quantity wins over its stale copy.
-  const purchaseMovements = useMemo(() => {
-    const baseOf = (m: MovementRow) => Math.abs(movementBaseQty(m));
-    const tsOf = (m: MovementRow) => {
-      const r = m as Record<string, unknown>;
-      return new Date(String(r.updatedAt ?? r.updated_at ?? r.createdAt ?? r.created_at ?? 0)).getTime() || 0;
-    };
-    // The till names a size by its code and the server by its id; one name for both.
-    const sizeOf = (row: Record<string, unknown>) => {
-      const size = purchaseRowSize(row);
-      const sizes = purchaseSizes(productById.get(String(row.productId ?? row.product_id ?? "")));
-      return sizes.find((unit) => unit.unitCode.toLowerCase() === size.code || String(unit.id ?? "").toLowerCase() === size.id)?.unitCode ?? "";
-    };
-    const byLine = new Map<string, MovementRow>();
-    for (const m of movements) {
-      if (String(m.action ?? m.type ?? "").toLowerCase() !== "purchase") continue;
-      const row = m as Record<string, unknown>;
-      const key = [
-        String(row.invoiceNumber ?? row.invoice_number ?? "").trim().toLowerCase(),
-        String(row.supplierName ?? row.supplier_name ?? row.supplierId ?? "").trim().toLowerCase(),
-        String(row.productId ?? row.product_id ?? row.productName ?? "").trim().toLowerCase(),
-        sizeOf(row),
-      ].join("|");
-      const existing = byLine.get(key);
-      if (!existing) { byLine.set(key, m); continue; }
-      // prefer non-zero qty, then the most recently updated row
-      const pick = (baseOf(m) > 0) !== (baseOf(existing) > 0)
-        ? (baseOf(m) > 0 ? m : existing)
-        : (tsOf(m) >= tsOf(existing) ? m : existing);
-      byLine.set(key, pick);
-    }
-    return [...byLine.values()];
-  }, [movements, productById]);
-
-  // Map a purchase quantity by every identity key AND by an invoice+supplier business key. The
-  // displayed rows are SupplierDueRows whose id is the purchase_bill id once synced (≠ movement
-  // id), so an id-only lookup left the Items column blank after the first sync.
-  const itemsByKey = useMemo(() => {
-    const byId = new Map<string, number>();
-    const byKey = new Map<string, number>();
-    for (const m of purchaseMovements) {
-      const qty = movementDisplayQty(m);
-      if (qty <= 0) continue;
-      const row = m as Record<string, unknown>;
-      for (const id of [row.id, row.server_id, row.local_id]) { const k = String(id ?? ""); if (k) byId.set(k, qty); }
-      const bizKey = purchaseKey(row.invoiceNumber ?? row.invoice_number, row.supplierName ?? row.supplier_name);
-      if (bizKey !== "|") byKey.set(bizKey, (byKey.get(bizKey) ?? 0) + qty);
-    }
-    return { byId, byKey };
-  }, [purchaseMovements, movementDisplayQty]);
+  const rowLines = useMemo(() => purchaseRowLines(rows, movements, productById), [rows, movements, productById]);
 
   const rowItems = useCallback((row: SupplierDueRow): number | null => {
-    const direct = itemsByKey.byId.get(row.id);
-    if (direct != null) return direct;
-    const byKey = itemsByKey.byKey.get(purchaseKey(row.invoiceNumber === "-" ? "" : row.invoiceNumber, row.supplierName));
-    return byKey ?? null;
-  }, [itemsByKey]);
+    const lines = rowLines.get(row.id) ?? [];
+    return lines.length ? lines.reduce((sum, line) => sum + line.qty, 0) : null;
+  }, [rowLines]);
 
-  // The single purchased line for a row, when the bill has exactly one product in one size — only
-  // then can we unambiguously edit "the quantity". Returns null for any other bill (qty edit hidden).
-  const rowPurchaseLine = useCallback((row: SupplierDueRow): { unit: string; qty: number } | null => {
-    const mine = purchaseMovements.filter((m) => {
-      const r = m as Record<string, unknown>;
-      if ([r.id, r.server_id, r.local_id].map((x) => String(x ?? "")).includes(row.id)) return true;
-      return purchaseKey(r.invoiceNumber ?? r.invoice_number, r.supplierName ?? r.supplier_name)
-        === purchaseKey(row.invoiceNumber === "-" ? "" : row.invoiceNumber, row.supplierName);
-    });
-    const productIds = new Set(mine.map((m) => {
-      const r = m as Record<string, unknown>;
-      return String(r.productId ?? r.product_id ?? r.productName ?? "");
-    }));
-    if (mine.length === 0 || productIds.size !== 1 || new Set(mine.map((m) => purchaseRowSize(m).code || purchaseRowSize(m).id)).size !== 1) return null;
-    const m = mine[0] as Record<string, unknown>;
-    const product = productById.get(String(m.productId ?? m.product_id ?? ""));
-    const unit = product ? productDisplayUnit(product) : String(m.unit ?? "piece");
-    return { unit, qty: movementDisplayQty(mine[0]) };
-  }, [purchaseMovements, productById, movementDisplayQty]);
+  // The single line behind a row. Only then is "the quantity" unambiguous to edit.
+  const rowPurchaseLine = useCallback((row: SupplierDueRow) => {
+    const lines = rowLines.get(row.id) ?? [];
+    return lines.length === 1 && lines[0].qty > 0 ? lines[0] : null;
+  }, [rowLines]);
+
+  // Rows of one invoice share its number, supplier, date and often its amount. What was
+  // bought, and in which size, is what tells them apart.
+  const rowLineName = (row: SupplierDueRow) => {
+    const [line, ...others] = rowLines.get(row.id) ?? [];
+    if (!line?.name) return null;
+    const name = line.size ? `${line.name} · ${line.size}` : line.name;
+    return others.length ? t("purchases.lineAndMore", { name, count: others.length }) : name;
+  };
 
   const mostPurchased = useMemo(() => {
     const agg = new Map<string, { name: string; qty: number }>();
-    for (const m of purchaseMovements) {
-      if (!m.productName) continue;
-      const key = String((m as Record<string, unknown>).productId ?? m.productName);
-      const cur = agg.get(key) ?? { name: m.productName, qty: 0 };
-      cur.qty += movementDisplayQty(m);
-      agg.set(key, cur);
+    for (const line of collapsePurchaseMovements(movements, productById).map((row) => purchaseLineDetail(row, productById))) {
+      if (!line.name) continue;
+      const cur = agg.get(line.productId) ?? { name: line.name, qty: 0 };
+      cur.qty += line.qty;
+      agg.set(line.productId, cur);
     }
     const top = [...agg.values()].sort((a, b) => b.qty - a.qty)[0];
     return top && top.qty > 0 ? top : null;
-  }, [purchaseMovements, movementDisplayQty]);
+  }, [movements, productById]);
 
   const topSuppliers = useMemo(() => {
     const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
@@ -719,6 +646,7 @@ export default function PurchaseBillsPage() {
                           <p className="truncate text-[14px] font-extrabold text-[var(--brand-ink)]">{row.invoiceNumber === "-" ? "Local purchase" : row.invoiceNumber}</p>
                           <p className="mt-1 truncate text-xs font-bold text-[#344668]">{row.supplierName}</p>
                           <p className="mt-0.5 text-[11px] font-medium text-[#71809b]">{safeDate(row.date)} • {rowItems(row) ?? 0} items</p>
+                          {rowLineName(row) && <p className="mt-0.5 text-[11px] font-semibold text-[#52627e]">{rowLineName(row)}</p>}
                         </div>
                         <div className="text-right">
                           <p className="text-[15px] font-black text-[var(--brand-ink)]">{fmt(row.amount)}</p>
@@ -772,7 +700,7 @@ export default function PurchaseBillsPage() {
                         <tr key={`${row.source}:${row.id}`} className={i < pageRows.length - 1 ? "border-b border-[#eef2f8]" : ""}>
                           <td className="px-4 py-3">
                             <p className="font-bold text-[var(--brand-ink)]">{row.invoiceNumber === "-" ? "Local purchase" : row.invoiceNumber}</p>
-                            <p className="text-[10px] text-[#94a3b8]">{row.source === "purchase_bill" ? "Purchase bill" : "Inventory movement"}</p>
+                            {rowLineName(row) && <p className="text-[11px] text-[#64748b]">{rowLineName(row)}</p>}
                           </td>
                           <td className="px-4 py-3 font-semibold text-[#344668]">{row.supplierName}</td>
                           <td className="whitespace-nowrap px-4 py-3 text-[#52627e]">{safeDate(row.date)}</td>
@@ -943,7 +871,7 @@ export default function PurchaseBillsPage() {
               <div>
                 <Label>Quantity ({editLine.unit})</Label>
                 <Input type="number" min="0" step="any" className="mt-1" value={purchaseForm.quantity} onChange={(event) => setPurchaseForm((current) => ({ ...current, quantity: event.target.value }))} />
-                <p className="mt-1 text-[11px] text-[#94a3b8]">Changing this adjusts the product's stock by the difference.</p>
+                <p className="mt-1 text-[11px] text-[#94a3b8]">{t(editLine.size ? "purchases.editQtySizeHelp" : "purchases.editQtyHelp", { size: editLine.size ?? "" })}</p>
               </div>
             )}
             <div>

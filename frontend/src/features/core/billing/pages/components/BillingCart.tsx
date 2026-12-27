@@ -207,7 +207,7 @@ function CartRow({
           </select>
         ) : item.sellingUnit ? (
           <p className="mt-1 inline-flex max-w-full items-center rounded-md border border-[#dfe8f5] bg-[var(--brand-softer)] px-1.5 py-1 text-[10px] font-bold text-[#585E76]">
-            {t("billing.cart.pack", { name: item.sellingUnit.name })}
+            {t(item.sellingUnit.variantValue1 ? "billing.cart.size" : "billing.cart.pack", { name: item.sellingUnit.name })}
           </p>
         ) : null}
         {canReadScale ? (

@@ -1842,6 +1842,8 @@ export interface MenuDish {
   menuSortOrder: number;
   /** A dish cooked to order has no stock of its own — the ingredients are the stock. */
   hasRecipe: boolean;
+  /** Used in recipes and given no course, so guests are not offered it. Absent from an older server. */
+  kitchenIngredient?: boolean;
   portionsLeft: number | null;
   stockBaseQty: number;
   /**

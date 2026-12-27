@@ -12,7 +12,7 @@ import { isDeletedProduct } from "@/features/core/products/pages/product-pricing
 import { descendantIds, loadCategories, mergeCategories, newCategoryId, saveCategories, type ShopCategory } from "@/features/core/inventory/category-store";
 import { useSettingsPrefs } from "@/features/core/settings/use-settings-prefs";
 import { useAppLanguage } from "@/features/core/settings/i18n";
-import { translateCategory } from "@/features/core/settings/business-types";
+import { canonicalCategory, sameCategory, translateCategory } from "@/features/core/settings/business-types";
 
 const ROWS_PER_PAGE = 10;
 
@@ -53,7 +53,7 @@ export default function CategoriesPage() {
         return;
       }
       if (!products.data) return; // wait for products to seed from
-      const names = [...new Set(productList.map((p) => (p.category ?? "general").trim() || "general"))];
+      const names = [...new Set(productList.map((p) => canonicalCategory(p.category) || "general"))];
       const now = new Date().toISOString();
       const seeded: ShopCategory[] = names.map((name) => ({ id: newCategoryId(), name, parentId: null, status: "active", createdAt: now, updatedAt: now, deletedAt: null }));
       setCats(seeded);
@@ -77,6 +77,11 @@ export default function CategoriesPage() {
     });
   }, [patchSettings, prefs.categories]);
 
+  /** The record itself and any other live record that is the same category. */
+  function twinIds(category: ShopCategory) {
+    return new Set(cats.filter((c) => c.id === category.id || (!c.deletedAt && sameCategory(c.name, category.name))).map((c) => c.id));
+  }
+
   function persist(next: ShopCategory[]) {
     setCats(next);
     void saveCategories(next);
@@ -88,11 +93,18 @@ export default function CategoriesPage() {
   const label = (name: string) => translateCategory(name, t);
 
   function productCount(name: string) {
-    const n = name.trim().toLowerCase();
-    return productList.filter((p) => ((p.category ?? "general").trim().toLowerCase()) === n).length;
+    return productList.filter((p) => sameCategory(p.category || "general", name)).length;
   }
-  const visibleCats = useMemo(() => cats.filter((category) => !category.deletedAt), [cats]);
-  const nameById = useMemo(() => new Map(visibleCats.map((c) => [c.id, c.name])), [visibleCats]);
+  // "Men" and "men" are one category saved under two spellings, so only one row
+  // is shown for them; every change below is made to all of its spellings.
+  const visibleCats = useMemo(() => {
+    const shown: ShopCategory[] = [];
+    for (const category of cats) {
+      if (!category.deletedAt && !shown.some((row) => sameCategory(row.name, category.name))) shown.push(category);
+    }
+    return shown;
+  }, [cats]);
+  const nameById = useMemo(() => new Map(cats.filter((c) => !c.deletedAt).map((c) => [c.id, c.name])), [cats]);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -125,10 +137,16 @@ export default function CategoriesPage() {
   function saveCategory(values: { name: string; parentId: string | null; status: "active" | "inactive" }) {
     const name = values.name.trim();
     if (!name) { toast({ title: t("inventory.categories.nameRequired"), variant: "destructive" }); return; }
-    const dupe = visibleCats.find((c) => c.name.trim().toLowerCase() === name.toLowerCase() && c.id !== editing?.id);
+    const dupe = visibleCats.find((c) => sameCategory(c.name, name) && c.id !== editing?.id);
     if (dupe) { toast({ title: t("inventory.categories.exists"), variant: "destructive" }); return; }
     if (editing) {
-      persist(cats.map((c) => (c.id === editing.id ? { ...c, name, parentId: values.parentId, status: values.status, updatedAt: new Date().toISOString() } : c)));
+      const now = new Date().toISOString();
+      const twins = twinIds(editing);
+      persist(cats.map((c) => {
+        if (c.id === editing.id) return { ...c, name, parentId: values.parentId, status: values.status, updatedAt: now };
+        if (twins.has(c.id)) return { ...c, deletedAt: now, updatedAt: now };
+        return c.parentId && twins.has(c.parentId) ? { ...c, parentId: editing.id, updatedAt: now } : c;
+      }));
       toast({ title: t("inventory.categories.updated") });
     } else {
       const now = new Date().toISOString();
@@ -139,14 +157,17 @@ export default function CategoriesPage() {
   }
 
   function toggleStatus(c: ShopCategory) {
-    persist(cats.map((x) => (x.id === c.id ? { ...x, status: x.status === "active" ? "inactive" : "active", updatedAt: new Date().toISOString() } : x)));
+    const twins = twinIds(c);
+    const status = c.status === "active" ? "inactive" : "active";
+    persist(cats.map((x) => (twins.has(x.id) ? { ...x, status, updatedAt: new Date().toISOString() } : x)));
   }
   function removeCategory(c: ShopCategory) {
     // Keep a tombstone so another device cannot resurrect a deleted category.
     const now = new Date().toISOString();
-    persist(cats.map((x) => x.id === c.id
+    const twins = twinIds(c);
+    persist(cats.map((x) => twins.has(x.id)
       ? { ...x, deletedAt: now, updatedAt: now }
-      : x.parentId === c.id ? { ...x, parentId: null, updatedAt: now } : x));
+      : x.parentId && twins.has(x.parentId) ? { ...x, parentId: null, updatedAt: now } : x));
     toast({ title: t("inventory.categories.deleted") });
   }
 

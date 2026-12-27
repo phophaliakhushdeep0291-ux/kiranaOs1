@@ -35,6 +35,7 @@ export const billingEn = {
   "billing.cart.guestItemProtected": "Accepted QR item · original quantity and portion protected",
   "billing.cart.unitOption": "{name} · Rs {price}",
   "billing.cart.pack": "Pack: {name}",
+  "billing.cart.size": "Size: {name}",
   "billing.cart.readScaleFor": "Read scale for {name}",
   "billing.cart.scaleReading": "Reading...",
   "billing.cart.useScale": "Use scale",
@@ -492,7 +493,7 @@ export const billingEn = {
   "billing.search.searchedBefore": "Searched before",
   // Not caught by the hardcoded-string check (interpolation hides it from the JSX-text
   // regex), but it sits on every product tile on the busiest screen in the app.
-  "billing.search.packSizes": "{count} pack sizes",
+  "billing.search.packSizes": "{count} sizes",
 
   // Batch picker — shown while choosing which lot of a batched item is being sold.
   // The aria-label and the two duration strings are invisible to the hardcoded-string

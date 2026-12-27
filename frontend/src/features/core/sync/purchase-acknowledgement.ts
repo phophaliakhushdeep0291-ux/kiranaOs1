@@ -2,6 +2,7 @@ import { dexieDB, rowMatchesCurrentScope, type PendingSyncEvent } from "@/lib/of
 import { nowIso } from "@/lib/offline/context";
 import { roundMoney } from "@/lib/money";
 import { isLocalPurchaseOverride, serverPurchaseMoney } from "@/features/core/purchases/sync-guards";
+import { moveSizeStock } from "@/features/core/purchases/size-stock";
 import { isRecord } from "@/features/core/sync/sync-types";
 
 /** Operations whose optimistic purchase/stock rows are released once they settle. */
@@ -12,6 +13,7 @@ const MARKERS = [
   "local_purchase_action", "localPurchaseAction", "local_purchase_override_at", "localPurchaseOverrideAt",
   "local_purchase_previous_keys", "localPurchasePreviousKeys", "local_purchase_operation_id", "local_purchase_operations",
   "local_purchase_base", "local_purchase_base_version", "local_purchase_stock_at", "local_purchase_stock_delta",
+  "local_purchase_stock_size", "local_purchase_stock_size_delta",
 ];
 const TABLES = ["purchase_bills", "inventory_movements"] as const;
 type PurchaseTable = typeof TABLES[number];
@@ -66,7 +68,10 @@ async function returnStock(row: Row): Promise<void> {
   const product = await dexieDB.products.filter((item) => rowMatchesCurrentScope(item) && identities(item).includes(productId)).first();
   if (product?.updated_at !== row.local_purchase_stock_at) return;
   const now = nowIso();
-  await dexieDB.products.put({ ...product, stockBaseQty: roundMoney(Number(product.stockBaseQty) - Number(row.local_purchase_stock_delta)), updatedAt: now, updated_at: now });
+  const sizes = row.local_purchase_stock_size
+    ? { sellingUnits: moveSizeStock(product.sellingUnits, String(row.local_purchase_stock_size), -Number(row.local_purchase_stock_size_delta)) }
+    : {};
+  await dexieDB.products.put({ ...product, ...sizes, stockBaseQty: roundMoney(Number(product.stockBaseQty) - Number(row.local_purchase_stock_delta)), updatedAt: now, updated_at: now });
 }
 
 /** A purchase operation updates two local projections as well as its primary entity.

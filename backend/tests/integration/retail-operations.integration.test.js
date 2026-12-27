@@ -1804,8 +1804,12 @@ if (ctx.skip) {
       assert.equal(invoiceLine.sgst, 0);
 
       const missingHsnProduct = await createProduct(ctx.db, tenant.shop.id, { name: "Unclassified Snack", category: "snacks", hsn: null, gstRate: 0 });
+      // Same shelf, saved under the words instead of the key: one row, one assignment.
+      const otherSpelling = await createProduct(ctx.db, tenant.shop.id, { name: "Starter Snack", category: " Snacks", hsn: null, gstRate: 0 });
       const hsnBefore = assertSuccess(await ctx.get("/api/compliance/hsn-summary", { token: auth.accessToken }));
-      assert.equal(hsnBefore.categories.find((row) => row.category === "snacks").missingHsn, 1);
+      const snackRows = hsnBefore.categories.filter((row) => row.category.toLowerCase() === "snacks");
+      assert.equal(snackRows.length, 1);
+      assert.equal(snackRows[0].missingHsn, 2);
       await ctx.db.$executeRawUnsafe(`
         CREATE TRIGGER force_hsn_assignment_audit_failure
         BEFORE INSERT ON AuditLog
@@ -1832,7 +1836,8 @@ if (ctx.skip) {
         ownerPin: tenant.ownerPin,
         body: { category: "snacks", hsn: "2106", gstRate: 12 },
       }));
-      assert.equal(assigned.updatedProducts, 1);
+      assert.equal(assigned.updatedProducts, 2);
+      assert.equal((await ctx.db.product.findUnique({ where: { id: otherSpelling.id } })).hsn, "2106");
       const classified = await ctx.db.product.findUnique({ where: { id: missingHsnProduct.id } });
       assert.equal(classified.hsn, "2106");
       assert.equal(classified.gstRate, 12);

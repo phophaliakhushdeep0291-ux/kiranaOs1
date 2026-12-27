@@ -79,7 +79,7 @@ import { offlineDB } from "@/lib/offline/db";
 import { useAppLanguage } from "@/features/core/settings/i18n";
 import { useAuth } from "@/features/core/auth/useAuth";
 import { TradeFocusStrip } from "@/components/shared";
-import { translateCategory, useBusinessTypeKey } from "@/features/core/settings/business-types";
+import { canonicalCategory, translateCategory, useBusinessTypeKey } from "@/features/core/settings/business-types";
 import { getShopProductsProfile } from "@/features/core/settings/shop-products";
 
 const ROWS_PER_PAGE_OPTIONS = [10, 25, 50];
@@ -287,7 +287,7 @@ export default function ProductsPage() {
   const searchIndex = useMemo(() => createProductSearchIndex(productRows), [productRows]);
   const rows = useMemo(() => searchIndex.search(debouncedSearch, (product) => {
     if (isDeletedProduct(product)) return false;
-    if (category !== "all" && (product.category ?? "general") !== category) return false;
+    if (category !== "all" && (canonicalCategory(product.category) || "general") !== category) return false;
     if (statusFilter !== "all" && (statusFilter === "active" ? isInactiveProduct(product) : !isInactiveProduct(product))) return false;
     if (typeFilter !== "all" && (typeFilter === "loose" ? !product.isLooseItem : !!product.isLooseItem)) return false;
     if (stockFilter === "all") return true;
@@ -307,7 +307,7 @@ export default function ProductsPage() {
   const stats = useMemo(() => {
     const all = productRows.filter((product) => !isDeletedProduct(product));
     const categories = new Set<string>();
-    all.forEach((product) => categories.add((product.category ?? "general").trim() || "general"));
+    all.forEach((product) => categories.add(canonicalCategory(product.category) || "general"));
     return {
       total: all.length,
       lowStock: all.filter((p) => isLowStock(p) && Number(p.stockBaseQty ?? 0) > 0).length,
@@ -328,7 +328,7 @@ export default function ProductsPage() {
     productRows
       .filter((product) => !isDeletedProduct(product))
       .forEach((product) => {
-        const value = (product.category ?? "").trim();
+        const value = canonicalCategory(product.category);
         if (value) used.add(value);
       });
     const defaults = CATEGORIES.filter((item) => item !== "all");

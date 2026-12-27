@@ -1,3 +1,4 @@
+import { roundMoney } from "@/lib/money";
 import { ApiClientError, apiRequest, buildQuery, isBrowserOnline, isRecoverableNetworkError } from "@/lib/api/http";
 import { instantCacheUpdatedAt, readIndexedRecentCache, readInstantCache, writeInstantCache } from "@/lib/offline/instant-cache";
 import { safeRandomUUID } from "@/lib/safe-uuid";
@@ -61,6 +62,14 @@ export interface StockCountLine {
   expectedBaseQty: number | null;
   countedBaseQty: number | null;
   varianceBaseQty: number | null;
+  /**
+   * Set when the product keeps its own stock per size: this line is ONE size, and
+   * the unit quantities are its own pieces. Empty or absent on an ordinary line.
+   */
+  sellingUnitCode?: string;
+  sellingUnitName?: string | null;
+  expectedUnitQty?: number | null;
+  countedUnitQty?: number | null;
   reason?: string | null;
   countedAt?: string | null;
 }
@@ -79,13 +88,11 @@ export interface StockCountSession {
   cancelledAt?: string | null;
   lines: StockCountLine[];
   /**
-   * Products left out because they are counted per pack size.
+   * Products left out because they keep stock per size and have no size to count.
    *
-   * A count line holds one total for the product, which says nothing about how
-   * many of each pack are on the shelf, so those products cannot take part. Sent
-   * on the create response only — it describes this selection, not the stored
-   * count — and the shop needs it before it walks the aisle looking for a product
-   * that is not on the list.
+   * Sent on the create response only — it describes this selection, not the
+   * stored count — and the shop needs it before it walks the aisle looking for a
+   * product that is not on the list.
    */
   excludedPerPackProducts?: Array<{ id: string; name: string }>;
   summary: {
@@ -151,7 +158,31 @@ export async function createStockCount(data: { name: string; blindCount: boolean
   return cacheStockCountSession(await apiRequest<StockCountSession>("/inventory/counts", { method: "POST", body: JSON.stringify(data) }));
 }
 
-export async function updateStockCountLines(id: string, lines: Array<{ productId: string; countedBaseQty: number; reason?: string }>) {
+export interface StockCountLineInput {
+  productId: string;
+  countedBaseQty?: number;
+  sellingUnitCode?: string;
+  countedUnitQty?: number;
+  reason?: string;
+}
+
+/** What a person counts on this line: pieces of its size, or the product's base units. */
+export function stockCountLineFigures(line: StockCountLine) {
+  if (!line.sellingUnitCode) return { expected: line.expectedBaseQty, counted: line.countedBaseQty, variance: line.varianceBaseQty };
+  const expected = line.expectedUnitQty ?? null;
+  const counted = line.countedUnitQty ?? null;
+  return { expected, counted, variance: expected === null || counted === null ? null : roundMoney(counted - expected) };
+}
+
+export function stockCountLineInput(line: StockCountLine, counted: number, reason: string): StockCountLineInput {
+  return {
+    productId: line.productId,
+    ...(line.sellingUnitCode ? { sellingUnitCode: line.sellingUnitCode, countedUnitQty: counted } : { countedBaseQty: counted }),
+    ...(reason.trim() ? { reason: reason.trim() } : {}),
+  };
+}
+
+export async function updateStockCountLines(id: string, lines: StockCountLineInput[]) {
   return cacheStockCountSession(await apiRequest<StockCountSession>(`/inventory/counts/${id}/lines`, { method: "PATCH", body: JSON.stringify({ lines }) }));
 }
 
