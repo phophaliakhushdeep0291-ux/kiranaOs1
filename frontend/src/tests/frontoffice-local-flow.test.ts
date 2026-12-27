@@ -82,6 +82,8 @@ vi.mock("@/lib/offline/instant-cache", () => ({
   }),
 }));
 
+import { createSaleReturnLocalFirst } from "@/features/core/returns/local-actions";
+import { replacementIsCurrent, returnProducts, returnProductKey, replacementTotal } from "@/features/core/returns/return-products";
 import { createBillLocalFirst } from "@/features/core/billing/local-actions";
 vi.mock("@/features/core/settings/api", () => ({ verifyOwnerPin: vi.fn(async () => ({ valid: true })) }));
 import { verifyOwnerPin } from "@/features/core/settings/api";
@@ -213,6 +215,102 @@ describe("front office local-first cashier flow", () => {
     vi.clearAllMocks();
     dbState.idCounter = 0;
     seedFrontOffice();
+  });
+
+  function shirtChoices() {
+    const shirt: Product = {
+      id: "shirt", name: "Blue shirt", defaultPricePerRateUnit: 500, gstRate: 5, baseUnit: "piece",
+      stockBaseQty: 5, packagingMode: "per_pack",
+      sellingUnits: ["S", "L", "XL"].map((size, i) => ({
+        id: "blue-" + size, name: size, unitType: "piece", unitCode: size, defaultPrice: 500 + i * 100,
+        isDefault: i === 0, isActive: i !== 2, conversionToBase: 1, onHandQty: [3, 2, 0][i],
+      })),
+    };
+    dbState.committed.products = [{ ...shirt }];
+    dbState.instant.products = [shirt];
+    return returnProducts([shirt]);
+  }
+
+  it("exchanges S for L offline, with separate size counts, prices and exact replacement tender", async () => {
+    const choices = shirtChoices();
+    expect(choices.map(item => item.sellingUnitCode)).toEqual(["S", "L"]);
+    expect(new Set(choices.map(returnProductKey)).size).toBe(2);
+    const [small, large] = choices;
+    const returned = await createSaleReturnLocalFirst({
+      items: [{ ...small, quantity: 1 }], gstMode: "exclusive", refundMode: "cash", ownerPin: "1234",
+    });
+    const items = [{ ...large, quantity: 1 }];
+    const replacement = replacementTotal(items, "exclusive");
+    expect(replacementTotal(items, "inclusive")).toBe(600);
+    expect(replacementTotal(items, "none")).toBe(600);
+    expect(replacement).toBe(630);
+    const sale = await createBillLocalFirst({
+      billType: BillInputBillType.normal_sale, gstMode: "exclusive", items,
+      payments: [{ mode: BillPaymentMode.cash, amount: replacement }],
+    });
+    expect(returned.grandTotal).toBe(-525);
+    expect(sale.grandTotal).toBe(630);
+    expect(rows("payments").reduce((sum, row) => sum + Number(row.amount), 0)).toBe(105);
+    expect(rows("products")[0]).toMatchObject({
+      stockBaseQty: 5, sellingUnits: [{ onHandQty: 4 }, { onHandQty: 1 }, { onHandQty: 0 }],
+    });
+    expect(rows("bill_items").map(row => row.sellingUnitId)).toEqual(["blue-S", "blue-L"]);
+    expect(rows("sync_outbox").find(row => row.operation_type === "CREATE_BILL")?.payload).toMatchObject({
+      items: [{ sellingUnitId: "blue-L", sellingUnitCode: "L", conversionToBase: 1 }],
+    });
+  });
+
+  it("catches size and price changes before the refund half of an exchange", () => {
+    const [small, large] = shirtChoices();
+    expect(replacementIsCurrent(large, [small, large])).toBe(true);
+    expect(replacementIsCurrent(large, [small])).toBe(false);
+    expect(replacementIsCurrent(large, [{ ...large, ratePerRateUnit: 650 }])).toBe(false);
+    expect(replacementIsCurrent(large, [{ ...large, conversionToBase: 2 }])).toBe(false);
+  });
+
+  it("rejects a retired size before writing a local receipt or a standalone refund", async () => {
+    const [small] = shirtChoices();
+    const items = [{ ...small, sellingUnitId: "blue-XL", sellingUnitCode: "XL", quantity: 1 }];
+    const before = clone(dbState.committed);
+    await expect(createBillLocalFirst({
+      billType: BillInputBillType.normal_sale, items, payments: [{ mode: BillPaymentMode.cash, amount: 500 }],
+    })).rejects.toMatchObject({ code: "SELLING_UNIT_UNAVAILABLE" });
+    await expect(createSaleReturnLocalFirst({ items, refundMode: "cash", ownerPin: "1234" }))
+      .rejects.toMatchObject({ code: "SELLING_UNIT_UNAVAILABLE" });
+    expect(dbState.committed).toEqual(before);
+  });
+
+  it("moves only the chosen size even before the server assigns IDs", async () => {
+    const [, large] = shirtChoices();
+    const units = rows("products")[0].sellingUnits as Array<{ id?: string }>;
+    for (const unit of units) delete unit.id;
+    const items = [{ ...large, sellingUnitId: undefined, quantity: 1 }];
+    await createSaleReturnLocalFirst({ items, refundMode: "cash", ownerPin: "1234" });
+    expect(rows("products")[0]).toMatchObject({
+      stockBaseQty: 6, sellingUnits: [{ onHandQty: 3 }, { onHandQty: 3 }, { onHandQty: 0 }],
+    });
+    const sale = await createBillLocalFirst({
+      billType: BillInputBillType.normal_sale, items, payments: [{ mode: BillPaymentMode.cash, amount: 600 }],
+    });
+    expect(rows("products")[0]).toMatchObject({
+      stockBaseQty: 5, sellingUnits: [{ onHandQty: 3 }, { onHandQty: 2 }, { onHandQty: 0 }],
+    });
+    await cancelBillWithOwnerPinLocalFirst(sale.id, "1234", "Wrong size selected");
+    expect(rows("products")[0]).toMatchObject({
+      stockBaseQty: 6, sellingUnits: [{ onHandQty: 3 }, { onHandQty: 3 }, { onHandQty: 0 }],
+    });
+  });
+
+  it("keeps loose products available and separates different pack sizes of the same product", () => {
+    const loose = { id: "tea", name: "Tea", defaultPricePerRateUnit: 90, rateUnit: "kg" };
+    const pack = { name: "Box", unitType: "box", unitCode: "box", conversionToBase: 6,
+      defaultPrice: 120, isActive: true, isDefault: true };
+    const choices = returnProducts([loose, { ...loose, id: "boxes", sellingUnits: [
+      pack, { ...pack, name: "Carton", unitCode: "carton", conversionToBase: 24, isDefault: false },
+    ] }]);
+    expect(choices[0]).toMatchObject({ enteredUnit: "kg", ratePerRateUnit: 90 });
+    expect(choices[1]).toMatchObject({ enteredUnit: "Box", conversionToBase: 6, ratePerRateUnit: 120 });
+    expect(new Set(choices.map(returnProductKey)).size).toBe(3);
   });
 
   it("commits every line of a supplier invoice atomically and rolls all lines back on failure", async () => {

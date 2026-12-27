@@ -6,6 +6,7 @@ import { Input, useQuantityDraft } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { replacementIsCurrent, replacementTotal, returnProductKey, returnProducts, type ReturnProduct } from "../return-products";
 import { roundMoney } from "@/lib/money";
 import { createSaleReturnLocalFirst, type RefundMode } from "@/features/core/returns/local-actions";
 import { createBillLocalFirst } from "@/features/core/billing/local-actions";
@@ -20,14 +21,7 @@ type ReturnRefundMode = RefundMode | "gift_card";
 /** Exchanges settle in immediate tender only — udhar/store-credit stay plain returns. */
 type ExchangeSettleMode = "cash" | "upi" | "bank";
 
-interface ExchangeLine {
-  productId: string;
-  name: string;
-  enteredUnit: string;
-  ratePerRateUnit: number;
-  gstRate: number;
-  quantity: number;
-}
+type ExchangeLine = ReturnProduct & { quantity: number };
 
 interface IssuedReturnGiftCard {
   id: string;
@@ -95,7 +89,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
   const [busy, setBusy] = useState(false);
   const [exchangeOpen, setExchangeOpen] = useState(false);
   const [exchangeLines, setExchangeLines] = useState<ExchangeLine[]>([]);
-  const [exchangeProductId, setExchangeProductId] = useState("");
+  const [exchangeChoiceKey, setExchangeChoiceKey] = useState("");
 
   const getQty = (i: number) => {
     const requested = qty[i] ?? 0;
@@ -126,12 +120,9 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
   );
   const hasCustomer = Boolean(customerId);
   const selectedCount = lines.filter((_, i) => getQty(i) > 0).length;
-  const products = productsQuery.data ?? [];
+  const choices = useMemo(() => exchangeOpen ? returnProducts(productsQuery.data ?? []) : [], [exchangeOpen, productsQuery.data]);
   const isExchange = exchangeOpen && exchangeLines.some((line) => line.quantity > 0);
-  const exchangeTotal = useMemo(
-    () => roundMoney(exchangeLines.reduce((sum, line) => sum + line.quantity * line.ratePerRateUnit, 0)),
-    [exchangeLines],
-  );
+  const exchangeTotal = useMemo(() => replacementTotal(exchangeLines, gstMode), [exchangeLines, gstMode]);
   // Positive = customer pays the shop; negative = shop refunds the customer.
   const exchangeDifference = roundMoney(exchangeTotal - refundTotal);
   // Both documents settle fully in the SAME immediate tender; the drawer nets to
@@ -144,21 +135,15 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
   }
 
   function addExchangeLine() {
-    const product = products.find((item) => item.id === exchangeProductId);
-    if (!product) return;
-    setExchangeLines((current) => current.some((line) => line.productId === product.id) ? current : [...current, {
-      productId: product.id,
-      name: product.name,
-      enteredUnit: String(product.displayUnit ?? product.unit ?? product.rateUnit ?? "piece"),
-      ratePerRateUnit: roundMoney(Number(product.defaultPricePerRateUnit ?? product.sellingPrice ?? product.mrp ?? 0)),
-      gstRate: Number(product.gstRate ?? 0),
-      quantity: 1,
-    }]);
-    setExchangeProductId("");
+    const choice = choices.find(item => returnProductKey(item) === exchangeChoiceKey);
+    if (!choice) return;
+    setExchangeLines(current => current.some(line => returnProductKey(line) === exchangeChoiceKey)
+      ? current : [...current, { ...choice, quantity: 1 }]);
+    setExchangeChoiceKey("");
   }
 
-  function setExchangeQty(productId: string, value: number) {
-    setExchangeLines((current) => current.map((line) => line.productId === productId ? { ...line, quantity: Math.max(0, roundMoney(value)) } : line));
+  function setExchangeQty(key: string, value: number) {
+    setExchangeLines((current) => current.map((line) => returnProductKey(line) === key ? { ...line, quantity: Math.max(0, roundMoney(value)) } : line));
   }
 
   function resetForm() {
@@ -169,7 +154,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
     setReason("");
     setExchangeLines([]);
     setExchangeOpen(false);
-    setExchangeProductId("");
+    setExchangeChoiceKey("");
   }
 
   async function submit() {
@@ -211,6 +196,10 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
       return;
     }
     const activeExchangeLines = isExchange ? exchangeLines.filter((line) => line.quantity > 0) : [];
+    if (activeExchangeLines.some(line => !replacementIsCurrent(line, choices))) {
+      toast({ title: t("workflow.register.replacementChanged"), variant: "destructive" });
+      return;
+    }
     if (activeExchangeLines.length > 0 && exchangeTotal <= 0) {
       toast({ title: "Replacement items have no value", description: "Set a price on the new items, or remove them to record a plain return.", variant: "destructive" });
       return;
@@ -238,14 +227,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
             gstMode,
             customerId,
             customerName: customerName ?? "Walk-in",
-            items: activeExchangeLines.map((line) => ({
-              productId: line.productId,
-              name: line.name,
-              quantity: line.quantity,
-              enteredUnit: line.enteredUnit,
-              ratePerRateUnit: line.ratePerRateUnit,
-              gstRate: line.gstRate,
-            })),
+            items: activeExchangeLines,
             payments: [{ mode: paymentMode, amount: exchangeTotal }],
           } as BillInput);
         } catch (saleError) {
@@ -347,7 +329,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
                     <div className="truncate text-sm font-semibold">{line.name}</div>
                     {line.note && <p className="text-xs text-muted-foreground">{line.note}</p>}
                     <div className="text-xs text-muted-foreground">
-                      ₹{Number(line.ratePerRateUnit).toLocaleString("en-IN")}/{line.enteredUnit}
+                      ₹{Number(line.ratePerRateUnit).toLocaleString("en-IN")}/{line.sellingUnitLabel ?? line.enteredUnit}
                       {max > 0 ? ` · sold ${max}` : ""}
                     </div>
                   </div>
@@ -391,36 +373,36 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
                 <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
                   <select
                     data-testid="exchange-product-select"
-                    value={exchangeProductId}
-                    onChange={(event) => setExchangeProductId(event.target.value)}
+                    value={exchangeChoiceKey}
+                    onChange={(event) => setExchangeChoiceKey(event.target.value)}
                     className="h-9 w-full rounded-lg border bg-white px-2 text-sm"
                   >
                     <option value="">Add replacement product...</option>
-                    {products.map((product) => (
-                      <option key={product.id} value={product.id}>
-                        {product.name} — ₹{Number(product.defaultPricePerRateUnit ?? product.sellingPrice ?? 0).toLocaleString("en-IN")}
+                    {choices.map(choice => (
+                      <option key={returnProductKey(choice)} value={returnProductKey(choice)}>
+                        {choice.name}{choice.sellingUnitLabel && ` · ${choice.sellingUnitLabel}`} — ₹{choice.ratePerRateUnit.toLocaleString("en-IN")}
                       </option>
                     ))}
                   </select>
-                  <Button type="button" size="sm" className="h-9 gap-1" onClick={addExchangeLine} disabled={!exchangeProductId}><Plus size={14} />Add</Button>
+                  <Button type="button" size="sm" className="h-9 gap-1" onClick={addExchangeLine} disabled={!exchangeChoiceKey}><Plus size={14} />Add</Button>
                 </div>
                 {exchangeLines.length === 0 ? (
                   <p className="rounded-md border border-dashed p-2.5 text-center text-xs text-muted-foreground">No replacement items yet.</p>
                 ) : exchangeLines.map((line) => (
-                  <div key={line.productId} className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2">
+                  <div key={returnProductKey(line)} className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">{line.name}</p>
-                      <p className="text-xs text-muted-foreground">₹{line.ratePerRateUnit.toLocaleString("en-IN")}/{line.enteredUnit}</p>
+                      <p className="text-xs text-muted-foreground">₹{line.ratePerRateUnit.toLocaleString("en-IN")}/{line.sellingUnitLabel ?? line.enteredUnit}</p>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setExchangeQty(line.productId, line.quantity - 1)}>−</Button>
+                      <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setExchangeQty(returnProductKey(line), line.quantity - 1)}>−</Button>
                       <ReturnLineQuantity
                         quantity={line.quantity}
                         widthClass="w-14"
-                        onChange={(quantity) => setExchangeQty(line.productId, quantity)}
+                        onChange={(quantity) => setExchangeQty(returnProductKey(line), quantity)}
                       />
-                      <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setExchangeQty(line.productId, line.quantity + 1)}>+</Button>
-                      <button type="button" title={`Remove ${line.name}`} onClick={() => setExchangeLines((current) => current.filter((item) => item.productId !== line.productId))} className="ml-1 text-rose-600 hover:text-rose-700"><Trash2 size={14} /></button>
+                      <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setExchangeQty(returnProductKey(line), line.quantity + 1)}>+</Button>
+                      <button type="button" title={`Remove ${line.name}`} onClick={() => setExchangeLines((current) => current.filter((item) => returnProductKey(item) !== returnProductKey(line)))} className="ml-1 text-rose-600 hover:text-rose-700"><Trash2 size={14} /></button>
                     </div>
                   </div>
                 ))}

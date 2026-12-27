@@ -1,3 +1,4 @@
+import { recordedUnit } from "@/features/core/products/selected-unit";
 import { dedupeBillsForDisplay } from "@/features/core/sync/bill-reconciliation";
 import { verifyOwnerPin } from "@/features/core/settings/api";
 import { apiRequest, isRecoverableNetworkError } from "@/lib/api/http";
@@ -6,7 +7,7 @@ import { emitLocalDataChanged, readInstantCache, upsertCachedListItem, writeInst
 import { buildOutboxOperation } from "@/features/core/sync/outbox";
 import { makeLocalEntity, parseOrThrow, readNumber, roundMoney } from "@/lib/offline/actions/utils";
 import { ownerPinRequiredActionSchema } from "@/lib/validation";
-import type { Bill, Customer, Product } from "@/types/api";
+import type { Bill, Customer, Product, ProductSellingUnit } from "@/types/api";
 import { buildAuditLogOutboxInput, buildAuditLogRow } from "@/features/core/audit-logs/local-actions";
 import { productTracksStock } from "@/features/core/inventory/stock-display";
 
@@ -90,6 +91,8 @@ interface CancellationItem extends Record<string, unknown> {
   product_id?: string;
   sellingUnitId?: string;
   selling_unit_id?: string;
+  sellingUnitCode?: string;
+  selling_unit_code?: string;
   quantity?: number;
   quantityInBaseUnit?: number;
   quantity_in_base_unit?: number;
@@ -133,7 +136,7 @@ async function buildCancellationStockChanges(bill: Bill & Record<string, unknown
   }
 
   const runningBaseStock = new Map<string, number>();
-  const runningPackStock = new Map<string, number>();
+  const runningPackStock = new Map<ProductSellingUnit, number>();
   const movements: Array<Record<string, unknown>> = [];
   for (const [itemIndex, item] of items.entries()) {
     const productId = item.productId ?? item.product_id;
@@ -149,14 +152,11 @@ async function buildCancellationStockChanges(bill: Bill & Record<string, unknown
     runningBaseStock.set(productId, after);
 
     const sellingUnitId = item.sellingUnitId ?? item.selling_unit_id;
-    if (product.packagingMode === "per_pack" && sellingUnitId) {
-      const sellingUnit = product.sellingUnits?.find((unit) => unit.id === sellingUnitId);
-      if (sellingUnit) {
-        const key = `${productId}:${sellingUnitId}`;
-        const packBefore = runningPackStock.has(key)
-          ? runningPackStock.get(key)!
-          : readNumber(sellingUnit.onHandQty, 0);
-        runningPackStock.set(key, roundMoney(packBefore + Math.abs(readNumber(item.quantity, 0))));
+    if (product.packagingMode === "per_pack") {
+      const unit = recordedUnit(product, { sellingUnitId, sellingUnitCode: item.sellingUnitCode ?? item.selling_unit_code });
+      if (unit) {
+        const beforePack = runningPackStock.get(unit) ?? readNumber(unit.onHandQty, 0);
+        runningPackStock.set(unit, roundMoney(beforePack + Math.abs(readNumber(item.quantity, 0))));
       }
     }
 
@@ -189,8 +189,7 @@ async function buildCancellationStockChanges(bill: Bill & Record<string, unknown
       const nextStock = runningBaseStock.get(product.id)!;
       const sellingUnits = product.packagingMode === "per_pack"
         ? product.sellingUnits?.map((unit) => {
-            if (!unit.id) return unit;
-            const nextPackStock = runningPackStock.get(`${product.id}:${unit.id}`);
+            const nextPackStock = runningPackStock.get(unit);
             return nextPackStock === undefined ? unit : { ...unit, onHandQty: nextPackStock };
           })
         : product.sellingUnits;

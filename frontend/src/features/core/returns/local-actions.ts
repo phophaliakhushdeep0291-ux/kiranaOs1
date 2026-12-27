@@ -1,3 +1,4 @@
+import { recordedUnit, selectedUnit } from "@/features/core/products/selected-unit";
 import { accountingMarketSnapshot, activeAccountingMarketSnapshot, assertAccountingMarketClaim, type AccountingMarketFields } from "@/lib/accounting-market";
 import { gstLineAmounts, type GstMode } from "@/lib/gst";
 import { offlineDB } from "@/lib/offline/db";
@@ -97,6 +98,7 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
     // so always resolve a real unit from the product before it reaches the sync payload.
     .map((item) => {
       const product = findCachedProduct(item.productId);
+      if (!input.originalBillId) selectedUnit(product, item);
       const enteredUnit = (typeof item.enteredUnit === "string" && item.enteredUnit.trim())
         || product?.rateUnit || product?.displayUnit || "piece";
       return { ...item, enteredUnit };
@@ -335,7 +337,8 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
       const originalItem = originalRows.find((row) => row.id === item.originalBillItemId);
       const product = updatedProducts.get(item.productId!) ?? findCachedProduct(item.productId);
       const sellingUnitId = String(originalItem?.sellingUnitId ?? originalItem?.selling_unit_id ?? item.sellingUnitId ?? "");
-      const sellingUnit = product?.sellingUnits?.find((unit) => unit.id === sellingUnitId || unit.unitCode === item.sellingUnitCode);
+      const sellingUnitCode = String(originalItem?.sellingUnitCode ?? originalItem?.selling_unit_code ?? item.sellingUnitCode ?? "");
+      const sellingUnit = recordedUnit(product, { sellingUnitId, sellingUnitCode });
       const conversion = Number(originalItem?.conversionToBase ?? originalItem?.conversion_to_base ?? item.conversionToBase ?? sellingUnit?.conversionToBase);
       const baseUnit = product?.baseUnit ?? product?.stockUnit ?? product?.unit ?? product?.displayUnit ?? item.enteredUnit;
       const baseQty = conversion > 0 ? roundMoney(qty * conversion) : Math.abs(toInventoryBaseQty(qty, item.enteredUnit, baseUnit));
@@ -347,7 +350,7 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
           stockBaseQty: after,
           stockQuantity: after,
           sellingUnits: product.packagingMode === "per_pack" && sellingUnit
-            ? product.sellingUnits?.map((unit) => unit.id === sellingUnit.id ? { ...unit, onHandQty: roundMoney(readNumber(unit.onHandQty, 0) + qty) } : unit)
+            ? product.sellingUnits?.map((unit) => unit === sellingUnit ? { ...unit, onHandQty: roundMoney(readNumber(unit.onHandQty, 0) + qty) } : unit)
             : product.sellingUnits,
           updatedAt: now,
           updated_at: now,

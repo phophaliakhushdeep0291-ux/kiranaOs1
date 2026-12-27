@@ -1,3 +1,4 @@
+import { selectedUnit } from "@/features/core/products/selected-unit";
 import { accountingMarketSnapshot, activeAccountingMarketSnapshot, assertAccountingMarketClaim } from "@/lib/accounting-market";
 import { offlineDB, type OfflineWriteTransaction } from "@/lib/offline/db";
 import { getOfflineScope } from "@/lib/offline/context";
@@ -9,7 +10,7 @@ import { makeLocalEntity, parseOrThrow, readNumber, roundMoney } from "@/lib/off
 import { applyRoundOff } from "@/lib/money";
 import { allocateInvoiceDiscount, computeGstBreakdown, gstLineAmounts } from "@/lib/gst";
 import { normaliseLocalCustomer } from "@/features/core/customers/local-actions";
-import type { Bill, BillInput, BillInputItem, BillPayment, Customer, Product } from "@/types/api";
+import type { Bill, BillInput, BillInputItem, BillPayment, Customer, Product, ProductSellingUnit } from "@/types/api";
 import { buildAuditLogOutboxInput, buildAuditLogRow, type AuditLogRow } from "@/features/core/audit-logs/local-actions";
 import { BillPaymentMode } from "@/types/api";
 import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
@@ -41,7 +42,7 @@ function deriveLocalSensitiveBillActions(input: BillInput, productsById: Map<str
     const enteredRate = Math.max(0, readNumber(item.baseRatePerRateUnit ?? item.ratePerRateUnit, 0));
     const lineDiscount = Math.max(0, readNumber(item.lineDiscount, 0));
     const product = item.productId ? productsById.get(item.productId) : undefined;
-    const unit = product?.sellingUnits?.find((candidate) => candidate.id === item.sellingUnitId);
+    const unit = selectedUnit(product, item);
     const defaultRate = Math.max(0, readNumber(unit?.defaultPrice ?? product?.defaultPricePerRateUnit, enteredRate));
     const minimumRate = Math.max(0, readNumber(unit?.minimumPrice ?? product?.minPricePerRateUnit, 0));
 
@@ -379,7 +380,7 @@ async function loadBillProducts(items: BillInputItem[]) {
 
 function buildStockProjection(items: BillInputItem[], productsById: Map<string, Product>) {
   const runningStock = new Map<string, number>();
-  const runningPackStock = new Map<string, number>();
+  const runningPackStock = new Map<ProductSellingUnit, number>();
   const touchedProducts = new Map<string, Product>();
 
   for (const item of items) {
@@ -395,14 +396,11 @@ function buildStockProjection(items: BillInputItem[], productsById: Map<string, 
     runningStock.set(product.id, next);
     touchedProducts.set(product.id, product);
 
-    if (product.packagingMode === "per_pack" && item.sellingUnitId) {
-      const sellingUnit = product.sellingUnits?.find((unit) => unit.id === item.sellingUnitId);
-      if (sellingUnit) {
-        const key = `${product.id}:${sellingUnit.id}`;
-        const packBefore = runningPackStock.has(key)
-          ? runningPackStock.get(key)!
-          : readNumber(sellingUnit.onHandQty, 0);
-        runningPackStock.set(key, roundMoney(packBefore - Math.abs(readNumber(item.quantity, 0))));
+    if (product.packagingMode === "per_pack") {
+      const unit = selectedUnit(product, item);
+      if (unit) {
+        const beforePack = runningPackStock.get(unit) ?? readNumber(unit.onHandQty, 0);
+        runningPackStock.set(unit, roundMoney(beforePack - Math.abs(readNumber(item.quantity, 0))));
       }
     }
   }
@@ -412,8 +410,7 @@ function buildStockProjection(items: BillInputItem[], productsById: Map<string, 
     const nextStock = runningStock.get(product.id) ?? productStockQty(product);
     const sellingUnits = product.packagingMode === "per_pack"
       ? product.sellingUnits?.map((unit) => {
-          if (!unit.id) return unit;
-          const nextPackStock = runningPackStock.get(`${product.id}:${unit.id}`);
+          const nextPackStock = runningPackStock.get(unit);
           return nextPackStock === undefined ? unit : { ...unit, onHandQty: nextPackStock };
         })
       : product.sellingUnits;
