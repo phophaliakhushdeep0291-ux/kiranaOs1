@@ -30,7 +30,7 @@ import { reapplyBillOfferRedemption, redeemOfferInTransaction, reverseBillOfferR
 import { sendTransactionalEmail } from "../../lib/authEmail.js";
 import { createAuditLog } from "../audit/audit.service.js";
 import { dispatchIntegrationDeliveries, stageIntegrationEvent } from "../integrations/integrations.service.js";
-import { assertSensitiveBillReason, deriveSensitiveBillActions } from "./bill-sensitive-approval.js";
+import { assertSensitiveBillReason, deriveSensitiveBillActions, splitUnaskedCreditLimit } from "./bill-sensitive-approval.js";
 import { stockLedgerProvenance } from "../inventory/stock-ledger-provenance.js";
 import { rateUnitFactor } from "../inventory/rate-unit-factor.js";
 
@@ -402,9 +402,13 @@ export async function restoreDeletedBill(shopId, billId, actor = {}) {
 // transactionContext composes a sale with another server-owned operation. Its
 // caller must dispatch returned integrations only after its transaction commits.
 export async function confirmBill(shopId, body, actor = {}, fulfilment = null, transactionContext = null) {
-  const sensitiveActions = Array.isArray(actor.sensitiveBillActions)
-    ? [...new Set(actor.sensitiveBillActions)]
-    : await deriveSensitiveBillActions(shopId, body, transactionContext?.tx ?? db);
+  // A caller that brings no decision is another server operation invoicing goods it
+  // has already dispatched, with nobody at a counter to ask about a credit limit.
+  const derived = Array.isArray(actor.sensitiveBillActions)
+    ? null
+    : splitUnaskedCreditLimit(await deriveSensitiveBillActions(shopId, body, transactionContext?.tx ?? db), actor.ownerPinVerified === true);
+  const sensitiveActions = derived?.actions ?? [...new Set(actor.sensitiveBillActions)];
+  const creditLimitUnasked = derived?.creditLimitUnasked ?? actor.creditLimitUnasked === true;
   assertSensitiveBillReason(sensitiveActions, body.reason);
   if (sensitiveActions.length > 0 && actor.ownerPinVerified !== true) {
     throw new AppError("Owner PIN required for this sensitive bill action", 403, "OWNER_PIN_REQUIRED");
@@ -1118,7 +1122,28 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
       large_discount: "BILL_LARGE_DISCOUNT_APPROVED",
       selling_below_minimum_price: "BILL_BELOW_MINIMUM_PRICE_APPROVED",
       loyalty_redemption: "BILL_LOYALTY_REDEMPTION_APPROVED",
+      credit_limit_exceeded: "BILL_CREDIT_LIMIT_APPROVED",
     };
+    if (creditLimitUnasked) {
+      await writeRequiredBillAudit({
+        shopId,
+        userId: createdByUserId,
+        deviceId: deviceId ?? billIdentity.sourceDeviceId ?? null,
+        action: "BILL_CREDIT_LIMIT_EXCEEDED",
+        entityType: "Bill",
+        entityId: bill.id,
+        after: { billNo: bill.billNo, creditAmount: bill.creditAmount, grandTotal: bill.grandTotal },
+        metadata: {
+          billNo: bill.billNo,
+          customerId: bill.customerId ?? null,
+          customerName: bill.customerName ?? null,
+          locationId: bill.locationId,
+          ownerApproved: false,
+          offlineSyncEventId: actor.syncEventId ?? null,
+        },
+        req: actor.req ?? null,
+      }, tx);
+    }
     for (const sensitiveAction of sensitiveActions) {
       await writeRequiredBillAudit({
         shopId,

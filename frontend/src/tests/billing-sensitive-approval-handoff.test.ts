@@ -7,7 +7,7 @@ describe("billing sensitive approval handoff", () => {
 
     expect(page).toContain("approvalOverride?: NonNullable<typeof sensitiveApproval>");
     expect(page).toContain("const effectiveSensitiveApproval = approvalOverride ?? sensitiveApproval");
-    expect(page).toContain("billingSensitiveApprovalCovers(sensitiveActions, effectiveSensitiveApproval)");
+    expect(page).toContain("billingSensitiveApprovalCovers(sensitiveActions, nextBillType, effectiveSensitiveApproval)");
     expect(page).toContain("ownerPin: sensitiveActions.length > 0 ? effectiveSensitiveApproval?.ownerPin : undefined");
     expect(page).toContain("handleConfirm(nextType, undefined, approval)");
     expect(page).not.toContain("setTimeout(() => handleConfirm(nextType), 0)");

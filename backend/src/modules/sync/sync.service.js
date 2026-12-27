@@ -9,7 +9,7 @@ import { AppError } from "../../middleware/error.js";
 import { verifyOwnerPinProof } from "../../middleware/permissions.js";
 import { isReadOnlyRole, roleHasPermission } from "../../core/permissions/rbac.js";
 import { confirmBillSchema } from "../bills/bills.schema.js";
-import { assertSensitiveBillReason, deriveSensitiveBillActions } from "../bills/bill-sensitive-approval.js";
+import { CREDIT_LIMIT_EXCEEDED, assertSensitiveBillReason, deriveSensitiveBillActions, splitUnaskedCreditLimit } from "../bills/bill-sensitive-approval.js";
 import { BILL_REPLICA_ITEM_COLUMNS, BILL_REPLICA_PAYMENT_SELECT, cancelBill, confirmBill, createSaleReturn, restoreCancelledBill, restoreDeletedBill, softDeleteBill } from "../bills/bills.service.js";
 import { createCustomerSchema, updateCustomerSchema, udharPaymentSchema } from "../customers/customers.schema.js";
 import { createCustomer, getCustomer, recordUdharPayment, restoreCustomer, reverseUdharPayment, softDeleteCustomer, updateCustomer } from "../customers/customers.service.js";
@@ -1926,7 +1926,10 @@ async function applyCreateBill(shopId, event, user, context) {
   await validateBillProductExpectations(shopId, resolvedBillBody.items ?? []);
 
   const parsed = confirmBillSchema.parse(resolvedBillBody);
-  const sensitiveBillActions = await deriveSensitiveBillActions(shopId, parsed);
+  const { actions: sensitiveBillActions, creditLimitUnasked } = splitUnaskedCreditLimit(
+    await deriveSensitiveBillActions(shopId, parsed),
+    parsed.sensitiveActions.includes(CREDIT_LIMIT_EXCEEDED),
+  );
   parsed.sensitiveActions = sensitiveBillActions;
   if (sensitiveBillActions.length > 0) {
     assertSensitiveBillReason(sensitiveBillActions, parsed.reason);
@@ -1945,6 +1948,7 @@ async function applyCreateBill(shopId, event, user, context) {
     allowStockShortfall: true,
     ownerPinVerified: sensitiveBillActions.length > 0,
     sensitiveBillActions,
+    creditLimitUnasked,
     // Preserve the optimistic ledger row identity so push and pull echoes replace
     // that row instead of posting the same udhar effect a second time locally.
     creditLedgerClientId,

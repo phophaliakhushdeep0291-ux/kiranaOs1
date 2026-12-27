@@ -348,6 +348,7 @@ async function persistStockMovementLocalFirst(
     entered_unit: enteredUnit,
     displayUnit,
     display_unit: displayUnit,
+    sellingUnitId: selectedSellingUnit?.id,
     sellingUnitCode: selectedSellingUnit?.unitCode,
     selling_unit_code: selectedSellingUnit?.unitCode,
     sellingUnitLabel: selectedSellingUnit?.name,

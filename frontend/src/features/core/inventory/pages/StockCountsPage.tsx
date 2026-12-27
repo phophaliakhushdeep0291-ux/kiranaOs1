@@ -40,7 +40,6 @@ const statusStyle: Record<StockCountSession["status"], string> = {
 const QTY_FORMAT = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
 function displayQty(value: number | null | undefined) {
-  const { t } = useAppLanguage();
   return value === null || value === undefined ? "—" : QTY_FORMAT.format(value);
 }
 
