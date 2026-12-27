@@ -69,6 +69,38 @@ for (const failure of [prismaError("P2002"), new AppError("Owner credentials cha
   assert.equal(client.calls.length, 1, `${failure.code} is an answer, not a conflict, and must not be retried`);
 }
 
+// A busy counter can time out before Prisma even starts its transaction.
+// P2028 also covers failures during a transaction, which must not be replayed.
+const startTimeout = () => Object.assign(prismaError("P2028"), {
+  message: "Transaction API error: Unable to start a transaction in the given time.",
+});
+{
+  let executed = 0;
+  const client = scriptedClient([startTimeout()]);
+  assert.equal(await serializableTransaction(async () => ++executed, { client }), 1);
+  assert.equal(client.calls.length, 2);
+  assert.equal(executed, 1);
+}
+{
+  const client = scriptedClient([startTimeout(), startTimeout()]);
+  await assert.rejects(serializableTransaction(async () => "never", { client }), error => {
+    const res = respond(error);
+    assert.equal(res.statusCode, 503);
+    assert.equal(res.headers["retry-after"], "1");
+    assert.equal(classifySyncError(error).retryable, true);
+    return true;
+  });
+  assert.equal(client.calls.length, 2);
+}
+{
+  const client = scriptedClient([]);
+  await assert.rejects(serializableTransaction(async () => { throw startTimeout(); }, { client }), { code: "P2028" });
+  assert.equal(client.calls.length, 1, "never replay a started callback for a nested timeout");
+  const unknown = scriptedClient([prismaError("P2028")]);
+  await assert.rejects(serializableTransaction(async () => "never", { client: unknown }), { code: "P2028" });
+  assert.equal(unknown.calls.length, 1);
+}
+
 // ── an escaped conflict is transient, never a 4xx ───────────────────
 // The till's sync engine parks any 4xx for a human; 5xx/no status is requeued.
 function respond(error) {

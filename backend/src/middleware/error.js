@@ -168,6 +168,13 @@ export function errorHandler(err, req, res, _next) {
   // (serializableTransaction retries it first). Nothing is wrong with the
   // request and the same bytes will go through a moment later, so answer as a
   // transient failure: a 4xx here would park a till's queued sale for a human.
+  if (err.code === "TRANSACTION_BUSY") {
+    res.setHeader("Retry-After", "1");
+    return res.status(503).json({
+      ...baseError(req, "The database is busy. Please try again."),
+      code: err.code,
+    });
+  }
   if (isWriteConflict(err)) {
     logger.warn({
       type: "write_conflict",
