@@ -2059,6 +2059,81 @@ if (ctx.skip) {
       }, { token: ownerAuth.accessToken, headers: deviceHeaders });
     }
 
+    async function twoCounters() {
+      const { tenant, ownerAuth, deviceHeaders } = await ownerCtx();
+      const secondAuth = await login(ctx, tenant.ownerMobile, tenant.ownerPassword);
+      const other = await activateDeviceViaApi(ctx, secondAuth.accessToken, { deviceId: "counter-B" });
+      return {
+        shopId: tenant.shop.id,
+        firstCounter: { auth: ownerAuth, headers: deviceHeaders },
+        secondCounter: { auth: secondAuth, headers: { "x-device-id": other.deviceId } },
+      };
+    }
+
+    test("two offline counters can sell identical baskets and replay both without extra stock or cash", async () => {
+      const { shopId, firstCounter, secondCounter } = await twoCounters();
+      const product = await createProduct(ctx.db, shopId, { stockBaseQty: 10, defaultPricePerRateUnit: 100 });
+      const sales = [
+        { id: "sale-B", ...secondCounter },
+        { id: "sale-A", ...firstCounter },
+      ];
+      // B reconnects first. Retry both the original event and a new event
+      // for the same durable sale after a lost acknowledgement.
+      for (const suffix of ["", "", "-retry"]) {
+        for (const { id, auth, headers } of sales) {
+          const response = assertSuccess(await pushSale(auth, headers, {
+            product, qty: 1, rate: 100, paid: 100, localBillId: id,
+            idempotencyKey: "create-bill:" + id, eventId: "push-" + id + suffix,
+          }));
+          assert.equal(response.summary.failed + response.summary.conflicts, 0, JSON.stringify(response.results));
+        }
+      }
+      const bills = await ctx.db.bill.findMany({ where: { shopId } });
+      assert.deepEqual(bills.map(b => b.clientBillId).sort(), ["sale-A", "sale-B"]);
+      assert.equal((await ctx.db.product.findUnique({ where: { id: product.id } })).stockBaseQty, 8);
+      for (const bill of bills) {
+        const where = { shopId, billId: bill.id };
+        assert.equal(await ctx.db.stockLedger.count({ where: { ...where, action: "sale", changeBaseQty: -1 } }), 1);
+        const payments = await ctx.db.payment.findMany({ where });
+        assert.deepEqual(payments.map(p => [p.mode, p.amount]), [["cash", 100]]);
+        const ledger = await ctx.db.financialLedger.findMany({ where });
+        for (const type of ["sale", "cash_in"]) {
+          assert.deepEqual(ledger.filter(row => row.entryType === type).map(row => Number(row.amountPaise)), [10000]);
+        }
+      }
+      for (const { auth, headers } of sales) {
+        const pull = assertSuccess(await ctx.get(`/api/sync/pull?since=${sinceEpoch()}&limit=200`, { token: auth.accessToken, headers }));
+        assert.deepEqual(pull.bills.map(b => b.clientBillId).sort(), ["sale-A", "sale-B"]);
+      }
+    });
+
+    test("two offline collections against the same debt leave the second visible as a conflict", async () => {
+      const { shopId, firstCounter, secondCounter } = await twoCounters();
+      const customer = await createCustomer(ctx.db, shopId, { type: "udhar", udharAmount: 100 });
+      async function collect(id, { auth, headers }) {
+        const identity = { localPaymentId: "pay-" + id, localLedgerEntryId: "ledger-" + id, idempotencyKey: "record-payment:" + id };
+        const event = {
+          eventId: "collect-" + id, type: "UDHAR_PAYMENT",
+          payload: { customerId: customer.id, ...identity, payment: { ...identity, amount: 80, mode: "cash" } },
+        };
+        return assertSuccess(await ctx.post("/api/sync/push", { events: [event] }, { token: auth.accessToken, headers }));
+      }
+      const first = await collect("first", firstCounter);
+      assert.equal(first.summary.synced, 1, JSON.stringify(first.results));
+      const second = await collect("second", secondCounter);
+      assert.equal(second.summary.conflicts, 1, JSON.stringify(second.results));
+      assert.equal((await ctx.db.customer.findUnique({ where: { id: customer.id } })).udharAmount, 20);
+      const entries = await ctx.db.udharLedger.findMany({ where: { shopId, customerId: customer.id, type: "payment" } });
+      assert.deepEqual(entries.map(entry => entry.amount), [80]);
+      const conflicts = await ctx.db.syncConflict.findMany({
+        where: { shopId, status: "open" },
+        select: { sourceEventId: true, reasonCode: true, deviceId: true },
+      });
+      assert.deepEqual(conflicts, [{
+        sourceEventId: "collect-second", reasonCode: "UDHAR_PAYMENT_EXCEEDS_OUTSTANDING", deviceId: "counter-B",
+      }]);
+    });
+
     async function pushCancel(ownerAuth, deviceHeaders, { clientBillId, eventId, reason = "Edited — replaced by corrected bill" }) {
       return ctx.post("/api/sync/push", {
         events: [{ eventId, type: "CANCEL_BILL", ownerPin: "1234", payload: { billId: clientBillId, localBillId: clientBillId, reason, ownerPin: "1234" } }],
