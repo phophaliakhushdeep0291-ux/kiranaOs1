@@ -56,8 +56,9 @@ const BILLS_PER_MONTH = Number(process.env.DRILL_BILLS_PER_MONTH || 18);
  * Inject a variance to prove the drill can actually fail.
  *   DRILL_INJECT_DRIFT=paise  — add 1 paise to one restored bill
  *   DRILL_INJECT_DRIFT=stock  — add 1 base unit to one restored product
+ *   DRILL_INJECT_DRIFT=payment — swap the bills of two payments, leaving all totals unchanged
  * Without this a green drill only shows that nothing went wrong, not that anything
- * would have been caught. tests/backup-drill.examples.js runs both.
+ * would have been caught. scripts/backup-drill-verify.js exercises all three cases.
  */
 const INJECT_DRIFT = String(process.env.DRILL_INJECT_DRIFT || "").trim();
 
@@ -137,6 +138,25 @@ async function fingerprintShop(db, shopId) {
     udharByCustomer: sortedObject(udharByCustomer),
     stockByProduct: sortedObject(stockByProduct),
     dueBySupplier: sortedObject(dueBySupplier),
+    // Totals cannot distinguish two payments switched between receipts, or
+    // equal and opposite adjustments. Compare the individual entries as well.
+    transactions: {
+      billsById: Object.fromEntries(bills.map((bill) => [bill.id, {
+        customerId: bill.customerId,
+        status: bill.status,
+        deletedAt: bill.deletedAt?.toISOString() ?? null,
+        grandTotalPaise: paiseOf(bill, "grandTotalPaise", "grandTotal"),
+        gstPaise: paiseOf(bill, "gstPaise", "gst"),
+        discountPaise: paiseOf(bill, "discountPaise", "discount"),
+      }])),
+      paymentsById: Object.fromEntries(payments.map((payment) => [payment.id, {
+        billId: payment.billId,
+        amountPaise: paiseOf(payment, "amountPaise", "amount"),
+        mode: payment.mode,
+        status: payment.status,
+        retailPaymentIntentId: payment.retailPaymentIntentId,
+      }])),
+    },
     rowCounts: await countEveryRestorableTable(db, shopId),
   };
 }
@@ -149,8 +169,8 @@ function sortedObject(object) {
  * Audit actions the backup machinery writes about ITSELF, excluded from the row-count
  * comparison on both sides.
  *
- * This is not a tolerance. restoreShopBackup() records SHOP_BACKUP_RESTORED *after* its
- * transaction commits, so the restored shop legitimately holds one audit row the snapshot
+ * This is not a tolerance. restoreShopBackup() records SHOP_BACKUP_RESTORED inside its
+ * transaction, so the restored shop legitimately holds one audit row the snapshot
  * could not have contained. Demanding an identical AuditLog count would therefore be
  * demanding that a restore leave no trace, which is worse than the variance — an
  * unrecorded restore is exactly what an auditor would object to. The drill instead
@@ -163,6 +183,7 @@ const BACKUP_MACHINERY_AUDIT_ACTIONS = [
   "SHOP_BACKUP_DOWNLOADED",
   "SHOP_BACKUP_RESTORE_PREVIEWED",
   "SHOP_BACKUP_RESTORED",
+  "SHOP_BACKUP_RETAIL_CAPTURE_HELD",
 ];
 
 /**
@@ -500,6 +521,18 @@ async function injectDrift(db, shopId, kind) {
     if (!product) throw new Error("no product to drift");
     await db.product.update({ where: { id: product.id }, data: { stockBaseQty: Number(product.stockBaseQty ?? 0) + 1 } });
     log(`  [drift injected] product ${product.id} stockBaseQty +1`);
+    return;
+  }
+  if (kind === "payment") {
+    const first = await db.payment.findFirstOrThrow({ where: { shopId }, orderBy: { id: "asc" } });
+    const other = await db.payment.findFirstOrThrow({
+      where: { shopId, billId: { not: first.billId } }, orderBy: { id: "asc" },
+    });
+    await db.$transaction([
+      db.payment.update({ where: { id: first.id }, data: { billId: other.billId } }),
+      db.payment.update({ where: { id: other.id }, data: { billId: first.billId } }),
+    ]);
+    log("  [drift injected] swapped two payment-to-bill links");
     return;
   }
   throw new Error(`Unknown DRILL_INJECT_DRIFT: ${kind}`);
