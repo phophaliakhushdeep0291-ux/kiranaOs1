@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { Input } from "@/components/ui/input";
+import { Input, useNumericDraft } from "@/components/ui/input";
 import { BillInputBillType, BillPaymentMode } from "@/lib/api/client";
 import { clampAmount, computeChangeDue, suggestCashTenders } from "../billing-calculations";
 import { SPLIT_PAYMENT, type BillTypeSelection, type PaymentSelection } from "../billing-types";
@@ -113,6 +113,11 @@ export function BillingPaymentPanel({
   }, [grandTotal]);
   const changeDue = typeof cashTendered === "number" ? computeChangeDue(cashTendered, grandTotal) : 0;
   const tenderSuggestions = useMemo(() => suggestCashTenders(grandTotal), [grandTotal]);
+  // Zero shows as an empty box, so the typed text has to be kept: drawn from the
+  // number, the "0.0" of "0.05" was wiped and the card was charged ₹5.
+  const giftCardAmountProps = useNumericDraft(giftCardAmount || null, (next) => setGiftCardAmount(next ?? 0), {
+    max: Math.min(giftCardBalance ?? 0, grandTotal), decimals: 2, emptyCommitsNull: true,
+  });
   const upiAmount = paymentMode === SPLIT_PAYMENT ? splitUpi : grandTotal;
   const paymentConfig = getPaymentConfigSync();
   const upiUri = useMemo(() => buildUpiPaymentUri({ ...paymentConfig, amount: upiAmount }), [paymentConfig.upiId, paymentConfig.payeeName, upiAmount]);
@@ -176,7 +181,7 @@ export function BillingPaymentPanel({
         <div className="space-y-3 rounded-xl border border-pink-200 bg-pink-50/60 p-3">
           <div><p className="text-xs font-black text-pink-950">{t("billing.pay.gift.title")}</p><p className="mt-0.5 text-[11px] leading-4 text-pink-700">{t("billing.pay.gift.help")}</p></div>
           <div className="flex gap-2"><Input value={giftCardCode} onChange={(event) => setGiftCardCode(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 40))} placeholder="KOS-XXXX-XXXX-XXXX" className="h-11 bg-white font-mono text-xs" autoComplete="off" /><button type="button" onClick={onLookupGiftCard} disabled={!isOnline || giftCardCode.replace(/[^A-Z0-9]/g, "").length < 10 || giftCardLoading} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-pink-600 px-3 text-xs font-black text-white disabled:opacity-50">{giftCardLoading ? <Loader2 size={13} className="animate-spin" /> : <ShieldCheck size={13} />}{t("billing.pay.gift.check")}</button></div>
-          {!isOnline ? <p className="text-[11px] font-bold text-amber-700">{t("billing.pay.gift.offline")}</p> : giftCardError ? <p className="text-[11px] font-bold text-rose-700">{giftCardError}</p> : giftCardBalance !== null ? <div className="grid gap-2 sm:grid-cols-2"><div className="rounded-lg bg-white p-2.5"><p className="text-[10px] font-bold uppercase text-slate-500">{t("billing.pay.gift.available")}</p><p className="mt-0.5 text-base font-black text-pink-700">{fmtRs(giftCardBalance)}</p></div><div><label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">{t("billing.pay.gift.useFromCard")}</label><Input type="number" min="0.01" max={Math.min(giftCardBalance, grandTotal)} step="0.01" value={giftCardAmount || ""} onChange={(event) => setGiftCardAmount(clampAmount(Number(event.target.value) || 0, 0, Math.min(giftCardBalance, grandTotal)))} className="h-9 bg-white font-bold" /></div><p className="text-[11px] font-semibold text-slate-600 sm:col-span-2">{giftCardAmount < grandTotal ? t("billing.pay.gift.remainderCash", { amount: fmtRs(grandTotal - giftCardAmount) }) : t("billing.pay.gift.coversBill")}</p></div> : null}
+          {!isOnline ? <p className="text-[11px] font-bold text-amber-700">{t("billing.pay.gift.offline")}</p> : giftCardError ? <p className="text-[11px] font-bold text-rose-700">{giftCardError}</p> : giftCardBalance !== null ? <div className="grid gap-2 sm:grid-cols-2"><div className="rounded-lg bg-white p-2.5"><p className="text-[10px] font-bold uppercase text-slate-500">{t("billing.pay.gift.available")}</p><p className="mt-0.5 text-base font-black text-pink-700">{fmtRs(giftCardBalance)}</p></div><div><label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">{t("billing.pay.gift.useFromCard")}</label><Input type="number" min="0.01" max={Math.min(giftCardBalance, grandTotal)} step="0.01" className="h-9 bg-white font-bold" {...giftCardAmountProps} /></div><p className="text-[11px] font-semibold text-slate-600 sm:col-span-2">{giftCardAmount < grandTotal ? t("billing.pay.gift.remainderCash", { amount: fmtRs(grandTotal - giftCardAmount) }) : t("billing.pay.gift.coversBill")}</p></div> : null}
         </div>
       ) : null}
 
