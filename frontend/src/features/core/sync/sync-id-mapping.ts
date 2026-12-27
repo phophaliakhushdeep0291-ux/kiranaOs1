@@ -78,6 +78,10 @@ const LOCAL_IDENTITY_PAYLOAD_KEYS = new Set([
   "local_purchase_bill_id",
   "localExpenseId",
   "local_expense_id",
+  // The till's own row for a payment reversal. `correctionId` is the name in reversals
+  // queued before the server could be told of one; see reversalsForOwnerToDecide.
+  "localCorrectionId",
+  "correctionId",
   "local_items",
   "local_payments",
   "local_ledger_entries",
