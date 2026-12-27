@@ -29,12 +29,14 @@ const BACKUP_FORMAT = "kiranaos_aes256gcm_gzip_v1";
 const BACKUP_SCHEMA_VERSION = "2026-08-27-complete-v6";
 const BACKUP_HEADER = Buffer.from("KOSB1", "ascii");
 const MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024;
+const CAPTURE_HOLD = "SHOP_BACKUP_RETAIL_CAPTURE_HELD";
 const RESTORE_PRESERVED_AUDIT_ACTIONS = Object.freeze([
   "SHOP_BACKUP_REQUESTED",
   "SHOP_BACKUP_COMPLETED",
   "SHOP_BACKUP_DOWNLOADED",
   "SHOP_BACKUP_RESTORE_PREVIEWED",
   "SHOP_BACKUP_RESTORED",
+  CAPTURE_HOLD,
 ]);
 
 function appError(message, statusCode, code) {
@@ -281,7 +283,46 @@ async function createImmediateRecoveryBackup(shopId, userId) {
   return processShopBackupArtifact(artifact.id, shopId);
 }
 
-async function replaceRestorableShopData(tx, shopId, snapshot) {
+// A restore can rewind the sale, but it cannot undo the provider's charge.
+// Keep only the irreversible use marker. The original sale and provider
+// evidence stay in the pre-restore recovery artifact for reconciliation.
+// The control audit also covers a rewind to before the intent existed,
+// followed by a restore of an intermediate, still-unspent snapshot.
+async function protectUsedCaptures(tx, shopId, userId, recoveryArtifactId, tables, preservedAudits) {
+  const consumed = new Map();
+  for (const event of [...preservedAudits, ...tables.AuditLog]) {
+    if (event.action !== CAPTURE_HOLD) continue;
+    let consumedAt;
+    try {
+      consumedAt = JSON.parse(event.metadataJson)?.consumedAt;
+    } catch {
+      // An unreadable hold must never silently release a payment.
+    }
+    if (!event.entityId || typeof consumedAt !== "string" || !Number.isFinite(Date.parse(consumedAt))) {
+      throw appError("Invalid restored payment use history", 409, "BACKUP_PAYMENT_HISTORY_INVALID");
+    }
+    consumed.set(event.entityId, new Date(consumedAt));
+  }
+
+  const alreadyUsed = new Set(tables.RetailPaymentIntent.filter(row => row.consumedAt).map(row => row.id));
+  const live = await tx.retailPaymentIntent.findMany({
+    where: { shopId, consumedAt: { not: null } },
+    select: { id: true, consumedAt: true },
+  });
+  const holds = [];
+  for (const { id, consumedAt } of live) {
+    if (alreadyUsed.has(id) || consumed.has(id)) continue;
+    consumed.set(id, consumedAt);
+    holds.push({
+      shopId, userId, module: "backup", action: CAPTURE_HOLD, result: "success",
+      entityType: "RetailPaymentIntent", entityId: id,
+      metadataJson: JSON.stringify({ consumedAt, recoveryArtifactId }),
+    });
+  }
+  return { consumed, holds };
+}
+
+async function replaceRestorableShopData(tx, shopId, snapshot, userId, recoveryArtifactId) {
   const { data } = assertCompleteRestoreSnapshot(snapshot, shopId);
   // A restore intentionally rewinds the shop's business audit trail to the
   // selected point in time. The backup/restore control trail is different: it
@@ -291,6 +332,7 @@ async function replaceRestorableShopData(tx, shopId, snapshot) {
   const preservedControlAudits = await tx.auditLog.findMany({
     where: { shopId, action: { in: RESTORE_PRESERVED_AUDIT_ACTIONS } },
   });
+  const { consumed, holds } = await protectUsedCaptures(tx, shopId, userId, recoveryArtifactId, data.tables, preservedControlAudits);
   const order = restoreModelOrder();
   for (const modelName of [...order].reverse()) {
     const delegate = tx[prismaDelegateName(modelName)];
@@ -303,6 +345,11 @@ async function replaceRestorableShopData(tx, shopId, snapshot) {
   for (const modelName of order) {
     const rows = data.tables[modelName].map((row) => restoreScalarRow(modelName, row, shopId));
     if (!rows.length) continue;
+    if (modelName === "RetailPaymentIntent") {
+      for (const row of rows) {
+        if (!row.consumedAt && consumed.has(row.id)) row.consumedAt = consumed.get(row.id);
+      }
+    }
     await tx[prismaDelegateName(modelName)].createMany({ data: rows });
     restoredRecords += rows.length;
   }
@@ -313,8 +360,9 @@ async function replaceRestorableShopData(tx, shopId, snapshot) {
   if (controlAuditsToAppend.length > 0) {
     await tx.auditLog.createMany({ data: controlAuditsToAppend });
   }
+  if (holds.length) await tx.auditLog.createMany({ data: holds });
   await tx.shop.update({ where: { id: shopId }, data: { dataEpoch: { increment: 1 } } });
-  return { restoredRecords, restoredTables: order.length };
+  return { restoredRecords, restoredTables: order.length, newCaptureHolds: holds.length };
 }
 
 export async function restoreShopBackup(shopId, artifactId, userId, confirmation) {
@@ -328,7 +376,7 @@ export async function restoreShopBackup(shopId, artifactId, userId, confirmation
   try {
     recoveryBackup = await createImmediateRecoveryBackup(shopId, userId);
     const result = await serializableTransaction(async (tx) => {
-      const restored = await replaceRestorableShopData(tx, shopId, snapshot);
+      const restored = await replaceRestorableShopData(tx, shopId, snapshot, userId, recoveryBackup.id);
       await writeRequiredBackupAudit({
         shopId, userId, action: "SHOP_BACKUP_RESTORED", entityType: "BackupArtifact", entityId: artifactId,
         metadata: { recoveryArtifactId: recoveryBackup.id, schemaVersion: BACKUP_SCHEMA_VERSION, ...restored },

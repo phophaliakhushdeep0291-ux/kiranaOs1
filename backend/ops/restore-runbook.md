@@ -5,10 +5,9 @@ data. It is atomic and it takes a recovery backup first, so it is recoverable �
 also signs every till in the shop out, and a shopkeeper who is not told that will think
 the app has broken during trade.
 
-Scope: one shop's logical data (products, bills, bill items, payments, udhar ledger, stock
-ledger, inventory lots, suppliers, purchases, customers, audit log — 77 tables in all).
-This is not the Postgres-level disaster recovery path; for a lost *database* rather than a
-lost *shop's data*, see `scripts/disaster-recovery-proof.js`.
+This procedure covers one shop's business data, including bills, payments, stock,
+customer credit and audit records. Check the verified preview for the table counts.
+For recovery of a whole PostgreSQL database, see `scripts/disaster-recovery-proof.js`.
 
 ---
 
@@ -16,10 +15,11 @@ lost *shop's data*, see `scripts/disaster-recovery-proof.js`.
 
 | Check | How |
 |---|---|
-| You have the owner's PIN | The owner must give it to you. Every route below is PIN-gated. |
+| Owner approval | Have the owner enter the PIN privately. Keep PINs and tokens out of notes and logs. |
 | You know which shop | You need its `shopId`. Restoring the wrong tenant is refused, but check anyway. |
 | `BACKUP_ENCRYPTION_KEY` is the same key the backup was written with | A rotated key makes every older artifact undecryptable. |
-| Nobody is mid-sale | The shop is locked for the duration and tills are signed out afterwards. |
+| All counters are paused | Stop new sales on every device and tab. Confirm each has synced and has no pending changes, failures or conflicts. |
+| Local queue verified | The approval screen rechecks this device only. A disconnected till may still have unsent bills. Wait for it to reconnect and verify it before proceeding. |
 
 Artifacts expire after `BACKUP_RETENTION_DAYS` (default 30). An expired artifact's object
 is deleted; its metadata row survives, so a listing showing the backup does **not** prove
@@ -64,10 +64,11 @@ Say this before you run it, not after:
 > about a minute. While it runs, billing will not work. Afterwards every phone and
 > counter machine will ask you to sign in once — that is normal, it is how each device
 > picks up the restored data. Anything billed **after** *<that date/time>* will not be
-> there, and we will need to re-enter it."
+> there. We'll check those sales against your receipts and payment records together."
 
-That last sentence is the one that matters. A restore is a point-in-time rewind; sales
-made after the backup are gone.
+Before starting, preserve any unsynced receipts on each counter. A shop restore
+rewinds local business history. It cannot reverse a bank transfer or card charge.
+Never charge a customer again solely because the restored bill list omits a sale.
 
 ```bash
 curl -s -X POST -H "authorization: Bearer $TOKEN" -H "x-owner-pin: $PIN" \
@@ -79,9 +80,15 @@ curl -s -X POST -H "authorization: Bearer $TOKEN" -H "x-owner-pin: $PIN" \
 The confirmation string is literally `RESTORE ` followed by the last six characters of the
 artifact id. It exists so this cannot be run by pasting a command without reading it.
 
-**Expected response:** `restoredRecords`, `restoredTables` (77), `artifact_id`, and a
-`recovery_backup` object — that last one is the shop as it was *immediately before* this
-restore. Write its id down. It is your undo.
+Record the response fields `restoredRecords`, `restoredTables`, `artifact_id`,
+`newCaptureHolds` and `recovery_backup.id`. Keep the recovery ID for rollback.
+
+If `newCaptureHolds` is positive, the restore protected previously used payment
+references from reuse. Check the shop's `SHOP_BACKUP_RETAIL_CAPTURE_HELD` audit
+entries. Match each payment intent ID to the bill in the recovery backup and
+the payment provider's settlement record. Keep the reference blocked while you
+reconcile. A zero count means no **new** holds were created. Existing holds
+survive further restores. Check post-backup transactions even when the count is zero.
 
 ## 4. How long it takes
 
@@ -118,16 +125,14 @@ bills cannot push them into the restored shop, because doing so would re-create 
 the restore has just rebuilt and duplicate a day of trade. The device must sign in, pull
 the verified cloud state, and start from there.
 
-Tell the shopkeeper: *"Sign in on each machine. If it says anything about restoring, say
-yes."*
-
-Unsent local work on those devices is **not** merged automatically. If a till has bills
-from after the backup point, capture them before signing it out — a screenshot of the
-bill list is enough to re-enter them.
+Tell the shopkeeper to sign in again on each machine after verifying that all
+local work was accounted for. If a till was missed, pause. Preserve the full
+receipt details and payment references before clearing its local data.
+Unsent local work does not merge automatically.
 
 ## 6. Verify before you walk away
 
-Ask the owner to check three numbers against what they remember:
+Ask the owner to compare these figures with independent records from the backup date.
 
 1. Today's (or the backup day's) total sales.
 2. Two or three customers' udhar balances.
@@ -143,6 +148,10 @@ curl -s -H "authorization: Bearer $TOKEN" \
 Exactly one new row for this artifact, with the operator's user id and device. Earlier
 backup/restore control rows must still be present after a rollback.
 
+For a newly built installation with only an old backup, the local payment history
+may end at the backup time. Check provider settlements and receipts from that
+point forward before resuming billing.
+
 ## 7. If it went wrong
 
 Restore the `recovery_backup` id from step 3 — same procedure, from step 2. That returns
@@ -153,7 +162,7 @@ from the table in step 2 before trying a different artifact.
 
 **Escalate** — do not improvise — if you see any of:
 
-- `BACKUP_SCHEMA_INCOMPATIBLE` or `BACKUP_TABLES_INCOMPLETE`
+- `BACKUP_SCHEMA_INCOMPATIBLE`, `BACKUP_TABLES_INCOMPLETE` or `BACKUP_PAYMENT_HISTORY_INVALID`
 - the restore succeeded but the owner's numbers in step 6 are wrong
 - devices still refusing after a fresh sign-in
 
@@ -165,9 +174,10 @@ attempt.
 
 ## Proving this still works
 
-Do not trust this page; run the drill. It seeds a year of trade, backs it up, destroys
-every restorable row, restores, and reconciles at exact integer paise and exact stock
-units.
+Run the following only in an isolated test checkout with a dedicated disposable
+database. The drill resets the database, seeds a year of synthetic trade, creates
+a backup, deletes the test shop's restorable rows and rebuilds them. It checks
+amounts in paise, stock quantities and payment links to individual bills.
 
 ```bash
 cd backend && npm run backup:drill
@@ -181,5 +191,6 @@ And prove the drill itself can fail, so a green result means something:
 cd backend && npm run backup:drill:verify
 ```
 
-That runs the drill clean, then with one paise added, then with one stock unit added, and
-requires the last two to fail. See `RELEASE_GATE.md` (SYNC-005) for the recorded run.
+The clean run must pass. The next three runs must each detect their injected
+difference — one extra paise, one extra stock unit, and two payments linked to
+the wrong bills even though all tender totals still match.
