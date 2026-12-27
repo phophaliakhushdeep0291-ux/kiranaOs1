@@ -1,3 +1,6 @@
+-- @replay-safe: every column and index is added only if missing, and the old index is
+-- dropped only if it is still there.
+--
 -- A stock count can hold one line per size of a product that counts each size apart.
 -- Every existing line has the empty code, so the new unique index is the old rule for
 -- all of them, and it exists before the old one goes.
