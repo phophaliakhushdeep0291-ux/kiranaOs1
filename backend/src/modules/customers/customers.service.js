@@ -7,6 +7,7 @@ import {
   calculateCustomerUdharBalance,
   calculateCustomerUdharBalances,
   ensureLegacyUdharOpeningLedger,
+  lockCustomerUdharBalance,
   syncCustomerUdharBalance,
 } from "../udhar/udharBalance.service.js";
 import { postUdharPaymentLedger } from "../finance/financial-ledger.service.js";
@@ -49,15 +50,6 @@ function resolveLedgerBusinessDate(actor = {}) {
     throw error;
   }
   return candidate;
-}
-
-async function lockCustomerUdharBalance(tx, shopId, customerId) {
-  if (!/^postgres(?:ql)?:\/\//i.test(process.env.DATABASE_URL || "")) return;
-  await tx.$queryRawUnsafe(
-    'SELECT "id" FROM "Customer" WHERE "id" = $1 AND "shopId" = $2 FOR UPDATE',
-    customerId,
-    shopId
-  );
 }
 
 export async function listCustomers(shopId, { search } = {}) {

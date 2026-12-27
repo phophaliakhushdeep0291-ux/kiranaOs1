@@ -48,7 +48,7 @@ import { EVENT_TOPICS, publishEvent } from "../../lib/eventBus.js";
 import { moneyAmount, quantityAmount } from "../../utils/validationSchemas.js";
 import { addMoney, moneyShadows, round2, toPaise, toPaiseBigInt } from "../../utils/money.js";
 import { toBaseQty } from "../../utils/units.js";
-import { calculateCustomerUdharBalance, syncCustomerUdharBalance } from "../udhar/udharBalance.service.js";
+import { calculateCustomerUdharBalance, lockCustomerUdharBalance, syncCustomerUdharBalance } from "../udhar/udharBalance.service.js";
 import { postFinancialLedgerRows } from "../finance/general-ledger.service.js";
 import {
   decrementLocationInventory,
@@ -3106,6 +3106,9 @@ async function applyLedgerAdjustment(shopId, event, user, context) {
 
   try {
     return await db.$transaction(async (tx) => {
+      // Before the key too: another attempt at this adjustment may be saving it right now, and
+      // its own amount would then count against it in the balance.
+      await lockCustomerUdharBalance(tx, shopId, payload.customerId);
       if (idempotencyKey) {
         const existing = await tx.udharLedger.findFirst({ where: { shopId, idempotencyKey } });
         if (existing) return buildReplay(tx, existing);
