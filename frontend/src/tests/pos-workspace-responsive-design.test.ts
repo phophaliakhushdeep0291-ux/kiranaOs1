@@ -85,4 +85,15 @@ describe("POS workspace responsive design", () => {
     expect(pageLoading).not.toContain("min-h-screen");
     expect(styles).toContain("--app-mobile-topbar-height: 88px");
   });
+
+  // Shown by window width, three recent products that refuse to shrink squeezed
+  // the search field to 0px on every window from 1280 to 1536 wide.
+  it("shows recent products by the room beside the search field, never by window width alone", () => {
+    const heading = billingSearch.indexOf('t("billing.search.recentProducts")');
+    const recent = billingSearch.slice(billingSearch.lastIndexOf("<div", heading), heading);
+    expect(recent).toContain("shrink-0");
+    expect(recent).toContain("xl:@min-[720px]:block");
+    expect(recent).not.toContain("xl:block");
+    expect(billingSearch.slice(0, heading)).toContain('className="@container shrink-0 px-4 pt-4"');
+  });
 });

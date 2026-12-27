@@ -22,6 +22,7 @@ import {
   projectCachedSellableBatches,
   type SellableBatch,
 } from "@/features/core/inventory/inventory-lots-api";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 
 const PRODUCT_CACHE_KEY = "products";
 const INVENTORY_CACHE_KEY = "inventory";
@@ -499,11 +500,18 @@ function publishStockMovement(result: Awaited<ReturnType<typeof persistStockMove
   } catch { /* Durable stock, outbox, and batch projection are already committed. */ }
 }
 
+/** Movements that carry an owner PIN, checked before the write transaction opens. */
+async function assertMovementPins(lines: StockMovementInput[]) {
+  const pins = new Set(lines.map((line) => line.ownerPin).filter((pin): pin is string => typeof pin === "string" && pin.trim() !== ""));
+  for (const pin of pins) await assertOwnerPinBeforeLocalChange(pin);
+}
+
 async function stockMovementLocalFirst(data: StockMovementInput, movementType: StockMovementType) {
   const normalizedData = { ...data, locationId: data.locationId ?? getActiveLocationId() ?? undefined };
   const productId = String(normalizedData.productId ?? "");
   const preliminaryProduct = await getProduct(productId);
   if (!preliminaryProduct) throw new Error("Product not found in local records");
+  await assertMovementPins([normalizedData]);
   let committed: Awaited<ReturnType<typeof persistStockMovementLocalFirst>> | undefined;
   await offlineDB.transaction(STOCK_ADJUSTMENT_TRANSACTION_TABLES, async (tx) => {
     const currentProduct = (await offlineDB.getAll<Product>("products")).find((row) => row.id === productId) ?? preliminaryProduct;
@@ -537,6 +545,7 @@ export async function recordPurchaseBatchLocalFirst(lines: StockMovementInput[])
     if (!product) throw new Error(`Product ${productId} was not found in local records`);
     products.set(productId, product);
   }
+  await assertMovementPins(lines);
   const results: Awaited<ReturnType<typeof stockMovementLocalFirst>>[] = [];
   await offlineDB.transaction(STOCK_ADJUSTMENT_TRANSACTION_TABLES, async (tx) => {
     const durableProducts = await offlineDB.getAll<Product>("products");

@@ -1,5 +1,6 @@
 import { inventoryBaseQuantity, inventoryStockValue } from "@/features/core/inventory/stock-display";
 import { deleteProductLocalFirst } from "@/features/core/products/local-actions";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import { isDeletedProduct } from "@/features/core/products/pages/product-pricing";
 import type { Product } from "@/types/api";
 
@@ -114,6 +115,8 @@ export async function runBulkProductDelete(
   let deleted = 0;
   let skipped = 0;
 
+  // A wrong PIN is one mistake to correct in the dialog, not a failure per product.
+  await assertOwnerPinBeforeLocalChange(ownerPin);
   onProgress?.({ done: 0, total });
 
   for (const product of products) {

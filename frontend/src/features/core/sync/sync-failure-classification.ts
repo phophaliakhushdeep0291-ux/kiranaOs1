@@ -85,6 +85,24 @@ export function isTransientSyncEventResult(result: unknown): boolean {
 }
 
 /**
+ * Did the server check this operation's owner PIN and find it wrong?
+ *
+ * The one refusal that must never be sent again on its own. The PIN travels in the
+ * operation, so every automatic retry is the same wrong guess, and the server
+ * counts each one: five inside a minute, from a single mistyped digit, locked the
+ * owner PIN for fifteen minutes. A person can still retry it from Sync Status.
+ *
+ * Read from the message as well as the code, because the server files the refusal
+ * under the general PERMISSION_DENIED.
+ */
+export function isWrongOwnerPinResult(result: unknown): boolean {
+  if (!isRecord(result)) return false;
+  const envelope = isRecord(result.result) ? result.result : {};
+  if (result.code === "OWNER_PIN_INVALID" || envelope.code === "OWNER_PIN_INVALID") return true;
+  return /wrong owner pin/i.test(String(result.error_message ?? result.error ?? ""));
+}
+
+/**
  * Backoff for a transient failure, whole batch or one event in it. Capped well
  * below the ordinary failure ladder because the operation is not suspect — we are
  * only waiting for the network or the server to come back, and a till should

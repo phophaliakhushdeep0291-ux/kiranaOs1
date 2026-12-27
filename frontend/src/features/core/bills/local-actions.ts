@@ -1,6 +1,6 @@
 import { dedupeBillsForDisplay } from "@/features/core/sync/bill-reconciliation";
-import { verifyOwnerPin } from "@/features/core/settings/api";
-import { apiRequest, isRecoverableNetworkError } from "@/lib/api/http";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
+import { apiRequest } from "@/lib/api/http";
 import { offlineDB } from "@/lib/offline/db";
 import { emitLocalDataChanged, readInstantCache, upsertCachedListItem, writeInstantCache } from "@/lib/offline/instant-cache";
 import { buildOutboxOperation } from "@/features/core/sync/outbox";
@@ -263,12 +263,7 @@ export async function cancelBillWithOwnerPinLocalFirst(id: string, ownerPin: str
 
   // Refuse an explicitly wrong PIN before projecting stock/money changes. An
   // actual outage can still queue the action for authoritative server approval.
-  if (typeof navigator !== "undefined" && navigator.onLine === true) {
-    let verified: { valid: boolean } | undefined;
-    try { verified = await verifyOwnerPin(ownerPin); }
-    catch (error) { if (!isRecoverableNetworkError(error)) throw error; }
-    if (verified && verified.valid !== true) throw new Error("Owner PIN verification failed");
-  }
+  await assertOwnerPinBeforeLocalChange(ownerPin);
 
   const now = new Date().toISOString();
   const updated = {
@@ -362,6 +357,7 @@ export async function softDeleteBillWithOwnerPinLocalFirst(id: string, ownerPin:
   parseOrThrow(ownerPinRequiredActionSchema, { action: "delete_bill", ownerPin, entityId: id, reason });
   const existing = await findBill(id);
   if (!existing) throw new Error("Bill not found in local records");
+  await assertOwnerPinBeforeLocalChange(ownerPin);
   const now = new Date().toISOString();
   const updated = {
     ...existing,
@@ -398,6 +394,7 @@ export async function restoreBillWithOwnerPinLocalFirst(id: string, ownerPin: st
   parseOrThrow(ownerPinRequiredActionSchema, { action: "restore_from_recycle_bin", ownerPin, entityId: id, reason });
   const existing = await findBill(id);
   if (!existing) throw new Error("Bill not found in local records");
+  await assertOwnerPinBeforeLocalChange(ownerPin);
   const now = new Date().toISOString();
   const updated = {
     ...existing,

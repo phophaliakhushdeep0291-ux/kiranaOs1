@@ -2,6 +2,8 @@ import { apiRequest, getStoredRefreshToken, refreshStoredAuthSession } from "@/l
 import type { AuthResponse, Shop, User } from "@/types/api";
 import { getDeviceMetadata, hydrateDeviceIdentity } from "@/lib/device-identity";
 import { clearDeviceUnlock } from "@/lib/storage/device-unlock-storage";
+import { rememberCounterPin } from "@/lib/storage/counter-pin-offline";
+import { forgetOwnerPinCheck } from "@/features/core/settings/owner-pin-check";
 
 export interface LoginRequest {
   mobile?: string;
@@ -135,6 +137,9 @@ export async function setOwnerPin(pin: string, currentPassword: string) {
   });
   if (result?.success !== true) throw new Error("The server did not confirm the PIN change.");
   clearDeviceUnlock();
+  forgetOwnerPinCheck();
+  // The server has just accepted this PIN, so this counter can check it offline.
+  void rememberCounterPin(pin);
   return result;
 }
 

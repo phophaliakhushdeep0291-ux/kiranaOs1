@@ -8,6 +8,7 @@ import { buildOutboxOperation, createOutboxId } from "@/features/core/sync/outbo
 import { getOfflineScope } from "@/lib/offline/context";
 import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
 import { withPurchaseFinancialLock } from "@/features/core/purchases/purchase-financial-lock";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 
 type MutableRow = Record<string, unknown>;
 type PurchaseTableName = "purchase_bills" | "inventory_movements";
@@ -329,7 +330,8 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
   return { updated: matches.length };
 }
 
-export function updatePurchaseLocal(displayRow: SupplierDueRow, input: PurchaseEditInput) {
+export async function updatePurchaseLocal(displayRow: SupplierDueRow, input: PurchaseEditInput) {
+  await assertOwnerPinBeforeLocalChange(input.ownerPin);
   return withPurchaseFinancialLock(displayRow.id, () => updatePurchaseLocalUnlocked(displayRow, input));
 }
 
@@ -482,11 +484,12 @@ async function reverseSupplierPaymentLocalUnlocked(
   return { paymentId, paid, due };
 }
 
-export function reverseSupplierPaymentLocal(
+export async function reverseSupplierPaymentLocal(
   displayRow: SupplierDueRow,
   paymentRow: MutableRow,
   input: { reason: string; ownerPin: string },
 ) {
+  await assertOwnerPinBeforeLocalChange(input.ownerPin);
   return withPurchaseFinancialLock(displayRow.id, () => reverseSupplierPaymentLocalUnlocked(displayRow, paymentRow, input));
 }
 
@@ -528,6 +531,7 @@ async function deletePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: { 
   return { deleted: matches.length };
 }
 
-export function deletePurchaseLocal(displayRow: SupplierDueRow, input: { ownerPin: string; reason: string }) {
+export async function deletePurchaseLocal(displayRow: SupplierDueRow, input: { ownerPin: string; reason: string }) {
+  await assertOwnerPinBeforeLocalChange(input.ownerPin);
   return withPurchaseFinancialLock(displayRow.id, () => deletePurchaseLocalUnlocked(displayRow, input));
 }

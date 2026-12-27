@@ -91,6 +91,12 @@ const expenseFormSchema = z.object({
 });
 type ExpenseFormData = z.infer<typeof expenseFormSchema>;
 
+/** What went wrong, in the server's words or the app's own (a refused owner PIN says so here). */
+function failureReason(err: unknown): string | undefined {
+  const failure = err as { data?: { message?: string }; message?: string } | null;
+  return failure?.data?.message ?? failure?.message;
+}
+
 export default function ExpensesPage() {
   const requestExport = useDataExport();
   const { toast } = useToast();
@@ -168,7 +174,7 @@ export default function ExpensesPage() {
     mutationFn: (vars: { id?: string; data: ExpenseInput; ownerPin?: string }) => (vars.id ? updateExpenseLocalFirst(vars.id, vars.data, vars.ownerPin ?? "") : createExpenseLocalFirst(vars.data)),
     onSuccess: () => { refreshLocalExpenses(); setPanelOpen(false); setEditing(null); toast({ title: editing ? "Expense updated" : "Expense saved on this device", description: editing ? undefined : "Cloud backup will run automatically." }); },
     onError: (err: unknown) => {
-      toast({ title: "Could not save", description: (err as { data?: { message?: string } })?.data?.message ?? "Try again", variant: "destructive" });
+      toast({ title: "Could not save", description: failureReason(err), variant: "destructive" });
     },
   });
   const deleteMut = useMutation({
@@ -176,7 +182,7 @@ export default function ExpensesPage() {
     mutationFn: (vars: { id: string; ownerPin: string }) => deleteExpenseLocalFirst(vars.id, vars.ownerPin),
     onSuccess: () => { refreshLocalExpenses(); setDeleting(null); setDeleteOwnerPin(""); toast({ title: "Expense moved to recycle bin", description: "The deletion is safe locally and queued for cloud backup." }); },
     onError: (err: unknown) => {
-      toast({ title: "Could not delete", description: (err as { data?: { message?: string } })?.data?.message ?? "Try again", variant: "destructive" });
+      toast({ title: "Could not delete", description: failureReason(err), variant: "destructive" });
     },
   });
 

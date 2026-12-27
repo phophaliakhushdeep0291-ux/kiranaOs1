@@ -1,4 +1,5 @@
 import * as authService from "./auth.service.js";
+import { verifyOwnerPinProof } from "../../middleware/permissions.js";
 
 export function requestMeta(req) {
   const bodyDevice = req.body?.device && typeof req.body.device === "object" ? req.body.device : {};
@@ -92,8 +93,10 @@ export async function setPin(req, res, next) {
 
 export async function verifyPin(req, res, next) {
   try {
-    const data = await authService.verifyPin(req.user.shopId, req.body.pin);
-    res.json({ success: true, data });
+    // The till asks here before every protected action, so guesses have to count
+    // toward the same lockout as the actions themselves.
+    await verifyOwnerPinProof({ shopId: req.user.shopId, user: req.user, ownerPin: req.body.pin, req, res, alwaysCheck: true });
+    res.json({ success: true, data: { valid: true } });
   } catch (err) { next(err); }
 }
 

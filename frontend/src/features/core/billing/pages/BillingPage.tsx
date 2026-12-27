@@ -44,6 +44,7 @@ import { deliverBillWhatsapp } from "@/features/core/bills/whatsapp-delivery";
 import { getPrinterConfigSync, loadPrinterConfig } from "@/features/core/settings/printer-config";
 import { getTaxConfigSync, loadTaxConfig } from "@/features/core/settings/tax-config";
 import { isActionProtected, loadSecurityPolicy } from "@/features/core/settings/security-policy";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import { defaultPaymentMode, hasExplicitDefaultPayment, keyboardShortcutsEnabled, playCounterBeep } from "@/features/core/settings/app-preferences";
 import { computeGstBreakdown } from "@/lib/gst";
 import { gstStateCode } from "@/lib/gstin";
@@ -245,6 +246,7 @@ export default function Billing() {
   const openBillTransitionLockRef = useRef(false);
   /** Same timing, for the lock that guards switching between open bills. */
   const openBillTransitionLockAtRef = useRef(0);
+  const handleConfirmRef = useRef<typeof handleConfirm>(() => undefined);
   const billingCommitLockRef = useRef(false);
   /**
    * When the commit lock went on.
@@ -320,6 +322,7 @@ export default function Billing() {
   // Unlisted items the voice draft priced, held while the owner approves creating them.
   const [pendingNewProducts, setPendingNewProducts] = useState<VoiceNewProductLine[] | null>(null);
   const [sensitiveApproval, setSensitiveApproval] = useState<{ ownerPin: string; reason: string; actions: BillingSensitiveAction[]; fingerprint: string } | null>(null);
+  const [sensitivePinCheck, setSensitivePinCheck] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const [pendingSensitiveBillType, setPendingSensitiveBillType] = useState<BillTypeSelection | null>(null);
   const [voiceCommand, setVoiceCommand] = useState("");
   const [voiceDraft, setVoiceDraft] = useState<VoiceParsedDraft | null>(null);
@@ -1106,6 +1109,9 @@ export default function Billing() {
       },
       onError: (err: unknown) => {
         pendingReceiptRef.current = null;
+        // Ask again next time: an approval the server has refused still covers
+        // this cart, so keeping it would fail every later Save the same way.
+        if (String((err as { data?: { code?: unknown } })?.data?.code ?? "").startsWith("OWNER_PIN")) setSensitiveApproval(null);
         const msg = (err as { data?: { message?: string } })?.data?.message ?? (err instanceof Error ? err.message : t("billing.page.saveFailedLocally"));
         if (pendingAutoPrintRef.current) {
           try {
@@ -2012,6 +2018,7 @@ export default function Billing() {
       },
     });
   }
+  handleConfirmRef.current = handleConfirm;
 
   // Snapshot the bill currently in the workspace as an open-bills entry (keyed by activeBillId).
   function serializeActiveBill(): HeldBill {
@@ -2611,7 +2618,9 @@ export default function Billing() {
 
       <OwnerPinModal
         open={sensitivePinOpen}
-        onCancel={() => setSensitivePinOpen(false)}
+        onCancel={() => { setSensitivePinOpen(false); setSensitivePinCheck({ busy: false, error: null }); }}
+        loading={sensitivePinCheck.busy}
+        error={sensitivePinCheck.error}
         title={t("billing.page.ownerApprovalRequired")}
         description={t("billing.page.ownerApprovalDetail", { amount: LARGE_DISCOUNT_MIN_AMOUNT, percent: LARGE_DISCOUNT_MIN_PERCENT })}
         confirmLabel={t("billing.page.approveBill")}
@@ -2624,14 +2633,25 @@ export default function Billing() {
             actions,
             fingerprint: billingSensitiveApprovalFingerprint(cart, safeDiscount, effectiveLoyaltyPoints),
           };
+          setSensitivePinCheck({ busy: true, error: null });
+          try {
+            await assertOwnerPinBeforeLocalChange(ownerPin);
+          } catch (error) {
+            setSensitivePinCheck({ busy: false, error: error instanceof Error ? error.message : t("ownerPin.modal.invalidPin") });
+            return;
+          }
+          setSensitivePinCheck({ busy: false, error: null });
           setSensitiveApproval(approval);
           setSensitivePinOpen(false);
           const nextType = pendingSensitiveBillType ?? undefined;
           setPendingSensitiveBillType(null);
           // React callbacks retain the state from the render that created them.
           // Pass the freshly-entered approval explicitly so this same attempt
-          // cannot enqueue the previous (possibly rejected) PIN.
-          window.setTimeout(() => handleConfirm(nextType, undefined, approval), 0);
+          // cannot enqueue the previous (possibly rejected) PIN. Through the ref,
+          // because the PIN check above waited on the server: a scan during that
+          // wait changes the cart, and the current handler sees that this approval
+          // no longer covers it.
+          window.setTimeout(() => handleConfirmRef.current(nextType, undefined, approval), 0);
         }}
       />
 

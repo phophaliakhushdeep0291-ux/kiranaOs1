@@ -5,6 +5,7 @@ import { Input, useNumericDraft } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { patchProductLocalFirst } from "@/features/core/products/local-actions";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import { computeBulkPatch, intentHasEffect, type BulkEditIntent, type BulkPriceMode, type BulkStockMode } from "@/features/core/products/bulk-edit";
 import { useToast } from "@/hooks/use-toast";
 import type { Product } from "@/types/api";
@@ -66,6 +67,13 @@ export function BulkEditDialog({ open, onOpenChange, products, requiresOwnerPin,
     let changed = 0;
     let failed = 0;
     try {
+      // One wrong PIN is one message, not "could not be updated" against every row.
+      try {
+        if (ownerPin) await assertOwnerPinBeforeLocalChange(ownerPin);
+      } catch (error) {
+        toast({ title: t("products.bulk.ownerPinRequired"), description: error instanceof Error ? error.message : t("products.bulk.ownerPinHint"), variant: "destructive" });
+        return;
+      }
       for (const product of products) {
         const { patch, noop } = computeBulkPatch(product, intent);
         if (noop) continue;
