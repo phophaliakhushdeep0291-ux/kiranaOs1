@@ -85,6 +85,28 @@ if (ctx.skip) {
     assert.equal(await ctx.db.stockLedger.count({ where: { productId: product.id } }), 0);
   });
 
+  test("a size retired while a till was offline leaves one reviewable conflict across retries", async () => {
+    const { product, sizes: [small, large], request } = await shirts();
+    const sale = billPayload(product, { quantity: 1 });
+    Object.assign(sale.items[0], { sellingUnitId: large.id, sellingUnitCode: large.unitCode });
+    const identity = { localBillId: "local-offline-large", clientBillId: "local-offline-large", idempotencyKey: "create-bill:large" };
+    const event = {
+      eventId: "offline-shirt", type: "CREATE_BILL",
+      payload: { ...identity, bill: { ...identity, ...sale } },
+    };
+    await ctx.db.productSellingUnit.update({ where: { id: large.id }, data: { isActive: false } });
+    const push = async () => assertSuccess(await ctx.post("/api/sync/push", { events: [event] }, request));
+    const first = await push();
+    assert.equal(first.summary.conflicts, 1, JSON.stringify(first.results));
+    assert.equal(first.results[0].code, "SELLING_UNIT_UNAVAILABLE");
+    const conflictId = first.results[0].result.conflict_id;
+    assert.ok(conflictId);
+    assert.equal((await push()).results[0].result.conflict_id, conflictId);
+    assert.equal(await ctx.db.bill.count({ where: { shopId: product.shopId } }), 0);
+    assert.equal((await ctx.db.productSellingUnit.findUniqueOrThrow({ where: { id: small.id } })).onHandQty, 5);
+    assert.equal((await ctx.db.product.findUniqueOrThrow({ where: { id: product.id } })).stockBaseQty, 10);
+  });
+
   test("a standalone return remembers the actual size and a remapped device ID resolves by code", async () => {
     const { product, sizes: [small, large], request } = await shirts();
     const { items } = billPayload(product, { quantity: 1 });
