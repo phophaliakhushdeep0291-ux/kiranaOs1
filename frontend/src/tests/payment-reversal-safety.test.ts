@@ -265,7 +265,7 @@ describe("payment reversal transaction safety", () => {
           payload: expect.objectContaining({
             paymentId: "payment_local_1",
             customerId: "customer_1",
-            correctionId: "ledger_1",
+            localCorrectionId: "ledger_1",
             amount: 250,
             reason: "Duplicate payment",
           }),

@@ -41,7 +41,7 @@ import {
 } from "@/features/core/sync/sync-types";
 import type { SyncPullChange } from "@/types/api";
 import type { SyncStatus } from "@/types/domain";
-import { calculateLedgerBalance, dedupeLedgerEntries, type CustomerLedgerEntry } from "@/features/core/ledger/accounting";
+import { asPaymentReversal, calculateLedgerBalance, dedupeLedgerEntries, type CustomerLedgerEntry } from "@/features/core/ledger/accounting";
 
 const PRODUCT_PARENT_ID_KEYS = ["id", "server_id", "serverId", "clientProductId", "client_product_id", "local_id", "localId"];
 const BILL_PARENT_ID_KEYS = ["id", "server_id", "serverId", "clientBillId", "client_bill_id", "localBillId", "local_bill_id", "local_id", "localId"];
@@ -379,7 +379,7 @@ export async function mergeServerChange(
     return "merged";
   }
 
-  const entity = serverEntityFromChange(change);
+  const entity = asPaymentReversal(serverEntityFromChange(change));
   const serverId =
     getStringFrom(change, [
       "entity_id",

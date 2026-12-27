@@ -90,6 +90,18 @@ export function normaliseLedgerType(type: unknown, sourceType?: unknown): Ledger
   return "ADJUSTMENT";
 }
 
+/**
+ * The server records a reversed payment as a plain debit that names the payment it
+ * undoes. Keep it the way the till writes its own reversal: the two then count once, by
+ * that payment, and it cannot pass for a credit sale of the same amount and hour.
+ */
+export function asPaymentReversal<T extends Record<string, unknown>>(entry: T): T {
+  const paymentId = entry.reversalOfLedgerId;
+  return typeof paymentId === "string" && paymentId
+    ? { ...entry, type: "CORRECTION", source_type: "payment_reversal", source_id: paymentId }
+    : entry;
+}
+
 export function ledgerSignedAmount(entry: Partial<CustomerLedgerEntry>): number {
   const amount = Math.abs(readNumber(entry.amount, 0));
   const rawAmount = readNumber(entry.amount, 0);
