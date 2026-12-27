@@ -9,11 +9,10 @@ import { cn } from "@/lib/utils";
 import { replacementIsCurrent, replacementTotal, returnProductKey, returnProducts, type ReturnProduct } from "../return-products";
 import { roundMoney } from "@/lib/money";
 import { createSaleReturnLocalFirst, type RefundMode } from "@/features/core/returns/local-actions";
-import { createBillLocalFirst } from "@/features/core/billing/local-actions";
+import { createExchangeLocalFirst } from "../exchange";
 import { useListProducts } from "@/features/core/products/queries";
 import { apiRequest } from "@/lib/api/http";
 import { useOfflineStatus } from "@/features/core/sync";
-import { BillPaymentMode, type BillInput } from "@/types/api";
 import { ArrowLeftRight, Copy, Gift, Plus, Trash2 } from "lucide-react";
 import { consumeReturnLine, linkedReturnRefundTotal, remainingReturnQuantity, returnPreviewQuantity, unlinkedReturnLineAmount, type ReturnLineBalance } from "@/features/core/returns/return-math";
 
@@ -207,40 +206,10 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
     setBusy(true);
     try {
       if (activeExchangeLines.length > 0) {
-        // Exchange = the return + a replacement sale, each fully settled in the
-        // same tender. The customer only handles the difference at the counter;
-        // the drawer nets to exactly that difference.
-        const returned = await createSaleReturnLocalFirst({
-          items,
-          refundMode: settleMode,
-          gstMode,
-          customerId,
-          customerName,
-          originalBillId,
-          ownerPin,
-          reason: reason.trim() || "Exchange",
-        });
-        try {
-          const paymentMode = settleMode === "upi" ? BillPaymentMode.upi : settleMode === "bank" ? BillPaymentMode.bank : BillPaymentMode.cash;
-          await createBillLocalFirst({
-            billType: "normal_sale",
-            gstMode,
-            customerId,
-            customerName: customerName ?? "Walk-in",
-            items: activeExchangeLines,
-            payments: [{ mode: paymentMode, amount: exchangeTotal }],
-          } as BillInput);
-        } catch (saleError) {
-          toast({
-            title: "Return saved, new items NOT billed",
-            description: `${returned.billNo} recorded the return, but the replacement sale failed: ${saleError instanceof Error ? saleError.message : "unknown error"}. Bill the new items from the Billing page.`,
-            variant: "destructive",
-          });
-          onOpenChange(false);
-          resetForm();
-          onDone?.();
-          return;
-        }
+        await createExchangeLocalFirst({
+          items, refundMode: settleMode, gstMode, customerId, customerName, originalBillId,
+          ownerPin, reason: reason.trim() || "Exchange",
+        }, activeExchangeLines, returnIdentity.current, refundTotal);
         toast({
           title: "Exchange recorded",
           description: exchangeDifference > 0

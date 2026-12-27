@@ -263,6 +263,7 @@ export const syncEn = {
   "sync.op.DELETE_PRODUCT_PENDING": "Delete product",
   "sync.op.CREATE_BILL": "Create bill",
   "sync.op.CREATE_SALE_RETURN": "Sale return",
+  "sync.op.CREATE_EXCHANGE": "Exchange",
   "sync.op.CANCEL_BILL_PENDING": "Cancel bill",
   "sync.op.SOFT_DELETE_BILL_PENDING": "Delete bill",
   "sync.op.RESTORE_BILL_PENDING": "Restore bill",

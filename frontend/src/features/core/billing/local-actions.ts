@@ -1,6 +1,6 @@
 import { selectedUnit } from "@/features/core/products/selected-unit";
 import { accountingMarketSnapshot, activeAccountingMarketSnapshot, assertAccountingMarketClaim } from "@/lib/accounting-market";
-import { offlineDB, type OfflineWriteTransaction } from "@/lib/offline/db";
+import { offlineDB, type OfflineWriteTransaction, type PendingSyncEvent } from "@/lib/offline/db";
 import { getOfflineScope } from "@/lib/offline/context";
 import { billCreationSchema, ownerPinRequiredActionSchema } from "@/lib/validation";
 import { getActiveLocationId } from "@/features/core/stores/location-context";
@@ -579,7 +579,7 @@ function nextCachedList<T extends { id: string }>(key: string, item: T, maxItems
   return normaliseInstantCacheValue(next);
 }
 
-const BILL_CREATION_TRANSACTION_TABLES = [
+export const BILL_CREATION_TRANSACTION_TABLES = [
   "bills",
   "bill_items",
   "payments",
@@ -602,6 +602,20 @@ function localBillNoForType(billType: BillInput["billType"], billId: string) {
 }
 
 export async function createBillLocalFirst(input: BillInput): Promise<Bill> {
+  const write = await prepareBillWrite(input);
+  const committed = await offlineDB.transaction(BILL_CREATION_TRANSACTION_TABLES, write);
+  // Display failures after the financial commit must not invite a second sale.
+  try { await committed.publish(); } catch { /* Already committed. */ }
+  return committed.bill;
+}
+
+interface ExchangeRefund {
+  bill: Bill;
+  outbox: PendingSyncEvent;
+  products: Map<string, Product>;
+}
+
+export async function prepareBillWrite(input: BillInput) {
   if ((input.items ?? []).some((item) => item.guestOrderId || item.guestOrderLineId)) {
     throw new Error("QR orders must be validated and settled online before the table is closed.");
   }
@@ -640,7 +654,7 @@ export async function createBillLocalFirst(input: BillInput): Promise<Bill> {
   // under the same IndexedDB write transaction, including across browser tabs.
   const clientBillId = input.clientBillId?.trim();
   const checkoutFingerprint = JSON.stringify({ ...validated, countryCode: undefined, currencyCode: undefined, accountingTimeZone: undefined, taxRegime: undefined, ownerPin: undefined, reason: undefined, sensitiveActions: undefined });
-  const committed = await offlineDB.transaction(BILL_CREATION_TRANSACTION_TABLES, async (tx) => {
+  return async (tx: OfflineWriteTransaction, exchange?: ExchangeRefund) => {
     if (clientBillId) {
       // Through the v7 indexes: this check used to read the device's entire bill
       // history, which is never pruned, inside the write transaction of every Save.
@@ -656,6 +670,7 @@ export async function createBillLocalFirst(input: BillInput): Promise<Bill> {
       const matches = direct.map((bill) => survivors.get(bill.merged_into_id as string) ?? bill);
       const existing = matches.find((bill) => isSyncedBillRecord(bill) && !bill.merged_into_id) ?? matches[0];
       if (existing) {
+        if (exchange) throw new Error("Replacement already recorded. Check the saved receipt.");
         assertAccountingMarketClaim(marketSnapshot, accountingMarketSnapshot(existing));
         if (existing.status === "cancelled" || existing.deletedAt || (existing.deleted_at && !existing.merged_into_id)) {
           throw new Error("This receipt was cancelled or removed. Start a new bill instead of reusing it.");
@@ -672,12 +687,8 @@ export async function createBillLocalFirst(input: BillInput): Promise<Bill> {
         await loadPersistedCachedSellableBatches(productId, billLocationId),
       ] as const),
     ));
-    return persistLocalBill(tx, validated, inputForCreation, sensitiveActions, clientBillId, checkoutFingerprint, cachedSellableBatches);
-  });
-  // A cache/display failure after the financial commit is not a failed sale.
-  // Returning an error here invites the cashier to collect the same money again.
-  try { await committed.publish(); } catch { /* Durable rows and outbox are already committed. */ }
-  return committed.bill;
+    return persistLocalBill(tx, validated, inputForCreation, sensitiveActions, clientBillId, checkoutFingerprint, cachedSellableBatches, exchange);
+  };
 }
 
 async function persistLocalBill(
@@ -688,8 +699,12 @@ async function persistLocalBill(
   requestedClientBillId: string | undefined,
   checkoutFingerprint: string,
   cachedSellableBatches: Map<string, SellableBatch[] | undefined>,
+  exchange?: ExchangeRefund,
 ): Promise<{ bill: Bill; publish: () => void | Promise<void> }> {
   const productsById = await loadBillProducts(validated.items);
+  // Returning one size and selling another can touch the same product.
+  // Start the sale from the refund's staged quantities, before cache publication.
+  exchange?.products.forEach((product, id) => productsById.set(id, product));
   const billId = createLocalId("bill");
   const clientBillId = requestedClientBillId ?? billId;
   const scope = getOfflineScope();
@@ -910,6 +925,10 @@ async function persistLocalBill(
 
   const auditOutboxes = auditLogs.map((row) => buildOutboxOperation(buildAuditLogOutboxInput(row)));
   const nextBillsCache = nextCachedList<Bill>(BILL_CACHE_KEY, bill, 500);
+  if (exchange) {
+    nextBillsCache.splice(1, 0, exchange.bill);
+    nextBillsCache.splice(500);
+  }
   const nextCustomersCache = customerPreparation.customerCacheItem
     ? nextCachedList<Customer>(CUSTOMER_CACHE_KEY, customerPreparation.customerCacheItem, 1000)
     : null;
@@ -943,7 +962,27 @@ async function persistLocalBill(
   await tx.putMany("local_audit_logs", auditLogs);
   if (customerPreparation.customerCreateOutbox) await tx.enqueueOutboxOperation(customerPreparation.customerCreateOutbox);
   for (const auditOutbox of auditOutboxes) await tx.enqueueOutboxOperation(auditOutbox);
-  await tx.enqueueOutboxOperation(billOutbox);
+  if (exchange) {
+    // One queue entry, including both receipt identities. Older servers cannot
+    // mistake this event for a standalone return.
+    await tx.enqueueOutboxOperation(buildOutboxOperation({
+      entity_type: "bill",
+      entity_id: exchange.bill.id,
+      operation_type: "CREATE_EXCHANGE",
+      idempotency_key: exchange.outbox.idempotency_key,
+      payload: {
+        ...exchange.outbox.payload,
+        locationId: billData.locationId,
+        refundAmount: Math.abs(Number(exchange.bill.grandTotal)),
+        replacement: {
+          localBillId: billId, clientBillId, idempotencyKey,
+          items: billData.items, payments: tenderPayments,
+        },
+      },
+    }));
+  } else {
+    await tx.enqueueOutboxOperation(billOutbox);
+  }
   await tx.setSetting(`cache:${BILL_CACHE_KEY}`, nextBillsCache, cacheExpiresAt);
   if (nextCustomersCache) await tx.setSetting(`cache:${CUSTOMER_CACHE_KEY}`, nextCustomersCache, cacheExpiresAt);
   if (nextLedgerCache) await tx.setSetting("cache:customer_ledger", nextLedgerCache, cacheExpiresAt);

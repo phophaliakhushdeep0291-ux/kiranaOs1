@@ -1,7 +1,7 @@
 import { recordedUnit, selectedUnit } from "@/features/core/products/selected-unit";
 import { accountingMarketSnapshot, activeAccountingMarketSnapshot, assertAccountingMarketClaim, type AccountingMarketFields } from "@/lib/accounting-market";
 import { gstLineAmounts, type GstMode } from "@/lib/gst";
-import { offlineDB } from "@/lib/offline/db";
+import { offlineDB, type OfflineWriteTransaction } from "@/lib/offline/db";
 import { getOfflineScope } from "@/lib/offline/context";
 import {
   createLocalId,
@@ -85,6 +85,13 @@ export function createSaleReturnLocalFirst(input: SaleReturnInput): Promise<Bill
 }
 
 async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bill> {
+  const prepared = await prepareSaleReturn(input);
+  await offlineDB.transaction(RETURN_TRANSACTION_TABLES, prepared.write);
+  prepared.publish();
+  return prepared.bill;
+}
+
+export async function prepareSaleReturn(input: SaleReturnInput, exchangeId?: string) {
   // Persisted quantities win over an older in-memory snapshot after navigation.
   // Only the returned lines' products are read, not the whole catalogue.
   const productsById = new Map([
@@ -186,7 +193,7 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
   const isCashLike = refundMode === "cash" || refundMode === "upi" || refundMode === "bank";
   const now = new Date().toISOString();
   const scope = getOfflineScope();
-  const billId = createLocalId("bill");
+  const billId = exchangeId ? `bill_${exchangeId}` : createLocalId("bill");
   const idempotencyKey = `sale-return:${scope.tenant_id}:${scope.store_id}:${scope.device_id}:${billId}`;
 
   // ── Compute amounts (NEGATIVE — reverses the sale). Server recomputes authoritatively. ──
@@ -477,7 +484,7 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
 
   const auditOutbox = buildOutboxOperation(buildAuditLogOutboxInput(auditLog));
 
-  await offlineDB.transaction(RETURN_TRANSACTION_TABLES, async (tx) => {
+  async function write(tx: OfflineWriteTransaction) {
     await tx.put("bills", negativeBill);
     await tx.putMany("bill_items", billItems);
     if (paymentRows.length) await tx.putMany("payments", paymentRows);
@@ -487,18 +494,20 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
     if (udharLedgerEntry) await tx.put("customer_ledger", udharLedgerEntry);
     await tx.put("local_audit_logs", auditLog);
     await tx.enqueueOutboxOperation(auditOutbox);
-    await tx.enqueueOutboxOperation(outbox);
-  });
-
-  upsertCachedListItem<Bill>(BILL_CACHE_KEY, negativeBill as unknown as Bill, 500);
-  for (const product of updatedProducts.values()) {
-    upsertCachedListItem<Product>("products", product, 1000);
-    upsertCachedListItem<Product>("inventory", product, 1000);
+    if (!exchangeId) await tx.enqueueOutboxOperation(outbox);
   }
-  if (updatedCustomer) upsertCachedListItem<Customer>(CUSTOMER_CACHE_KEY, updatedCustomer, 1000);
-  if (udharLedgerEntry) upsertCachedListItem("customer_ledger", udharLedgerEntry, 1500);
-  emitLocalDataChanged({ type: "bill", id: billId, action: "created" });
-  if (udharLedgerEntry) emitLocalDataChanged({ type: "ledger", id: udharLedgerEntry.id, customerId: input.customerId, action: "appended" });
 
-  return negativeBill as unknown as Bill;
+  function publish() {
+    upsertCachedListItem<Bill>(BILL_CACHE_KEY, negativeBill as unknown as Bill, 500);
+    for (const product of updatedProducts.values()) {
+      upsertCachedListItem<Product>("products", product, 1000);
+      upsertCachedListItem<Product>("inventory", product, 1000);
+    }
+    if (updatedCustomer) upsertCachedListItem<Customer>(CUSTOMER_CACHE_KEY, updatedCustomer, 1000);
+    if (udharLedgerEntry) upsertCachedListItem("customer_ledger", udharLedgerEntry, 1500);
+    emitLocalDataChanged({ type: "bill", id: billId, action: "created" });
+    if (udharLedgerEntry) emitLocalDataChanged({ type: "ledger", id: udharLedgerEntry.id, customerId: input.customerId, action: "appended" });
+  }
+
+  return { bill: negativeBill as unknown as Bill, products: updatedProducts, outbox, write, publish };
 }

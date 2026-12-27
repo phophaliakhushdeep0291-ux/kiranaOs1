@@ -1720,7 +1720,10 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
         ? await tx.customer.findFirst({ where: { id: resolvedCustomerId, shopId, deletedAt: null } })
         : null;
 
-      const billNo = await generateBillNo(shopId, tx, { billType: "sales_return" });
+      // Offline exchanges must reverse and sell on the same till day, even
+      // if the device reconnects after midnight or in the next calendar year.
+      const businessDate = resolveBillBusinessDate(actor);
+      const billNo = await generateBillNo(shopId, tx, { billType: "sales_return", businessDate });
       const paymentRows = isCashLike
         ? [{
             shopId,
@@ -1753,6 +1756,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
           ...marketSnapshot,
           locationId: location.id,
           billNo,
+          businessDate,
           billType: "sales_return",
           status: "active",
           customerId: resolvedCustomerId,

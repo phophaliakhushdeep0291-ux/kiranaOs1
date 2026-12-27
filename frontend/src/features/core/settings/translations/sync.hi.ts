@@ -247,6 +247,7 @@ export const syncHi: Record<keyof typeof syncEn, string> = {
   "sync.op.DELETE_PRODUCT_PENDING": "सामान हटाना",
   "sync.op.CREATE_BILL": "बिल बनाना",
   "sync.op.CREATE_SALE_RETURN": "बिक्री वापसी",
+  "sync.op.CREATE_EXCHANGE": "सामान का एक्सचेंज",
   "sync.op.CANCEL_BILL_PENDING": "बिल रद्द करना",
   "sync.op.SOFT_DELETE_BILL_PENDING": "बिल हटाना",
   "sync.op.RESTORE_BILL_PENDING": "बिल वापस लाना",

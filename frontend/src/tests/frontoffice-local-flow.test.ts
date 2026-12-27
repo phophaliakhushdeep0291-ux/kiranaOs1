@@ -82,6 +82,7 @@ vi.mock("@/lib/offline/instant-cache", () => ({
   }),
 }));
 
+import { createExchangeLocalFirst } from "@/features/core/returns/exchange";
 import { createSaleReturnLocalFirst } from "@/features/core/returns/local-actions";
 import { replacementIsCurrent, returnProducts, returnProductKey, replacementTotal } from "@/features/core/returns/return-products";
 import { createBillLocalFirst } from "@/features/core/billing/local-actions";
@@ -231,23 +232,47 @@ describe("front office local-first cashier flow", () => {
     return returnProducts([shirt]);
   }
 
+  it("rolls back the refund and both stock changes if replacement persistence fails", async () => {
+    const [small, large] = shirtChoices();
+    const before = clone(dbState.committed);
+    const cache = clone(dbState.instant);
+    const original = vi.mocked(offlineDB.transaction).getMockImplementation()!;
+    const failOnSale = vi.spyOn(offlineDB, "transaction").mockImplementation(async (stores, callback) =>
+      original(stores, tx => callback({
+        ...tx,
+        put: async (store, row) => {
+          if (store === "bills" && (row as BillInput).billType === "normal_sale") throw new Error("Sale write failed");
+          await tx.put(store, row);
+        },
+      })));
+    try {
+      const exchange = () => createExchangeLocalFirst({
+        items: [{ ...small, quantity: 1 }], refundMode: "cash", ownerPin: "1234",
+      }, [{ ...large, quantity: 1 }], "rollback");
+      await expect(exchange()).rejects.toThrow("Sale write failed");
+      expect(dbState.committed).toEqual(before);
+      expect(dbState.instant).toEqual(cache);
+    } finally {
+      failOnSale.mockImplementation(original);
+    }
+  });
+
   it("exchanges S for L offline, with separate size counts, prices and exact replacement tender", async () => {
     const choices = shirtChoices();
     expect(choices.map(item => item.sellingUnitCode)).toEqual(["S", "L"]);
     expect(new Set(choices.map(returnProductKey)).size).toBe(2);
     const [small, large] = choices;
-    const returned = await createSaleReturnLocalFirst({
-      items: [{ ...small, quantity: 1 }], gstMode: "exclusive", refundMode: "cash", ownerPin: "1234",
-    });
     const items = [{ ...large, quantity: 1 }];
     const replacement = replacementTotal(items, "exclusive");
     expect(replacementTotal(items, "inclusive")).toBe(600);
     expect(replacementTotal(items, "none")).toBe(600);
     expect(replacement).toBe(630);
-    const sale = await createBillLocalFirst({
-      billType: BillInputBillType.normal_sale, gstMode: "exclusive", items,
-      payments: [{ mode: BillPaymentMode.cash, amount: replacement }],
-    });
+    const exchange = () => createExchangeLocalFirst({
+      items: [{ ...small, quantity: 1 }], gstMode: "exclusive", refundMode: "cash", ownerPin: "1234",
+    }, items, "exchange-size");
+    const { returned, replacement: sale } = await exchange();
+    await expect(exchange()).rejects.toThrow(/already saved/);
+    expect(rows("bills")).toHaveLength(2);
     expect(returned.grandTotal).toBe(-525);
     expect(sale.grandTotal).toBe(630);
     expect(rows("payments").reduce((sum, row) => sum + Number(row.amount), 0)).toBe(105);
@@ -255,8 +280,14 @@ describe("front office local-first cashier flow", () => {
       stockBaseQty: 5, sellingUnits: [{ onHandQty: 4 }, { onHandQty: 1 }, { onHandQty: 0 }],
     });
     expect(rows("bill_items").map(row => row.sellingUnitId)).toEqual(["blue-S", "blue-L"]);
-    expect(rows("sync_outbox").find(row => row.operation_type === "CREATE_BILL")?.payload).toMatchObject({
-      items: [{ sellingUnitId: "blue-L", sellingUnitCode: "L", conversionToBase: 1 }],
+    const financial = rows("sync_outbox").filter(row => row.entity_type === "bill");
+    expect(financial).toHaveLength(1);
+    expect(financial[0]).toMatchObject({
+      operation_type: "CREATE_EXCHANGE",
+      payload: {
+        localBillId: returned.id, refundAmount: 525, items: [{ sellingUnitId: "blue-S" }],
+        replacement: { localBillId: sale.id, items: [{ sellingUnitId: "blue-L", sellingUnitCode: "L", conversionToBase: 1 }] },
+      },
     });
   });
 
