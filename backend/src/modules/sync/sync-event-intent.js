@@ -2,6 +2,7 @@ import db from "../../db.js";
 import { round2, subtractMoney, toPaise } from "../../utils/money.js";
 import { getEventPayload } from "../../utils/syncRules.js";
 import { findReturnedLine, refundModeOf } from "../bills/return-request.js";
+import { readIdNames } from "./sync-id-names.js";
 
 // An event that comes back under a known id is either an honest retry or something else.
 //
@@ -187,16 +188,16 @@ const SAVED_RECORDS = {
 };
 
 /** Says of two ids whether they name one record: true, false, or null when this server cannot tell. */
-async function recordMatcher(client, shopId, kind, ids) {
-  const [records, mappings] = await Promise.all([
+async function recordMatcher(client, shopId, kind, ids, deviceId) {
+  const [records, names] = await Promise.all([
     SAVED_RECORDS[kind](client, shopId, ids),
-    client.syncIdMapping.findMany({ where: { shopId, entityType: kind, localId: { in: ids } }, select: { localId: true, serverId: true } }),
+    readIdNames(client, { shopId, deviceId, entityTypes: [kind], localIds: ids }),
   ]);
   const saved = new Set(records.map((record) => record.id));
-  const mapped = new Map(mappings.map((mapping) => [mapping.localId, mapping.serverId]));
   const place = (id) => {
     if (saved.has(id)) return id;
-    if (mapped.has(id)) return mapped.get(id);
+    const { serverId } = names(kind, id);
+    if (serverId) return serverId;
     const named = records.filter((record) => record.tillId === id);
     return named.length === 1 ? named[0].id : null;
   };
@@ -209,7 +210,7 @@ async function recordMatcher(client, shopId, kind, ids) {
   };
 }
 
-async function compareRecords(client, shopId, first, second) {
+async function compareRecords(client, shopId, first, second, deviceId) {
   const pairs = first.flatMap((record, index) => {
     const other = second[index];
     if (!other) return []; // More lines, or fewer: `items` already differs.
@@ -221,7 +222,7 @@ async function compareRecords(client, shopId, first, second) {
   const open = pairs.filter((pair) => pair.one && pair.two);
   for (const kind of new Set(open.map((pair) => pair.kind))) {
     const ofKind = open.filter((pair) => pair.kind === kind);
-    const sameRecord = await recordMatcher(client, shopId, kind, [...new Set(ofKind.flatMap((pair) => [pair.one, pair.two]))]);
+    const sameRecord = await recordMatcher(client, shopId, kind, [...new Set(ofKind.flatMap((pair) => [pair.one, pair.two]))], deviceId);
     for (const pair of ofKind) {
       const same = sameRecord(pair.one, pair.two);
       if (same === false) changed.push(pair.field);
@@ -245,10 +246,11 @@ function readEvent(requestJson) {
  *
  * @param {{ type: string, requestJson: string }} stored - the `OfflineSyncEvent` row
  * @param {object} event - the repeat, through `removeSensitiveSyncFields` as the row was
+ * @param {string | null} [deviceId] - the till that sent it: its own ids mean its own records
  * @returns {Promise<{ outcome: string, fields: string[], version: number, firstEvent: object | null }>}
  *   `fields` names what differs, or what could not be compared. It never holds a value.
  */
-export async function compareWithFirstSyncEvent(shopId, stored, event) {
+export async function compareWithFirstSyncEvent(shopId, stored, event, deviceId = null) {
   const firstEvent = readEvent(stored.requestJson);
   const answer = (outcome, fields = []) => ({ outcome, fields: [...new Set(fields)].sort(), version: SYNC_EVENT_COMPARISON_VERSION, firstEvent });
 
@@ -261,7 +263,7 @@ export async function compareWithFirstSyncEvent(shopId, stored, event) {
   if (!second) return answer(SYNC_EVENT_COMPARISON.CHANGED, ["payload"]);
 
   const differs = (one, two) => Object.keys(one ?? {}).filter((field) => JSON.stringify(one[field]) !== JSON.stringify(two[field]));
-  const records = await compareRecords(db, shopId, first.records, second.records);
+  const records = await compareRecords(db, shopId, first.records, second.records, deviceId);
   const changed = [
     ...differs(first.fields, second.fields),
     ...differs(first.whenBothNameIt, second.whenBothNameIt).filter((field) => first.whenBothNameIt[field] !== null && second.whenBothNameIt[field] !== null),
@@ -370,7 +372,7 @@ const answer = (outcome, fields = []) => ({ outcome, fields: [...new Set(fields)
 const idsOf = ({ records }, kind) => records.filter((record) => record.kind === kind).map((record) => text(record.id));
 
 /** The same for a return. Its amounts are stored negative, and nothing changes or cancels it once saved. */
-async function compareWithSavedReturn(client, shopId, bill, event) {
+async function compareWithSavedReturn(client, shopId, bill, event, deviceId) {
   const taken = ({ quantity, lineDiscount, ...item }) => ({ ...item, quantity: Math.abs(quantity), lineDiscount: Math.abs(lineDiscount) });
   const [saved, sent] = [createReturnIntent({ payload: { ...bill, items: bill.items.map(taken) } }), createReturnIntent(event)];
   if (!sent || bill.items.length === 0) return answer(SYNC_EVENT_COMPARISON.NO_LINES);
@@ -387,8 +389,8 @@ async function compareWithSavedReturn(client, shopId, bill, event) {
   const about = ({ records }) => records.filter(({ kind }) => kind !== "product")
     // A return without a customer of its own goes to the one on the bill.
     .map((record) => (record.kind === "customer" ? { ...record, id: given(record.id, original?.customerId) } : record));
-  const records = await compareRecords(client, shopId, about(saved), about(sent));
-  const sameProduct = await recordMatcher(client, shopId, "product", [...new Set([...savedProducts, ...sentProducts].filter(Boolean))]);
+  const records = await compareRecords(client, shopId, about(saved), about(sent), deviceId);
+  const sameProduct = await recordMatcher(client, shopId, "product", [...new Set([...savedProducts, ...sentProducts].filter(Boolean))], deviceId);
 
   const movementsOf = (product) => movements.filter((movement) => product && movement.productId === product);
   /** Whether two lines give back the same: true, false, or null when this server cannot tell. */
@@ -437,13 +439,14 @@ async function compareWithSavedReturn(client, shopId, bill, event) {
  *
  * @param {object} client - the open transaction, or `db`
  * @param {object} event - what came now: `{ payload }`, with ids of the till or the server
+ * @param {string | null} [deviceId] - the till that sent it: its own ids mean its own records
  */
-export async function compareWithSavedBill(client, shopId, billId, event) {
+export async function compareWithSavedBill(client, shopId, billId, event, deviceId = null) {
   const bill = await client.bill.findFirstOrThrow({
     where: { id: billId, shopId },
     include: { items: { include: { addons: true, lotAllocations: true } }, payments: true, giftCardTransactions: { where: { type: "redeem" }, include: { giftCard: true } } },
   });
-  if (bill.billType === "sales_return") return compareWithSavedReturn(client, shopId, bill, event);
+  if (bill.billType === "sales_return") return compareWithSavedReturn(client, shopId, bill, event, deviceId);
   const [saved, sent] = [createBillIntent(requestOfSavedBill(bill)), createBillIntent(event)];
   if (!sent || bill.items.length === 0) return answer(SYNC_EVENT_COMPARISON.NO_LINES);
 
@@ -457,8 +460,8 @@ export async function compareWithSavedBill(client, shopId, billId, event) {
   }));
   const sentLines = sent.fields.items.map((line, index) => ({ line, product: sentProducts[index], lots: sentLots[index] }));
 
-  const customer = await compareRecords(client, shopId, saved.records.filter(({ kind }) => kind === "customer"), sent.records.filter(({ kind }) => kind === "customer"));
-  const sameProduct = await recordMatcher(client, shopId, "product", [...new Set([...savedProducts, ...sentProducts].filter(Boolean))]);
+  const customer = await compareRecords(client, shopId, saved.records.filter(({ kind }) => kind === "customer"), sent.records.filter(({ kind }) => kind === "customer"), deviceId);
+  const sameProduct = await recordMatcher(client, shopId, "product", [...new Set([...savedProducts, ...sentProducts].filter(Boolean))], deviceId);
   const sameItem = (atLeast) => (one, other) => sameLine(one, other) && atLeast.includes(sameGoods(one, other, sameProduct));
 
   // The last four of each card, which is all that is kept. One card may pay twice.

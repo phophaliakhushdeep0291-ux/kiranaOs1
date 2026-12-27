@@ -178,6 +178,15 @@ Example flow:
 
 Because events are processed sequentially, the product mapping from the first event is available to the bill event in the same batch. This fixes the common offline-first bug where a bill created offline refers to a local product/customer ID and fails after reconnect.
 
+Which record an ID means, in full in `src/modules/sync/sync-id-names.js`:
+
+- An ID is used by later events of the push, and returned, only once its row is saved. An event whose IDs could not be saved is answered `failed` with `retryable: true` and no `serverId`, also when the event itself was saved before.
+- A row that already says the same is never written again, so its `deviceId` is the device that first saved it.
+- An ID never moves to another record by itself. When a second device uses an ID that the first one has, both records are saved, and the second device gets a row of its own, `till:<device>/<localId>`, which only its own events read. `SYNC_LOCAL_ID_SHARED` in the audit log names both records.
+- A device that uses one ID for two records gets each `serverId` in the event's own result, and the ID is left out of `idMappings`. An event that names only that ID gets `SYNC_DEPENDENCY_PENDING` until it names the server's ID.
+- When the first record is gone or deleted and the same device makes a new one, the ID moves to it, with `SYNC_LOCAL_ID_REPLACED` in the audit log.
+- When an event that makes a record fails, later events of the same push that name the record wait with `SYNC_DEPENDENCY_PENDING`, even if another device has a record under that ID.
+
 Frontend rule: after every successful push, merge `idMappings.products`, `idMappings.customers`, and `idMappings.bills` into IndexedDB. Replace local IDs in cached rows/outbox events with returned server IDs where possible. If the frontend loses the response, it can still replay the same event ID; duplicate replay returns cached result and mapping again.
 
 ### Duplicate replay (idempotency)

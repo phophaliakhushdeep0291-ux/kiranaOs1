@@ -1,6 +1,7 @@
 import { AppError } from "../../middleware/error.js";
 import { createAuditLog } from "../audit/audit.service.js";
 import { compareWithSavedBill, SYNC_EVENT_COMPARISON } from "../sync/sync-event-intent.js";
+import { readIdNames } from "../sync/sync-id-names.js";
 
 // A bill's key says which bill a request means, not that it says the same thing. Every place
 // that finds a saved bill by its key asks here before it answers with that bill: the lookup
@@ -33,7 +34,7 @@ function refuse(bill, message, comparison) {
 }
 
 /** Which of the copy's own ids belong to another bill than the one it was matched with. */
-async function idsOfAnotherBill(client, shopId, bill, payload) {
+async function idsOfAnotherBill(client, shopId, bill, payload, deviceId) {
   const inner = payload.bill ?? {};
   const clientBillId = firstText(payload.clientBillId, payload.client_bill_id, inner.clientBillId, inner.client_bill_id);
   const localBillId = firstText(payload.localBillId, payload.local_bill_id, inner.localBillId, inner.local_bill_id);
@@ -41,15 +42,16 @@ async function idsOfAnotherBill(client, shopId, bill, payload) {
   const others = [...new Set([clientBillId, localBillId])].filter((id) => id && !own.has(id));
   if (others.length === 0) return [];
 
-  const [mappings, bills] = await Promise.all([
-    client.syncIdMapping.findMany({ where: { shopId, entityType: "bill", localId: { in: others } }, select: { localId: true, serverId: true } }),
+  const [names, bills] = await Promise.all([
+    readIdNames(client, { shopId, deviceId, entityTypes: ["bill"], localIds: others }),
     client.bill.findMany({
       where: { shopId, id: { not: bill.id }, OR: [{ id: { in: others } }, { clientBillId: { in: others }, sourceDeviceId: bill.sourceDeviceId }] },
       select: { id: true, clientBillId: true },
     }),
   ]);
-  for (const mapping of mappings) if (mapping.serverId === bill.id) own.add(mapping.localId);
-  const taken = new Set([...mappings.map((mapping) => mapping.localId), ...bills.flatMap((row) => [row.id, row.clientBillId])].filter((id) => !own.has(id)));
+  const mapped = others.filter((id) => names("bill", id).serverId);
+  for (const id of mapped) if (names("bill", id).serverId === bill.id) own.add(id);
+  const taken = new Set([...mapped, ...bills.flatMap((row) => [row.id, row.clientBillId])].filter((id) => !own.has(id)));
   const wrong = [["clientBillId", clientBillId], ["localBillId", localBillId]].filter(([, id]) => taken.has(id)).map(([field]) => field);
   // Its client id is new here, and nothing else about it names this bill but the key.
   const isStranger = clientBillId && bill.clientBillId && !own.has(clientBillId) && !own.has(localBillId);
@@ -73,8 +75,8 @@ export async function assertCopyOfSavedBill(client, shopId, bill, { payload, asR
     refuse(bill, `This entry was already saved as ${was} ${bill.billNo}, so it cannot also be saved as a ${asked}. Check both before entering it again.`, { fields: ["billType"] });
   }
 
-  const otherIds = await idsOfAnotherBill(client, shopId, bill, payload);
-  const comparison = await compareWithSavedBill(client, shopId, bill.id, { payload });
+  const otherIds = await idsOfAnotherBill(client, shopId, bill, payload, deviceId);
+  const comparison = await compareWithSavedBill(client, shopId, bill.id, { payload }, deviceId);
   if (otherIds.length > 0 || comparison.outcome === SYNC_EVENT_COMPARISON.CHANGED) {
     const fields = comparison.outcome === SYNC_EVENT_COMPARISON.CHANGED ? comparison.fields : [];
     refuse(
