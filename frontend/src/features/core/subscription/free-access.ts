@@ -95,6 +95,45 @@ export function isFreeAccessPresale(until: string | null, now: number = Date.now
   return Number.isFinite(end) && now >= Date.parse(freeAccessPresaleFrom(until)) && now < end;
 }
 
+// A till can stay open and offline across midnight. Wake all consumers
+// together so their scoped subscription read is shared.
+const cutoffs = new Map<string, ReturnType<typeof watchCutoff>>();
+
+function watchCutoff(until: string) {
+  const end = Date.parse(until);
+  const listeners = new Set<() => void>();
+  let timer: ReturnType<typeof setTimeout>;
+  function stop() {
+    clearTimeout(timer);
+    window.removeEventListener("focus", check);
+    cutoffs.delete(until);
+  }
+  function check() {
+    clearTimeout(timer);
+    const remaining = end - Date.now();
+    if (remaining > 0) {
+      // Browsers overflow delays longer than about 25 days.
+      timer = setTimeout(check, Math.min(remaining, 2_147_483_647));
+      return;
+    }
+    stop();
+    listeners.forEach((notify) => notify());
+  }
+  window.addEventListener("focus", check);
+  timer = setTimeout(check, Math.max(0, Math.min(end - Date.now(), 2_147_483_647)));
+  return { listeners, stop };
+}
+
+export function subscribeToFreeAccessEnd(until: string, refresh: () => void): () => void {
+  const group = cutoffs.get(until) ?? watchCutoff(until);
+  cutoffs.set(until, group);
+  group.listeners.add(refresh);
+  return () => {
+    group.listeners.delete(refresh);
+    if (!group.listeners.size && cutoffs.get(until) === group) group.stop();
+  };
+}
+
 /** "1 January 2027". The window shuts at midnight IST, so the day is named in IST. */
 export function formatFreeAccessDate(iso: string, language: "en" | "hi" = "en"): string {
   return new Date(iso).toLocaleDateString(language === "hi" ? "hi-IN" : "en-IN", {

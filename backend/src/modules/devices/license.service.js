@@ -33,6 +33,17 @@ export async function buildLicensePayload(shopId, deviceId, client = db) {
     maxDevices: effective.limits.maxDevices,
     maxStores: effective.limits.maxStores,
     maxStaff: effective.limits.maxStaff,
+    // The licence may outlast the promotion. Include the shop's actual
+    // entitlements in the signed payload so an offline till can switch back
+    // without shortening its paid term or consulting a display-only cache.
+    ...(subscription.freeAccessUntil && {
+      afterFreeAccess: {
+        from: subscription.freeAccessUntil,
+        planCode: subscription.plan.code,
+        features: [...subscription.plan.features].sort(),
+        maxDevices: subscription.plan.maxDevices,
+      },
+    }),
     subscriptionStatus,
     validUntil: validUntil.toISOString(),
     offlineGraceUntil: offlineGraceUntil.toISOString(),

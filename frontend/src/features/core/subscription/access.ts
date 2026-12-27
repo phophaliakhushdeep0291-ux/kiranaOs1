@@ -17,11 +17,12 @@ import {
   type PlanDefinition,
   type SubscriptionState,
 } from "@/features/core/subscription/plans";
-import { getLicenseEvaluation } from "@/features/core/devices/license";
+import { getLicenseEvaluation, type LicenseEvaluation } from "@/features/core/devices/license";
 import {
   formatFreeAccessDate,
   freeAccessPlan,
   freeAccessUntil,
+  subscribeToFreeAccessEnd,
 } from "@/features/core/subscription/free-access";
 import { getStoredBusinessType, subscribeToBusinessType } from "@/features/core/settings/business-type-store";
 
@@ -287,17 +288,23 @@ export async function getCurrentSubscriptionSnapshot(): Promise<SubscriptionSnap
     .catch(() => [] as SubscriptionCacheRow[]);
   const latest = latestSubscriptionRow(rows);
   const payload = payloadFromRow(latest);
-  const subscription = await subscriptionSnapshotFromCache(latest, payload);
-  const until = freeAccessUntil(payload);
+  const license = await getLicenseEvaluation().catch(() => null);
+  const subscription = await subscriptionSnapshotFromCache(latest, payload, license);
+  // Device activation can precede the first subscription snapshot. Prefer
+  // the issuer's actual cutoff to the date baked into this build.
+  const cutoff = license?.token?.afterFreeAccess?.from;
+  const until = freeAccessUntil(cutoff && !(payload && "freeAccessUntil" in payload)
+    ? { freeAccessUntil: cutoff }
+    : payload);
   return until ? withFreeAccess(subscription, until) : subscription;
 }
 
 async function subscriptionSnapshotFromCache(
   latest: SubscriptionCacheRow | undefined,
   payload: Record<string, unknown> | null,
+  license: LicenseEvaluation | null,
 ): Promise<SubscriptionSnapshot> {
   const now = Date.now();
-  const license = await getLicenseEvaluation().catch(() => null);
   if (license?.token && license.state !== "missing") {
     const plan = getPlanForSubscriptionDisplay(license.plan, getStoredBusinessType(), license.token.features, payload?.plan);
     const graceActive = license.state === "grace";
@@ -629,6 +636,11 @@ export function useSubscriptionSnapshot() {
       window.removeEventListener("kirana:sync-queue-updated", handler);
     };
   }, [refresh]);
+
+  const until = snapshot?.freeAccessUntil;
+  useEffect(() => {
+    if (until) return subscribeToFreeAccessEnd(until, refresh);
+  }, [until, refresh]);
 
   return { snapshot, loading, refresh };
 }
