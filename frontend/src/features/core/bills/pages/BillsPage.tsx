@@ -3,7 +3,8 @@ import { useDataExport } from "@/features/core/reports/DataExportProvider";
 import { billNumberLabel } from "@/features/core/billing/bill-number";
 import { useAppLanguage, type Translate } from "@/features/core/settings/i18n";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
+import { matchesOriginalSale } from "../return-lookup";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Area,
@@ -393,6 +394,57 @@ function useLocalBills() {
 }
 
 export default function BillsPage() {
+  const params = new URLSearchParams(useSearch());
+  return params.get("intent") === "return" ? <OriginalSaleLookup /> : <BillHistory />;
+}
+
+function OriginalSaleLookup() {
+  const { t } = useAppLanguage();
+  const { data: bills = [], isLoading, isError, refetch } = useLocalBills();
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(10);
+  const matches = useMemo(() => bills.filter(bill => matchesOriginalSale(bill, query)), [bills, query]);
+
+  return (
+    <section className="app-docked-page mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
+      <div>
+        <h2 className="text-xl font-bold">{t("returns.findOriginalBill")}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{t("billing.bills.originalSaleHelp")}</p>
+      </div>
+      <div className="relative">
+        <Search aria-hidden="true" size={18} className="absolute left-3 top-3 text-muted-foreground" />
+        <Input type="search" className="h-11 pl-10" aria-label={t("billing.bills.search")}
+          placeholder={t("billing.bills.search")} value={query}
+          onChange={event => { setQuery(event.target.value); setLimit(10); }} />
+      </div>
+      {isLoading ? <p role="status">{t("billing.bills.loading")}</p> : isError ? (
+        <Button variant="outline" onClick={() => void refetch()}>{t("billing.bills.retryLookup")}</Button>
+      ) : !matches.length ? <p role="status">{t("billing.bills.noOriginalSale")}</p> : (
+        <ul className="divide-y rounded-xl border bg-card">
+          {matches.slice(0, limit).map(bill => {
+            const { date, time } = formatBillDateParts(billDate(bill));
+            return (
+              <li key={bill.id}>
+                <Link href={`/bills/${bill.id}`} className="flex items-center gap-3 rounded-xl p-4 hover:bg-muted focus-visible:ring-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-sm font-bold text-primary">{billNumberLabel(billNo(bill), t)}</span>
+                    <span className="block truncate text-sm">{bill.customerName || t("billing.bills.walkInCustomer")}</span>
+                    <span className="text-xs text-muted-foreground">{date} {time}</span>
+                  </span>
+                  <strong>{money(billTotal(bill))}</strong>
+                  <ChevronRight aria-hidden="true" size={18} />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {matches.length > limit && <Button variant="outline" className="w-full" onClick={() => setLimit(n => n + 10)}>{t("billing.bills.moreReceipts")}</Button>}
+    </section>
+  );
+}
+
+function BillHistory() {
   const requestExport = useDataExport();
   const { t } = useAppLanguage();
   const { toast } = useToast();
