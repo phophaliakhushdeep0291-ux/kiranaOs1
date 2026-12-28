@@ -989,6 +989,18 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
       // Record the actual stock removed so the ledger stays internally consistent
       // (old + change == new), including negative after-stock.
       const removedBaseQty = round2(stockResult.oldStock - stockResult.newStock);
+      // These are shop-wide unit balances read in the serializable sale
+      // transaction. Keep them separate from the location's base-unit count.
+      const shortages = [];
+      if (stockResult.shortfallBaseQty > 0) {
+        shortages.push(`Offline sale recorded with ${stockResult.shortfallBaseQty} ${product.baseUnit} stock shortfall`);
+      }
+      if (product.packagingMode === "per_pack") {
+        for (const { sellingUnit, qty } of sellingUnitQtyById.values()) {
+          const missing = round2(qty - Number(sellingUnit.onHandQty ?? 0));
+          if (missing > 0) shortages.push(`Shop stock shortfall for ${sellingUnit.name || sellingUnit.unitCode} (${sellingUnit.unitCode}): ${missing}`);
+        }
+      }
       saleLedgerEntries.push({
         shopId,
         locationId: location.id,
@@ -1008,9 +1020,7 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
         // `note` is nullable with no default, so an explicit null is what leaving
         // it out already meant. Stated here because createMany fills a column the
         // same way for every row in the batch.
-        note: stockResult.shortfallBaseQty > 0
-          ? `Offline sale recorded with ${stockResult.shortfallBaseQty} ${product.baseUnit} stock shortfall — reconcile inventory`
-          : null,
+        note: shortages.length ? `${shortages.join(" · ")} — reconcile inventory` : null,
       });
     }
     if (saleLedgerEntries.length > 0) {

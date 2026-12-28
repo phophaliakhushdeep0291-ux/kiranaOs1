@@ -197,22 +197,31 @@ export const inventoryRules = [
   defineRule({
     ruleCode: "STOCK_NEGATIVE_BALANCE",
     name: "Negative stock",
-    description: "The product's stock is negative, meaning more was sold than the system knows was received.",
+    description: "The product or an individually counted size or pack has a negative balance.",
     category: RULE_CATEGORIES.INVENTORY,
     severity: SEVERITY.MEDIUM,
     defaultWeight: 20,
-    version: 1,
+    version: 2,
     applicableEntityTypes: PRODUCT,
     applicableEventTypes: [EVENT_TYPES.STOCK_DECREASED],
     evidenceTypes: [EVIDENCE_TYPES.PURCHASE_INVOICE, EVIDENCE_TYPES.STOCK_COUNT_CONFIRMATION],
     remediation: "Record the missing purchase, or count the product and post a correction. Negative stock is allowed by design but must be resolved.",
     evaluate(ctx) {
       const stored = qty(ctx.product.stockBaseQty);
-      if (stored >= 0) return passed;
+      const negativePacks = ctx.negativePacks ?? [];
+      if (stored >= 0 && !negativePacks.length) return passed;
+      // A positive Small balance cannot offset a missing Large. Each pack is
+      // counted in its own units, and the same deficit may also appear in the
+      // product balance. Value it once, in base units.
+      const missingBase = negativePacks.reduce((sum, pack) =>
+        sum + Math.abs(qty(pack.onHandQty)) * qty(pack.conversionToBase), 0);
       return triggered({
         stockBaseQty: stored,
         baseUnit: ctx.product.baseUnit,
-        shortfallBaseQty: Number(Math.abs(stored).toFixed(4)),
+        shortfallBaseQty: Number(Math.max(-stored, missingBase).toFixed(4)),
+        ...(negativePacks.length ? { packShortfalls: negativePacks.map(pack => ({
+          name: pack.name, unitCode: pack.unitCode, missingQty: Math.abs(qty(pack.onHandQty)),
+        })) } : {}),
       });
     },
   }),

@@ -324,7 +324,7 @@ async function buildProductContext(shopId, productId, client) {
   const product = await client.product.findFirst({ where: { id: productId, shopId } });
   if (!product) throw new AuditContextError("Product not found in this shop", "ENTITY_NOT_FOUND");
 
-  const [settings, baselines, movements, locationStocks, primaryLocation, openTransferItems, lockedClosings] = await Promise.all([
+  const [settings, baselines, movements, locationStocks, primaryLocation, openTransferItems, lockedClosings, negativePacks] = await Promise.all([
     loadShopSettings(shopId, client),
     getShopBaselines(shopId, { client }),
     client.stockLedger.findMany({
@@ -345,6 +345,13 @@ async function buildProductContext(shopId, productId, client) {
       orderBy: { date: "desc" },
       take: 120,
     }),
+    product.packagingMode === "per_pack" && product.stockTrackingEnabled !== false
+      ? client.productSellingUnit.findMany({
+          where: { shopId, productId, isActive: true, onHandQty: { lt: 0 } },
+          select: { name: true, unitCode: true, onHandQty: true, conversionToBase: true },
+          orderBy: { unitCode: "asc" },
+        })
+      : [],
   ]);
 
   const billIds = [...new Set(movements.map((m) => m.billId).filter(Boolean))];
@@ -369,6 +376,7 @@ async function buildProductContext(shopId, productId, client) {
     baselines,
     product,
     movements,
+    negativePacks,
     locationStocks,
     primaryLocationId: primaryLocation?.id ?? null,
     inTransitBaseQty,
@@ -376,6 +384,7 @@ async function buildProductContext(shopId, productId, client) {
     referencedBills: new Map(referencedBills.map((b) => [b.id, b])),
     inputHash: computeInputHash({
       product: { id: product.id, stockBaseQty: product.stockBaseQty, deletedAt: product.deletedAt },
+      negativePacks,
       movements: movements.map((m) => ({
         id: m.id,
         action: m.action,

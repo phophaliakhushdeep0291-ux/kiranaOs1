@@ -85,6 +85,16 @@ const REAL = {
 };
 
 describe("assurance shop messages", () => {
+  it("names each missing size in the shop's language without converting pack counts", () => {
+    const { finding, rule } = fixture("STOCK_NEGATIVE_BALANCE", "Product Shirt: Negative stock", null, {
+      baseUnit: "piece", shortfallBaseQty: 7,
+      packShortfalls: [{ name: "Large", missingQty: 1 }, { unitCode: "XL", missingQty: 2 }],
+    });
+    for (const catalogue of [assuranceEn, assuranceHi]) {
+      const { body } = say(finding, rule, catalogue, "Shirt");
+      expect(body).toContain("Large × 1, XL × 2");
+    }
+  });
   it("never headlines a measured gap as zero", () => {
     // The regression that made this layer worth writing. `discrepancyPaise` is
     // null on this finding while the rule holds differencePaise 18000.

@@ -37,6 +37,8 @@ export const inventoryEn = {
   "inventory.stock.addToSee": "Add stock to your products to see them here.",
   "inventory.stock.allHaveStock": "All your products currently have stock.",
   "inventory.stock.perPage": "{count} per page",
+  "inventory.stock.short": "Negative stock",
+  "inventory.stock.reviewShort": "Review negative stock ({count})",
   "inventory.stock.inStock": "In Stock",
   "inventory.stock.lowStock": "Low Stock",
   "inventory.stock.outOfStock": "Out of Stock",

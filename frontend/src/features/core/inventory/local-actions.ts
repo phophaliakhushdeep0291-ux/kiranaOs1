@@ -10,6 +10,7 @@ import { buildUnitMismatchWarning, fromInventoryBaseQty } from "@/features/core/
 import { loadAuthSession } from "@/lib/storage/auth-storage";
 import {
   findInventorySellingUnit,
+  hasStockShortfall,
   inventoryDisplayQuantity,
   inventoryQuantityToBase,
   inventorySimpleUnit,
@@ -152,6 +153,7 @@ function buildUpdatedProduct(
         : unit
     ));
 
+  const stockNeedsReview = hasStockShortfall({ ...product, stockBaseQty: nextStock, sellingUnits });
   return {
     ...product,
     id: product.id,
@@ -173,8 +175,8 @@ function buildUpdatedProduct(
     // The stock operation owns this projection; it does not enqueue a product edit.
     // Preserve real profile edits without making the server's stock echo a conflict.
     sync_status: (product as Product & { sync_status?: string }).sync_status ?? "synced",
-    stockNeedsReview: nextStock < 0,
-    negativeStockWarning: nextStock < 0 ? "Stock is negative. Add stock when inventory is updated." : undefined,
+    stockNeedsReview,
+    negativeStockWarning: stockNeedsReview ? "Stock is negative. Add stock when inventory is updated." : undefined,
     isLowStock: nextStock <= readNumber(product.lowStockThreshold, 0),
   } as InventoryItem;
 }

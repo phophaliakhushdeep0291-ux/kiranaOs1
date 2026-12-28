@@ -311,6 +311,24 @@ describe("front office local-first cashier flow", () => {
     expect(dbState.committed).toEqual(before);
   });
 
+  it("keeps a hidden size deficit under review until that same size comes back", async () => {
+    const [small, large] = shirtChoices();
+    await createBillLocalFirst({
+      billType: BillInputBillType.normal_sale, items: [{ ...large, quantity: 3 }],
+      payments: [{ mode: BillPaymentMode.cash, amount: 1800 }],
+    });
+    expect(rows("products")[0]).toMatchObject({
+      stockBaseQty: 2, stockNeedsReview: true, sellingUnits: [{ onHandQty: 3 }, { onHandQty: -1 }, { onHandQty: 0 }],
+    });
+    const restock = (line: typeof large) => createSaleReturnLocalFirst({
+      items: [{ ...line, quantity: 1 }], refundMode: "cash", ownerPin: "1234",
+    });
+    await restock(small);
+    expect(rows("products")[0].stockNeedsReview).toBe(true);
+    await restock(large);
+    expect(rows("products")[0]).toMatchObject({ stockBaseQty: 4, stockNeedsReview: false });
+  });
+
   it("moves only the chosen size even before the server assigns IDs", async () => {
     const [, large] = shirtChoices();
     const units = rows("products")[0].sellingUnits as Array<{ id?: string }>;

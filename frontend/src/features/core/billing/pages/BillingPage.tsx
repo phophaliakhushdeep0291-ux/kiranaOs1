@@ -47,7 +47,7 @@ import { isActionProtected, loadSecurityPolicy } from "@/features/core/settings/
 import { defaultPaymentMode, hasExplicitDefaultPayment, keyboardShortcutsEnabled, playCounterBeep } from "@/features/core/settings/app-preferences";
 import { computeGstBreakdown } from "@/lib/gst";
 import { gstStateCode } from "@/lib/gstin";
-import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
+import { cartStockWarnings } from "./cart-stock-warnings";
 import { parseBillingVoiceCommand } from "./billing-voice-parser";
 import type { SellableBatch } from "@/features/core/inventory/inventory-lots-api";
 import { billingSlotsFor, prepareBillingItems } from "@/features/core/billing/billing-slots";
@@ -102,31 +102,12 @@ function clampBillSummaryWidth(value: number) {
   return Math.min(Math.max(value, MIN_SUMMARY_WIDTH), max);
 }
 
-function productStockQty(product: Product) {
-  return roundMoney(Number(product.stockBaseQty ?? product.stockQuantity ?? 0));
-}
-
-function productStockUnit(product: Product) {
-  return product.baseUnit ?? product.stockUnit ?? product.unit ?? product.displayUnit ?? "unit";
-}
-
 function productBelongsToActiveLocation(product: Product) {
   const activeLocationId = getActiveLocationId();
   if (!activeLocationId) return true;
   const productLocationId = (product as Product & { inventoryLocationId?: string; locationId?: string }).inventoryLocationId
     ?? (product as Product & { inventoryLocationId?: string; locationId?: string }).locationId;
   return !productLocationId || productLocationId === activeLocationId;
-}
-
-function isStockTracked(product: Product) {
-  return (product.stockTrackingEnabled ?? product.trackStock ?? true) !== false;
-}
-
-function cartItemBaseQuantity(item: CartItem) {
-  if (item.sellingUnit && item.sellingUnit.conversionToBase > 0) {
-    return roundQuantity(item.quantity * item.sellingUnit.conversionToBase);
-  }
-  return toInventoryBaseQty(item.quantity, item.unit, item.product.baseUnit ?? item.product.unit ?? item.unit);
 }
 
 let billingDraftCache: BillingDraft = {};
@@ -691,24 +672,7 @@ export default function Billing() {
 
   const productById = useMemo(() => new Map(allProducts.map((product) => [product.id, product])), [allProducts]);
 
-  const negativeStockWarnings = useMemo(() => cart
-    .filter((item) => !item.isCustom && isStockTracked(item.product))
-    .map((item) => {
-      const available = productStockQty(item.product);
-      const requested = cartItemBaseQuantity(item);
-      const after = roundMoney(available - requested);
-      if (after >= 0) return null;
-      const unit = productStockUnit(item.product);
-      return {
-        productId: item.product.id,
-        productName: item.product.name,
-        available,
-        requested,
-        after,
-        unit,
-      };
-    })
-    .filter((warning): warning is NonNullable<typeof warning> => warning != null), [cart]);
+  const negativeStockWarnings = useMemo(() => cartStockWarnings(cart, productById), [cart, productById]);
 
   const productSearchIndex = useMemo(() => allProducts.map((product) => ({
     product,

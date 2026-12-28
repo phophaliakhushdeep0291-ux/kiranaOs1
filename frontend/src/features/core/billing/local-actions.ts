@@ -14,7 +14,7 @@ import type { Bill, BillInput, BillInputItem, BillPayment, Customer, Product, Pr
 import { buildAuditLogOutboxInput, buildAuditLogRow, type AuditLogRow } from "@/features/core/audit-logs/local-actions";
 import { BillPaymentMode } from "@/types/api";
 import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
-import { productTracksStock } from "@/features/core/inventory/stock-display";
+import { hasStockShortfall, productTracksStock } from "@/features/core/inventory/stock-display";
 import { INVENTORY_LOT_CACHE_KEYS, loadPersistedCachedSellableBatches, projectCachedSellableBatches, type SellableBatch } from "@/features/core/inventory/inventory-lots-api";
 
 const BILL_CACHE_KEY = "bills";
@@ -414,6 +414,7 @@ function buildStockProjection(items: BillInputItem[], productsById: Map<string, 
           return nextPackStock === undefined ? unit : { ...unit, onHandQty: nextPackStock };
         })
       : product.sellingUnits;
+    const stockNeedsReview = hasStockShortfall({ ...product, stockBaseQty: nextStock, sellingUnits });
     return {
       ...product,
       sellingUnits,
@@ -423,8 +424,8 @@ function buildStockProjection(items: BillInputItem[], productsById: Map<string, 
       trackStock: product.stockTrackingEnabled ?? true,
       updatedAt: now,
       updated_at: now,
-      negativeStockWarning: nextStock < 0 ? "Stock went negative from billing. Add stock when inventory is updated." : undefined,
-      stockNeedsReview: nextStock < 0,
+      negativeStockWarning: stockNeedsReview ? "Stock went negative from billing. Add stock when inventory is updated." : undefined,
+      stockNeedsReview,
     } as Product & Record<string, unknown>;
   });
 }

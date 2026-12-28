@@ -1,3 +1,5 @@
+import { evaluateEntity } from "../../src/modules/assurance/evaluation.service.js";
+import { ENTITY_TYPES } from "../../src/modules/assurance/assurance.constants.js";
 import test, { after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createIntegrationContext, resetDatabase, assertFailure, assertSuccess } from "./setup.js";
@@ -69,7 +71,54 @@ if (ctx.skip) {
         isDefault: size === "S", defaultPrice: 50,
       } }));
     }
-    return { product, sizes, request: { ...tills[0], ownerPin: tenant.ownerPin } };
+    return { product, sizes, tills, request: { ...tills[0], ownerPin: tenant.ownerPin } };
+  }
+
+  for (const order of [[0, 1], [1, 0]]) {
+    test(`last Large sold at both counters, till ${order[0]} reconnects first: detect and clear only the size deficit`, async () => {
+      const { product, sizes: [small, large], tills, request } = await shirts();
+      await ctx.db.productSellingUnit.update({ where: { id: small.id }, data: { onHandQty: 9 } });
+      await ctx.db.productSellingUnit.update({ where: { id: large.id }, data: { onHandQty: 1 } });
+      const push = async index => {
+        const sale = billPayload(product, { quantity: 1 });
+        Object.assign(sale.items[0], { sellingUnitId: large.id, sellingUnitCode: large.unitCode });
+        const id = "size-sale-" + index;
+        const identity = { clientBillId: id, localBillId: id, idempotencyKey: "bill:" + id };
+        const event = { eventId: id, type: "CREATE_BILL", payload: { ...identity, bill: { ...sale, ...identity } } };
+        return assertSuccess(await ctx.post("/api/sync/push", { events: [event] }, tills[index]));
+      };
+      const shortage = async () => {
+        const result = await evaluateEntity(product.shopId, ENTITY_TYPES.PRODUCT, product.id, { client: ctx.db });
+        return result.triggeredRules.find(rule => rule.ruleCode === "STOCK_NEGATIVE_BALANCE");
+      };
+      assert.equal((await push(order[0])).summary.synced, 1);
+      assert.equal(await shortage(), undefined);
+      const second = await push(order[1]);
+      assert.equal(second.summary.synced, 1);
+      const bill = second.results[0].result.bill;
+      for (const index of order) assert.equal((await push(index)).summary.duplicates, 1);
+      for (const till of tills) {
+        const page = assertSuccess(await ctx.get("/api/sync/pull?since=1970-01-01T00:00:00.000Z&afterSeq=0&limit=200", till));
+        const saved = page.changes.find(change => change.entity_id === product.id).entity;
+        assert.equal(saved.stockBaseQty, 8);
+        assert.equal(saved.sellingUnits.find(unit => unit.id === small.id).onHandQty, 9);
+        assert.equal(saved.sellingUnits.find(unit => unit.id === large.id).onHandQty, -1);
+      }
+      const issue = await shortage();
+      assert.ok(issue, "positive total hid the missing Large");
+      assert.equal(issue.details.shortfallBaseQty, 1);
+      assert.deepEqual(issue.details.packShortfalls, [{ name: large.name, unitCode: large.unitCode, missingQty: 1 }]);
+      const rows = await ctx.db.stockLedger.findMany({ where: { productId: product.id, action: "sale" } });
+      assert.equal(rows.length, 2);
+      assert.equal(rows.find(row => row.billId !== bill.id).note, null);
+      assert.match(rows.find(row => row.billId === bill.id).note, /Blue L.*1/);
+      const refund = {
+        refundMode: "cash", returnOfBillId: bill.id, reason: "Returned Large",
+        items: [{ ...billPayload(product, { quantity: 1 }).items[0], originalBillItemId: bill.items[0].id }],
+      };
+      assertSuccess(await ctx.post("/api/bills/returns", refund, request), 201);
+      assert.equal(await shortage(), undefined);
+    });
   }
 
   test("an unavailable size never silently debits or credits the default size", async () => {

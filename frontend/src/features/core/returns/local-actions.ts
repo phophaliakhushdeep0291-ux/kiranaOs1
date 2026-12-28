@@ -15,7 +15,7 @@ import { normaliseLocalCustomer } from "@/features/core/customers/local-actions"
 import { buildAuditLogOutboxInput, buildAuditLogRow } from "@/features/core/audit-logs/local-actions";
 import { buildReturnLineBalances, consumeReturnLine, linkedReturnRefundTotal, remainingReturnQuantity } from "@/features/core/returns/return-math";
 import { withCustomerFinancialLock } from "@/features/core/ledger/customer-financial-lock";
-import { productTracksStock } from "@/features/core/inventory/stock-display";
+import { hasStockShortfall, productTracksStock } from "@/features/core/inventory/stock-display";
 import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
 import { dedupeBillItemsForDisplay, dedupeBillsForDisplay } from "@/features/core/sync/bill-reconciliation";
 import type { Bill, Customer, Product } from "@/types/api";
@@ -352,19 +352,21 @@ export async function prepareSaleReturn(input: SaleReturnInput, exchangeId?: str
       const before = readNumber(product?.stockBaseQty ?? product?.stockQuantity, 0);
       const after = roundMoney(before + (damaged ? 0 : baseQty));
       if (product && !damaged) {
+        const sellingUnits = product.packagingMode === "per_pack" && sellingUnit
+            ? product.sellingUnits?.map((unit) => unit === sellingUnit ? { ...unit, onHandQty: roundMoney(readNumber(unit.onHandQty, 0) + qty) } : unit)
+            : product.sellingUnits;
+        const stockNeedsReview = hasStockShortfall({ ...product, stockBaseQty: after, sellingUnits });
         updatedProducts.set(product.id, {
           ...product,
           stockBaseQty: after,
           stockQuantity: after,
-          sellingUnits: product.packagingMode === "per_pack" && sellingUnit
-            ? product.sellingUnits?.map((unit) => unit === sellingUnit ? { ...unit, onHandQty: roundMoney(readNumber(unit.onHandQty, 0) + qty) } : unit)
-            : product.sellingUnits,
+          sellingUnits,
           updatedAt: now,
           updated_at: now,
           // Same rule as billing and cancellation: once a return lifts stock out
           // of negative, the review flag the oversell raised no longer applies.
-          stockNeedsReview: after < 0,
-          negativeStockWarning: after < 0 ? (product as Product & { negativeStockWarning?: string }).negativeStockWarning : undefined,
+          stockNeedsReview,
+          negativeStockWarning: stockNeedsReview ? (product as Product & { negativeStockWarning?: string }).negativeStockWarning : undefined,
         });
       }
       return makeLocalEntity({

@@ -9,7 +9,7 @@ import { makeLocalEntity, parseOrThrow, readNumber, roundMoney } from "@/lib/off
 import { ownerPinRequiredActionSchema } from "@/lib/validation";
 import type { Bill, Customer, Product, ProductSellingUnit } from "@/types/api";
 import { buildAuditLogOutboxInput, buildAuditLogRow } from "@/features/core/audit-logs/local-actions";
-import { productTracksStock } from "@/features/core/inventory/stock-display";
+import { hasStockShortfall, productTracksStock } from "@/features/core/inventory/stock-display";
 
 const BILL_CACHE_KEY = "bills";
 const CUSTOMER_CACHE_KEY = "customers";
@@ -193,6 +193,7 @@ async function buildCancellationStockChanges(bill: Bill & Record<string, unknown
             return nextPackStock === undefined ? unit : { ...unit, onHandQty: nextPackStock };
           })
         : product.sellingUnits;
+      const stockNeedsReview = hasStockShortfall({ ...product, stockBaseQty: nextStock, sellingUnits });
       return {
         ...product,
         sellingUnits,
@@ -203,8 +204,8 @@ async function buildCancellationStockChanges(bill: Bill & Record<string, unknown
         // The bill cancellation owns this stock projection. Preserve an actual
         // product edit's status; do not invent an independently queued edit.
         sync_status: String(product.sync_status ?? "synced"),
-        negativeStockWarning: nextStock < 0 ? `Stock remains negative after cancelling ${billNumberOf(bill)}.` : undefined,
-        stockNeedsReview: nextStock < 0,
+        negativeStockWarning: stockNeedsReview ? `Stock remains negative after cancelling ${billNumberOf(bill)}.` : undefined,
+        stockNeedsReview,
       } as Product & Record<string, unknown>;
     });
 
