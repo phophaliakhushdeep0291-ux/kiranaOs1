@@ -1588,6 +1588,15 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
           err.code = "RETURN_LINE_NOT_ON_ORIGINAL_SALE";
           throw err;
         }
+        // Offline product references have been resolved by sync. A receipt
+        // line alone is sufficient, but never silently substitute another SKU.
+        if (originalItem && item.productId != null && item.productId !== originalItem.productId) {
+          throw new AppError(
+            "The returned product does not match the original receipt line. Reopen the sale and select the item again.",
+            409,
+            "RETURN_PRODUCT_MISMATCH",
+          );
+        }
         const effectiveProductId = originalItem?.productId ?? item.productId ?? null;
         const product = effectiveProductId ? productMap[effectiveProductId] : null;
         if (effectiveProductId && !product) throw new AppError(`Product not found: ${effectiveProductId}`, 404);
