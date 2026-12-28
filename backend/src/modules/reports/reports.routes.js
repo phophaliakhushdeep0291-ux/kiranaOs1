@@ -1,3 +1,4 @@
+import { drawerSessions } from "./drawer-sessions.js";
 import { Router } from "express";
 import { requireAuth, requireRole } from "../../middleware/auth.js";
 import { requireDeviceActivated } from "../devices/device.middleware.js";
@@ -26,6 +27,7 @@ import { requireLocationAccess } from "../stores/location-access.service.js";
 const router = Router();
 router.use(requireAuth, requireShop, requireDeviceActivated());
 router.use(requireLocationAccess("view"));
+router.use("/drawer-sessions", drawerSessions);
 
 // Shopkeeper operational dashboard reports. They are shop-scoped and exclude cancelled
 // bills; estimates (kacha bills) count as sales everywhere except the GST report.
