@@ -68,6 +68,12 @@ describe("English critical/deferred split", () => {
 
   });
 
+  it("keeps the shared Settings label offline and loads the payout screen with its dictionary", () => {
+    expect("reports.settlement.filterOpen" in englishDeferredTranslations).toBe(true);
+    expect("reports.settlement.title" in englishCloudTranslations).toBe(true);
+    expect(readFileSync("src/app/routes.tsx", "utf8")).toContain('const ChannelSettlements = lazy(cloudPage(');
+  });
+
   it("keeps accounting entry labels offline and loads screen translations before its page", () => {
     const keys = ["accounting.title", "accounting.entry.body", "accounting.entry.action", "accounting.entry.menuHelper"];
     for (const key of keys) {
