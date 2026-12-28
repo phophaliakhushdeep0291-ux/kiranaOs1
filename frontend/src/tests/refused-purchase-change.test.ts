@@ -389,6 +389,21 @@ describe("the stock after a quantity edit", () => {
     expect(await stock()).toBe(16);
   });
 
+  it.each([14, 16])("keeps the server count of %i even if it arrived in the same millisecond as the edit", async (units) => {
+    await edit({ quantity: 6 });
+    expect(await stock()).toBe(14);
+    const updatedAt = (await dexieDB.products.get("sugar"))!.updated_at;
+    const product = count(units);
+    await pull(...serverRows({ bill: 1000, paid: 0 }, { quantity: 8 }), {
+      ...product, entity: { ...product.entity, updatedAt },
+    });
+    expect(await stock()).toBe(units);
+    await push(unclear);
+    expect(await quantity()).toBe(8);
+    expect(await stock()).toBe(units);
+    expect(await markers()).toEqual([]);
+  });
+
   it("moves by the difference on a purchase pulled before this till was updated", async () => {
     await dexieDB.inventory_movements.toCollection().modify((row: Row) => { delete row.quantityDelta; delete row.quantity_delta; });
     await edit({ quantity: 5 });

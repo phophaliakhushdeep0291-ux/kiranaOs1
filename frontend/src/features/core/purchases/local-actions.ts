@@ -3,7 +3,7 @@ import { mergeSupplierPaymentHistory, supplierPurchaseKeys } from "@/features/co
 import { filterRowsForCurrentScope, offlineDB } from "@/lib/offline/db";
 import { emitLocalDataChanged } from "@/lib/offline/instant-cache";
 import type { SupplierDueRow } from "@/features/core/finance/services/FinancialAggregationService";
-import { movementBaseQty, purchaseMoneyFields, withLocalPurchaseOverride } from "@/features/core/purchases/sync-guards";
+import { movementBaseQty, ownsPurchaseStock, purchaseMoneyFields, withLocalPurchaseOverride } from "@/features/core/purchases/sync-guards";
 import { buildOutboxOperation, createOutboxId } from "@/features/core/sync/outbox";
 import { getOfflineScope } from "@/lib/offline/context";
 import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
@@ -301,7 +301,7 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
             updatedAt: now,
             updated_at: now,
           };
-          const earlier = movementMatch.row.local_purchase_stock_at === product.updated_at ? readNumber(movementMatch.row, ["local_purchase_stock_delta"]) : 0;
+          const earlier = ownsPurchaseStock(movementMatch.row, product) ? readNumber(movementMatch.row, ["local_purchase_stock_delta"]) : 0;
           stockMoved = { local_purchase_stock_at: now, local_purchase_stock_delta: roundMoney(earlier + delta) };
         }
       }
@@ -314,6 +314,10 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
     operation_type: "UPDATE_PURCHASE_BILL",
     payload: buildPurchaseSyncPayload(displayRow, input, matches),
   });
+  if (productPatch) {
+    productPatch.local_purchase_stock_op = outbox.clientEventId;
+    stockMoved.local_purchase_stock_op = outbox.clientEventId;
+  }
   await offlineDB.transaction(["purchase_bills", "inventory_movements", "sync_outbox", "products"], async (tx) => {
     for (const match of matches) {
       let patched = withPurchasePatch(match.row, input, outbox.clientEventId);
