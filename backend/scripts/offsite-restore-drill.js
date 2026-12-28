@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
+import { pipeline } from "node:stream/promises";
 import path from "node:path";
 import process from "node:process";
 import { spawnSync } from "node:child_process";
@@ -93,6 +94,9 @@ export function assertBackupFresh(lastModified, { maxAgeHours, now = Date.now() 
     throw drillError("The bucket did not report when this backup was stored", "OFFSITE_BACKUP_AGE_UNKNOWN");
   }
   const ageHours = (now - lastModified.getTime()) / 3_600_000;
+  if (ageHours < -5 / 60) {
+    throw drillError("The bucket reported a backup from the future", "OFFSITE_BACKUP_IN_FUTURE");
+  }
   if (ageHours > maxAgeHours) {
     throw drillError(
       `The selected backup is ${ageHours.toFixed(2)} hours old, over the ${maxAgeHours}-hour limit; if it is the newest copy, the nightly backup has missed at least one run`,
@@ -133,16 +137,15 @@ async function download(getObjectStream, key, filePath) {
   const hash = crypto.createHash("sha256");
   let bytes = 0;
   const out = fs.createWriteStream(filePath, { flags: "wx", mode: 0o600 });
-  try {
-    for await (const chunk of stream) {
-      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+  // A full disk or interrupted download must fail the job and release the stream.
+  await pipeline(stream, async function* (chunks) {
+    for await (const chunk of chunks) {
+      const buffer = Buffer.from(chunk);
       hash.update(buffer);
       bytes += buffer.length;
-      if (!out.write(buffer)) await new Promise((resolve) => out.once("drain", resolve));
+      yield buffer;
     }
-  } finally {
-    await new Promise((resolve, reject) => out.end((error) => (error ? reject(error) : resolve())));
-  }
+  }, out);
   return { sha256: hash.digest("hex"), bytes };
 }
 
@@ -169,9 +172,15 @@ export async function runOffsiteRestoreDrill({ source = process.env, now = () =>
     const { listObjects, getObjectMetadata, getObjectStream } = await import("../src/lib/objectStorage.js");
     workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "kiranaos-offsite-drill-"));
 
-    const listing = await listObjects({ prefix: BACKUP_ROOT });
+    // A scheduled reader only needs List/Get on the one database prefix.
+    const scheduled = source.SCHEDULED_DRILL === "true";
+    const prefix = scheduled ? BACKUP_ROOT + "/" + config.databaseName : BACKUP_ROOT;
+    const listing = await listObjects({ prefix });
     const { object, databaseName } = selectOffsiteBackup(listing, { databaseName: config.databaseName, key: config.key });
     assertOffsiteRestoreTarget({ restoreUrl: config.restoreUrl, sourceUrl: config.sourceUrl, sourceDatabase: databaseName });
+    if (scheduled && !object.key.endsWith(".dump")) {
+      throw drillError("Scheduled verification requires the nightly custom-format dump", "OFFSITE_CUSTOM_DUMP_REQUIRED");
+    }
     const head = await getObjectMetadata({ key: object.key });
     const storedAt = head.lastModified || object.lastModified;
     const ageHours = assertBackupFresh(storedAt, { maxAgeHours: config.maxAgeHours, now: now() });
@@ -238,13 +247,14 @@ export async function runOffsiteRestoreDrill({ source = process.env, now = () =>
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const reportDir = path.join(backendRoot, "release-artifacts");
+  const scheduled = process.env.SCHEDULED_DRILL === "true";
+  const reportDir = scheduled ? os.tmpdir() : path.join(backendRoot, "release-artifacts");
   try {
     const report = await runOffsiteRestoreDrill({
       emit: (value) => {
-        console.log(JSON.stringify(value, null, 2));
+        if (!scheduled) console.log(JSON.stringify(value, null, 2));
         fs.mkdirSync(reportDir, { recursive: true });
-        fs.writeFileSync(path.join(reportDir, "offsite-restore-drill-latest.json"), `${JSON.stringify(value, null, 2)}\n`);
+        fs.writeFileSync(path.join(reportDir, "offsite-restore-drill-latest.json"), `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
       },
     });
     process.exitCode = report.status === "passed" ? 0 : 1;

@@ -405,8 +405,47 @@ and deleted when the drill ends, pass or fail. The report,
 backup's key, age and checksum, row counts per table, and the stage results.
 It holds no rows. Exit code 0 means every stage passed.
 
-Run it after the first nightly backup, then monthly. A green nightly run proves
-a copy was stored; only this proves it can be restored.
+Run the manual drill after the first nightly upload. For ongoing checks, use
+the weekly service below or repeat the manual drill at least monthly.
+
+### Weekly off-site recovery check
+
+The existing nightly backup service writes at 20:30 UTC. The separate
+[restore service](../../backend/railway.restore.json) runs Sundays at 23:30 UTC
+(Mondays at 05:00 IST). It checks the newest custom-format dump in the selected
+database folder. It never creates a fresh backup to replace a missing one.
+
+1. Check the nightly service has a successful upload with `verified: true`.
+   Leave `BACKUP_FORMAT=custom`. Avoid running a second backup scheduler.
+2. Create a separate private cron service rooted at `backend`, using config file
+   `/backend/railway.restore.json` and `Dockerfile.restore`. Leave the public
+   domain, persistent volumes and database links empty. Give the job enough
+   temporary space for the downloaded dump, expanded database, indexes and WAL.
+3. Set `BACKUP_SOURCE_DATABASE` to the exact directory under
+   `backups/database/` (often `railway`). Supply `STORAGE_PROVIDER`,
+   `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, and
+   the applicable region, endpoint and path-style settings above. Use a separate
+   read-only credential limited to listing and reading that directory.
+   No application secrets or production database URL are needed. Database URLs
+   and a pinned `BACKUP_KEY` cause the scheduled process to stop.
+4. Run once and check the exit code and the `scheduled_offsite_restore` JSON line.
+   A pass includes the storage timestamp, age, byte size, checksum and restored
+   table count. The default maximum age is 26 hours. A stricter positive
+   `OFFSITE_BACKUP_MAX_AGE_HOURS` is allowed. A failed check exits nonzero.
+   Configure monitoring for both failed jobs and missing successful runs.
+   Check nightly uploads separately since weekly recovery cannot detect every
+   missed night.
+
+The job initializes a temporary PostgreSQL 18 cluster bound to loopback. It
+restores as a non-superuser, checks the business tables and money columns,
+then shuts down the cluster and removes its temporary directory. This check
+does not compare with today's live data, copy device-only sales or schedule
+any uploads from tills. A shop database with no sales or udhar rows cannot
+yet produce a passing business workload check.
+
+Weekly and manually dispatched CI runs exercise this image using a synthetic
+dump and an isolated loopback object store. That check requires no real
+bucket keys. It cannot prove a production backup was stored on time.
 
 ---
 
