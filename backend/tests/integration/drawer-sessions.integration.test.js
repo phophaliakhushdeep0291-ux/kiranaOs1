@@ -2,7 +2,7 @@ import test, { after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createIntegrationContext, resetDatabase, assertFailure, assertSuccess } from "./setup.js";
-import { createTenant, createProduct, login, billPayload } from "./factories.js";
+import { createTenant, createStaff, createProduct, login, billPayload } from "./factories.js";
 
 const ctx = await createIntegrationContext();
 const path = "/api/reports/drawer-sessions";
@@ -10,8 +10,8 @@ if (ctx.skip) test("drawer sessions", { skip: ctx.reason }, () => {});
 else {
   after(() => ctx.close());
   beforeEach(() => resetDatabase(ctx.db));
-  async function till(tenant, deviceId) {
-    const auth = await login(ctx, tenant.ownerMobile, tenant.ownerPassword, {
+  async function till(tenant, deviceId, staff) {
+    const auth = await login(ctx, staff?.staffMobile ?? tenant.ownerMobile, staff?.staffPassword ?? tenant.ownerPassword, {
       device: { deviceId, deviceName: "Counter", deviceType: "desktop" },
     });
     const options = { token: auth.accessToken, headers: { "x-device-id": deviceId } };
@@ -57,6 +57,27 @@ else {
     assert.equal(old.lateDeltaPaise, -6000);
     assert.equal(old.variancePaise, -500);
     assert.equal(await ctx.db.dailyClosingSnapshot.count({ where: { shopId: tenant.shop.id } }), 0);
+  });
+
+  test("cashier can record a shift and the next cashier on the same device has a private count", async () => {
+    const tenant = await createTenant(ctx.db);
+    const product = await createProduct(ctx.db, tenant.shop.id, { defaultPricePerRateUnit: 50 });
+    const cashier = await createStaff(ctx.db, tenant.shop.id, { name: "Morning cashier" });
+    const relief = await createStaff(ctx.db, tenant.shop.id, { name: "Evening cashier" });
+    const a = await till(tenant, "shared-till", cashier);
+    const { id } = assertSuccess(await a.open());
+    assertSuccess(await ctx.post("/api/bills/confirm", billPayload(product, { quantity: 1 }), a.options), 201);
+    assert.equal((await a.read()).current.salesPaise, 5000);
+    const b = await till(tenant, "shared-till", relief);
+    assert.deepEqual(await b.read(), { current: null, occupied: true, history: [] });
+    assertFailure(await b.close(id, 15000, 5000), 403);
+    const returning = await till(tenant, "shared-till", cashier);
+    assertSuccess(await returning.close(id, 15000, 5000));
+    assert.equal((await returning.read()).history[0].variancePaise, 0);
+    const next = await till(tenant, "shared-till", relief);
+    assert.deepEqual((await next.read()).history, []);
+    assertSuccess(await next.open());
+    assert.equal((await next.read()).current.salesPaise, 0);
   });
 
   test("only one concurrent open wins and another shop cannot close or read it", async () => {
