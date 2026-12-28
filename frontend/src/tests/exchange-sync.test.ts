@@ -65,6 +65,8 @@ it("retries an incomplete acknowledgement after reload and reconciles the pair o
   expect(events).toHaveLength(1);
   const [event] = events;
   expect(event.operation_type).toBe("CREATE_EXCHANGE");
+  expect(returned.businessDate).toBe(event.client_created_at);
+  expect(replacement.businessDate).toBe(event.client_created_at);
   const bill = { ...returned, id: "server-return", billNo: "R-1" };
   const sale = { ...replacement, id: "server-sale", billNo: "S-1" };
   const idMappings = { bills: { [returned.id]: bill.id, [replacement.id]: sale.id } };

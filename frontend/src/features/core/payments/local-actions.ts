@@ -523,6 +523,7 @@ async function recordPaymentsLocalFirstUnlocked(
       entity_type: "payment",
       entity_id: paymentId,
       operation_type: "RECORD_PAYMENT",
+      client_created_at: now,
       idempotency_key: idempotencyKey,
       payload: {
         ...marketSnapshot,

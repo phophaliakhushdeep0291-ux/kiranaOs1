@@ -228,6 +228,10 @@ function dateFromInput(value: string, endOfDay = false): Date {
   return date;
 }
 
+function transactionDate(row: RecordLike): string {
+  return readString(row, ["businessDate", "business_date"]) || getDateValue(row);
+}
+
 function dateRangeFilter(
   range: { from: string; to: string },
   timestamps: WeakMap<RecordLike, number>,
@@ -237,7 +241,7 @@ function dateRangeFilter(
   return (row) => {
     let time = timestamps.get(row);
     if (time === undefined) {
-      const raw = getDateValue(row);
+      const raw = transactionDate(row);
       time = raw ? new Date(raw).getTime() : NaN;
       timestamps.set(row, time);
     }
@@ -605,7 +609,6 @@ function calculateOldUdharRecovery(
 ): TenderTotals {
   const rangeSaleBillIds = saleBillIdsFor(rangeBills);
   const rangeTenderAllowance = buildTodayTenderAllowance(rangeBills, billPayments);
-  const linkedPaymentIds = new Set<string>();
   const total = ledger
     .filter(
       (entry) =>
@@ -619,7 +622,6 @@ function calculateOldUdharRecovery(
     })
     .reduce<TenderTotals>(
       (sum, entry) => {
-        for (const key of ledgerPaymentReferenceKeys(entry)) linkedPaymentIds.add(key);
         addRecoveryTender(sum, ledgerPaymentMode(entry, paymentsByIdentity), Math.abs(ledgerSignedAmount(entry)));
         return sum;
       },
@@ -631,7 +633,6 @@ function calculateOldUdharRecovery(
   for (const payment of dedupePaymentsForDisplay(
     payments.filter((row) => isActivePayment(row) && inRange(row)),
   )) {
-    if (paymentIdentityKeys(payment).some((key) => linkedPaymentIds.has(key))) continue;
     const billId = getBillId(payment);
     const isKnownOldSaleBillPayment = Boolean(billId && saleBillIds.has(billId) && !rangeSaleBillIds.has(billId));
     if (billId && rangeSaleBillIds.has(billId)) continue;
@@ -714,7 +715,7 @@ function buildRevenueBreakdown(
       upi: tender.upi,
       bank: tender.bank,
       udhar: billCredit(bill),
-      date: getDateValue(bill),
+      date: transactionDate(bill),
       status: readString(bill, ["status"], "saved"),
     };
   });
@@ -1080,6 +1081,20 @@ export function createFinancialAggregator(input: FinancialAggregationInput) {
   const saleBills = bills.filter(isSaleBill);
   const saleBillIds = saleBillIdsFor(saleBills);
   const paymentsByIdentity = buildPaymentByIdentity(payments);
+  // A server payment can be created days after its bill or ledger entry.
+  // Match across the whole snapshot before filtering by the report window.
+  // Keep the old-bill fallback for legacy records without a business date.
+  const datedBillIds = saleBillIdsFor(saleBills.filter((bill) => readString(bill, ["businessDate", "business_date"])));
+  const linkedPaymentIds = new Set<string>();
+  for (const entry of ledger) {
+    if (!isActiveLedgerEntry(entry) || normaliseLedgerType(entry.type, entry.source_type) !== "PAYMENT") continue;
+    for (const key of ledgerPaymentReferenceKeys(entry)) linkedPaymentIds.add(key);
+  }
+  const recoveryPayments = payments.filter((payment) => {
+    const billId = getBillId(payment);
+    if (billId && datedBillIds.has(billId)) return false;
+    return !paymentIdentityKeys(payment).some((key) => linkedPaymentIds.has(key));
+  });
   const outstanding = calculateOutstandingCustomers(ledger, customers);
   const supplierDueBase = buildSupplierDueRows(purchaseBills, inventoryMovements, suppliers);
   const timestamps = new WeakMap<RecordLike, number>();
@@ -1099,7 +1114,7 @@ export function createFinancialAggregator(input: FinancialAggregationInput) {
     const udharSalesToday = roundMoney(revenueBreakdown.reduce((sum, row) => sum + row.udhar, 0));
     const profitByProduct = calculateProfitByProduct(todayBills, profitLookup);
     const profitToday = calculateTotalBillProfit(todayBills, profitLookup);
-    const oldUdhar = calculateOldUdharRecovery(payments, ledger, todayBills, inRange, billPayments, saleBillIds, paymentsByIdentity);
+    const oldUdhar = calculateOldUdharRecovery(recoveryPayments, ledger, todayBills, inRange, billPayments, saleBillIds, paymentsByIdentity);
     const totalCashCollectedToday = roundMoney(cashSalesToday + oldUdhar.cash);
     const totalUpiCollectedToday = roundMoney(upiSalesToday + oldUdhar.upi);
     const totalBankCollectedToday = roundMoney(bankSalesToday + oldUdhar.bank);

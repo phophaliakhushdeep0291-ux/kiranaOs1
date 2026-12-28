@@ -2313,6 +2313,10 @@ async function applyCreateSaleReturn(shopId, event, user, context) {
   }, {
     userId: user?.userId ?? null,
     deviceId: pickString(payload.sourceDeviceId, payload.source_device_id, user?.deviceId) || null,
+    // Use the same validated till timestamp as the sale and exchange paths.
+    // A late refund changes its original closing, not today's drawer.
+    isOfflineReplay: true,
+    businessDate: event.client_created_at ?? event.clientCreatedAt ?? event.createdAt ?? new Date().toISOString(),
     syncEventId: getClientEventId(event),
   });
 

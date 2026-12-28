@@ -1730,7 +1730,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
         ? await tx.customer.findFirst({ where: { id: resolvedCustomerId, shopId, deletedAt: null } })
         : null;
 
-      // Offline exchanges must reverse and sell on the same till day, even
+      // Offline returns and exchanges belong to the original till day, even
       // if the device reconnects after midnight or in the next calendar year.
       const businessDate = resolveBillBusinessDate(actor);
       const billNo = await generateBillNo(shopId, tx, { billType: "sales_return", businessDate });
@@ -1906,6 +1906,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
             amount: refundAmount,
             ...moneyShadows({ amount: refundAmount }),
             mode: "return",
+            businessDate: returnBill.businessDate,
             billId: returnBill.id,
             billNo: returnBill.billNo,
             clientLedgerId: buildChildIdempotencyKey(billIdentity.clientBillId, "udhar:return"),

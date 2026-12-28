@@ -312,6 +312,8 @@ export async function prepareSaleReturn(input: SaleReturnInput, exchangeId?: str
     creditAmount: refundMode === "udhar" ? -refundAmount : 0,
     paymentMode: refundMode,
     refundMode,
+    businessDate: now,
+    business_date: now,
     createdAt: now,
   }, "bill", "pending_sync");
 
@@ -425,6 +427,8 @@ export async function prepareSaleReturn(input: SaleReturnInput, exchangeId?: str
       mode: "return",
       paymentMode: "return",
       note: `Sale return refund: ${negativeBill.billNo}`,
+      businessDate: now,
+      business_date: now,
       entry_at: now,
       createdAt: now,
       created_at: now,
@@ -446,6 +450,7 @@ export async function prepareSaleReturn(input: SaleReturnInput, exchangeId?: str
     entity_type: "bill",
     entity_id: billId,
     operation_type: "CREATE_SALE_RETURN",
+    client_created_at: now,
     idempotency_key: idempotencyKey,
     payload: {
       ...marketSnapshot,

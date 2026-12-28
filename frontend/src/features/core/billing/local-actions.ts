@@ -713,7 +713,7 @@ async function persistLocalBill(
   const creditAmount = getCreditAmount(validated.payments);
   const customerPreparation = await prepareCustomerForCreditBill({ ...validated, payments: [...validated.payments] }, creditAmount);
   const billData = customerPreparation.billData;
-  const now = new Date().toISOString();
+  const now = exchange?.outbox.client_created_at ?? new Date().toISOString();
   const calculatedAmounts = calculateBillAmounts(billData);
   const total = roundMoney(readNumber(billData.actualAmount, calculatedAmounts.total));
   const paid = roundMoney(readNumber(billData.buyerPaidAmount, billData.payments
@@ -834,6 +834,7 @@ async function persistLocalBill(
     entity_type: "bill",
     entity_id: billId,
     operation_type: "CREATE_BILL",
+    client_created_at: now,
     idempotency_key: idempotencyKey,
     payload: {
       ...billData,
@@ -970,6 +971,7 @@ async function persistLocalBill(
       entity_type: "bill",
       entity_id: exchange.bill.id,
       operation_type: "CREATE_EXCHANGE",
+      client_created_at: now,
       idempotency_key: exchange.outbox.idempotency_key,
       payload: {
         ...exchange.outbox.payload,
