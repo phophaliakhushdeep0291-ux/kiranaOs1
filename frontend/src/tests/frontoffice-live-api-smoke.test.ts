@@ -104,7 +104,12 @@ describeLive("frontend live API smoke", () => {
     const loggedIn = await login({ mobile, password });
     storeSession(loggedIn);
     await setOwnerPin(ownerPin, password);
-    await activateDevice("Frontend smoke device", deviceId);
+    const { device, license } = await activateDevice("Frontend smoke device");
+    expect(device.deviceId ?? device.device_id).toBe(deviceId);
+    expect(license).toMatchObject({
+      tenant_id: loggedIn.shop?.id, store_id: loggedIn.shop?.id,
+      valid_until: expect.any(String), signature: expect.stringMatching(/.+/),
+    });
   }, 30_000);
 
   afterAll(() => {

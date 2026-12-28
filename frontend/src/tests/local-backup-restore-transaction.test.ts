@@ -11,7 +11,7 @@ type Row = Record<string, unknown>;
 
 function makeTable(name: string, keyPath: string, initialRows: Row[]) {
   let rows = structuredClone(initialRows);
-  let failNextBulkPut = false;
+  let failNextBulkAdd = false;
   return {
     name,
     schema: { primKey: { keyPath } },
@@ -19,22 +19,22 @@ function makeTable(name: string, keyPath: string, initialRows: Row[]) {
     bulkDelete: vi.fn(async (keys: Array<string | number>) => {
       rows = rows.filter((row) => !keys.includes(row[keyPath] as string | number));
     }),
-    bulkPut: vi.fn(async (incoming: Row[]) => {
-      if (failNextBulkPut) {
-        failNextBulkPut = false;
+    bulkAdd: vi.fn(async (incoming: Row[]) => {
+      if (failNextBulkAdd) {
+        failNextBulkAdd = false;
         throw new Error(`simulated ${name} write failure`);
       }
       for (const row of incoming) {
         const key = row[keyPath];
-        rows = rows.filter((candidate) => candidate[keyPath] !== key);
+        if (rows.some((candidate) => candidate[keyPath] === key)) throw new Error("Duplicate key");
         rows.push(structuredClone(row));
       }
     }),
     replaceRows(nextRows: Row[]) {
       rows = structuredClone(nextRows);
     },
-    failBulkPutOnce() {
-      failNextBulkPut = true;
+    failBulkAddOnce() {
+      failNextBulkAdd = true;
     },
     rows() {
       return structuredClone(rows);
@@ -63,10 +63,10 @@ vi.mock("@/lib/offline/db", () => ({
     tables: [tables.products, tables.syncOutbox, tables.deviceLicense, tables.futureGlobal],
     open: vi.fn(async () => undefined),
     transaction: vi.fn(async (_mode: string, transactionTables: Array<ReturnType<typeof makeTable>>, callback: () => Promise<void>) => {
-      state.transactionCalls += 1;
+      if (_mode === "rw") state.transactionCalls += 1;
       const snapshots = transactionTables.map((table) => [table, table.rows()] as const);
       try {
-        await callback();
+        return await callback();
       } catch (error) {
         for (const [table, rows] of snapshots) table.replaceRows(rows);
         throw error;
@@ -127,8 +127,8 @@ describe("local backup export and atomic restore", () => {
         tenant_id: "shop_A",
         store_id: "shop_A",
         device_id: "device_current",
-        status: "PENDING",
-        sync_status: "pending_sync",
+        status: "SYNCED",
+        sync_status: "synced",
       },
       {
         clientEventId: "existing_B",
@@ -203,8 +203,8 @@ describe("local backup export and atomic restore", () => {
       tenant_id: "shop_A",
       store_id: "shop_A",
       device_id: "device_current",
-      status: "PENDING",
-      sync_status: "pending_sync",
+      status: "SYNCED",
+      sync_status: "synced",
     }]);
     const originalProducts = tables.products.rows();
     const originalOutbox = tables.syncOutbox.rows();
@@ -228,7 +228,7 @@ describe("local backup export and atomic restore", () => {
       },
     };
     const file = new Blob([await encryptLocalBackupPayload(payload, passphrase)]);
-    tables.syncOutbox.failBulkPutOnce();
+    tables.syncOutbox.failBulkAddOnce();
 
     await expect(restoreEncryptedLocalBackup(file, passphrase, {
       confirmation: LOCAL_BACKUP_CONFIRMATION,

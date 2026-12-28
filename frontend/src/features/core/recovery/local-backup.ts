@@ -184,21 +184,36 @@ export async function decryptLocalBackupEnvelope(text: string, passphrase: strin
   }
 }
 
-async function readCurrentScopeTables(): Promise<Record<string, Record<string, unknown>[]>> {
-  await dexieDB.open();
-  const scope = getOfflineScope();
-  const tables: Record<string, Record<string, unknown>[]> = {};
-  for (const table of dexieDB.tables) {
-    if (NON_TRANSFERABLE_TABLES.has(table.name) || !isScopedTableName(table.name)) continue;
-    const rows = await table.toArray() as Record<string, unknown>[];
-    tables[table.name] = rows.filter((row) => row.tenant_id === scope.tenant_id && row.store_id === scope.store_id);
+function transferableTables() {
+  return dexieDB.tables.filter((table) => isScopedTableName(table.name) && !NON_TRANSFERABLE_TABLES.has(table.name));
+}
+
+function assertActiveTill(scope: ReturnType<typeof getOfflineScope>) {
+  const active = getOfflineScope();
+  if (active.tenant_id !== scope.tenant_id || active.store_id !== scope.store_id || active.device_id !== scope.device_id) {
+    throw new Error("The active shop or device changed. Reopen recovery mode and try again.");
   }
-  return tables;
+}
+
+async function readCurrentScopeTables(scope = getOfflineScope()): Promise<LocalBackupPayload["tables"]> {
+  await dexieDB.open();
+  const selected = transferableTables();
+  // A concurrent sale updates several stores together. Take one IndexedDB
+  // snapshot and release the read lock before doing any encryption.
+  return dexieDB.transaction("r", selected, async () => {
+    const tables: LocalBackupPayload["tables"] = {};
+    for (const table of selected) {
+      const rows = await table.toArray() as Record<string, unknown>[];
+      tables[table.name] = rows.filter((row) => row.tenant_id === scope.tenant_id && row.store_id === scope.store_id);
+    }
+    assertActiveTill(scope);
+    return tables;
+  });
 }
 
 export async function createEncryptedLocalBackup(passphrase: string): Promise<{ blob: Blob; createdAt: string; rowCount: number }> {
   const scope = getOfflineScope();
-  const tables = await readCurrentScopeTables();
+  const tables = await readCurrentScopeTables(scope);
   const createdAt = new Date().toISOString();
   const payload: LocalBackupPayload = {
     format: LOCAL_BACKUP_FORMAT,
@@ -256,9 +271,8 @@ export async function previewEncryptedLocalBackup(file: Blob, passphrase: string
   return { createdAt: payload.createdAt, databaseVersion: payload.databaseVersion, tableCounts, totalRows, pendingSyncCount, existingLocalRows, requiresReplace: existingLocalRows > 0 };
 }
 
-function restoredRows(tableName: string, rows: Record<string, unknown>[]): Record<string, unknown>[] {
+function restoredRows(tableName: string, rows: Record<string, unknown>[], currentDeviceId: string): Record<string, unknown>[] {
   if (tableName !== "sync_outbox") return rows;
-  const currentDeviceId = getOfflineScope().device_id;
   return rows.map((row) => {
     const syncing = row.status === "SYNCING" || row.sync_status === "syncing";
     return {
@@ -285,8 +299,8 @@ export async function restoreEncryptedLocalBackup(
     throw new Error(`Type ${LOCAL_BACKUP_CONFIRMATION} to confirm the local restore.`);
   }
   const payload = await readPayloadFromBlob(file, passphrase);
-  assertSameShop(payload);
   await dexieDB.open();
+  assertSameShop(payload);
   const currentScope = getOfflineScope();
   const knownTables = new Map(dexieDB.tables.map((table) => [table.name, table]));
   const unknownTables = Object.keys(payload.tables).filter((name) => !knownTables.has(name));
@@ -295,49 +309,62 @@ export async function restoreEncryptedLocalBackup(
     (name) => NON_TRANSFERABLE_TABLES.has(name) || !isScopedTableName(name),
   );
   if (unsafeTables.length > 0) throw new Error(`Backup contains device-local or unscoped tables that cannot be restored: ${unsafeTables.join(", ")}.`);
-  const transferableTables = dexieDB.tables.filter(
-    (table) => isScopedTableName(table.name) && !NON_TRANSFERABLE_TABLES.has(table.name),
-  );
-  const missingTables = transferableTables
+  const selected = transferableTables();
+  const missingTables = selected
     .filter((table) => !Object.prototype.hasOwnProperty.call(payload.tables, table.name))
     .map((table) => table.name);
   if (missingTables.length > 0) throw new Error(`Backup is incomplete and is missing tables: ${missingTables.join(", ")}.`);
-  const existingRows = await countExistingLocalRows();
-  if (existingRows > 0 && !options.replaceExisting) {
+  if (!options.replaceExisting && await countExistingLocalRows() > 0) {
     throw new Error("This device already has local data. Enable replacement only after reviewing the backup preview.");
   }
 
   let restoredRowCount = 0;
   let restoredTableCount = 0;
-  await dexieDB.transaction("rw", transferableTables, async () => {
+  await dexieDB.transaction("rw", selected, async () => {
+    assertActiveTill(currentScope);
     const currentRowsByTable = new Map<string, Record<string, unknown>[]>();
-    let transactionScopeRowCount = 0;
-    for (const table of transferableTables) {
-      const currentRows = await table.toArray() as Record<string, unknown>[];
-      currentRowsByTable.set(table.name, currentRows);
-      transactionScopeRowCount += currentRows.filter(
-        (row) => row.tenant_id === currentScope.tenant_id && row.store_id === currentScope.store_id,
-      ).length;
-    }
-    if (transactionScopeRowCount > 0 && !options.replaceExisting) {
-      throw new Error("This device already has local data. Enable replacement only after reviewing the backup preview.");
+    for (const table of selected) {
+      const rows = await table.toArray() as Record<string, unknown>[];
+      const current = rows.filter((row) => row.tenant_id === currentScope.tenant_id && row.store_id === currentScope.store_id);
+      if (current.length && !options.replaceExisting) {
+        throw new Error("This device already has local data. Enable replacement only after reviewing the backup preview.");
+      }
+      // A sale may have arrived after preview. Replacement consent cannot
+      // discard local work that has no confirmed server copy.
+      if (table.name === "sync_outbox" && current.some((row) =>
+        String(row.status ?? row.sync_status ?? "").toUpperCase() !== "SYNCED"
+      )) {
+        throw new Error("This till has unsynced changes. Sync and resolve them first, or restore on an empty till for this shop.");
+      }
+      currentRowsByTable.set(table.name, current);
     }
 
-    for (const table of transferableTables) {
+    for (const table of selected) {
       const keyPath = table.schema.primKey.keyPath;
       if (typeof keyPath !== "string") throw new Error(`Cannot safely restore table ${table.name}: unsupported primary key.`);
       const currentRows = currentRowsByTable.get(table.name) ?? [];
       const currentKeys = currentRows
-        .filter((row) => row.tenant_id === currentScope.tenant_id && row.store_id === currentScope.store_id)
         .map((row) => row[keyPath])
         .filter((key): key is string | number => typeof key === "string" || typeof key === "number");
       if (currentKeys.length > 0) await table.bulkDelete(currentKeys);
 
-      const rows = restoredRows(table.name, payload.tables[table.name] ?? []);
-      if (rows.length > 0) await table.bulkPut(rows);
+      const rows = restoredRows(table.name, payload.tables[table.name], currentScope.device_id);
+      // This shop's keys were removed above. Any collision now means a
+      // duplicate in the file or a key still owned by another shop.
+      if (rows.length > 0) {
+        try {
+          await table.bulkAdd(rows);
+        } catch (error) {
+          if (error instanceof Error && error.name === "BulkError") {
+            throw new Error(`Could not restore all rows in ${table.name}. Check for duplicate keys or use an empty till.`, { cause: error });
+          }
+          throw error;
+        }
+      }
       restoredRowCount += rows.length;
       restoredTableCount += 1;
     }
+    assertActiveTill(currentScope);
   });
   window.dispatchEvent(new CustomEvent("kirana:local-data-changed", { detail: { action: "local-backup-restored" } }));
   window.dispatchEvent(new CustomEvent("kirana:sync-queue-updated", { detail: { action: "local-backup-restored" } }));
