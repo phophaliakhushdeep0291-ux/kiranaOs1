@@ -26,7 +26,9 @@ import { BillingSummary } from "./components/BillingSummary";
 import { OpenBillsBar, type OpenBillChip } from "./components/OpenBillsBar";
 import { BillingOrderQrButton } from "@/features/core/customer-order/BillingOrderQrButton";
 import { BILLING_DRAFT_KEY, formatHeldBillAge, HELD_BILLS_KEY, isHeldBillStale, newBillId, pruneExpiredHeldBills } from "./open-bills";
-import { firstSettleWarning, type SettleWarning } from "../settle-checks";
+import { GuestSplit } from "./components/GuestSplit";
+import { canSplitGuestBill, splitGuestBill } from "./guest-bill";
+import { canDetachGuest, firstSettleWarning, type SettleWarning } from "../settle-checks";
 import { recoverAssistantBillingDraft, type StagedBillLine } from "../assistant-staging";
 import { mergeAssistantCart } from "../assistant-cart";
 import { shouldWaitForBillingCatalogue } from "../catalogue-readiness";
@@ -2029,6 +2031,38 @@ export default function Billing() {
     setDraftRestored(Boolean(bill.cart?.length));
   }
 
+  const splitBlocked = Boolean(loyaltyPointsToRedeem || giftCardCode || giftCardLoading ||
+    verifiedRetailPayment || approvedCardPayment || retailQrCheckout || retailPaymentLoading ||
+    cardTerminalCharge || cardTerminalLoading || cardTerminalAttemptRef.current);
+
+  async function detachGuest(quantities: number[]) {
+    if (splitBlocked || openBillTransitionLockRef.current || billingCommitLockRef.current) return t("billing.guest.splitBlocked");
+    const source = serializeActiveBill();
+    const split = splitGuestBill(heldBills, source, quantities, newBillId(),
+      [customerName, t("billing.guest.guest")].filter(Boolean).join(" · "), t("billing.guest.rest"));
+    if (!split) return t("billing.guest.splitFull");
+
+    openBillTransitionLockRef.current = true;
+    openBillTransitionLockAtRef.current = Date.now();
+    setOpenBillTransitionPending(true);
+    try {
+      const ready = await canDetachGuest({ billId: source.id, tableId: source.tableId,
+        cart, slotValues: billingSlotValues, online: isOnline, businessType }).catch(() => false);
+      if (!ready) return t("billing.guest.sendFirst");
+      await commitBillingWorkspace(offlineDB, split.snapshot, snapshot => {
+        billingDraftCache = snapshot.activeDraft;
+        setHeldBills(snapshot.heldBills);
+        loadBillIntoActive(split.active);
+      });
+      return null;
+    } catch {
+      return t("billing.page.openBillSaveFailedDetail");
+    } finally {
+      openBillTransitionLockRef.current = false;
+      setOpenBillTransitionPending(false);
+    }
+  }
+
   // Save the workspace bill back into the open-bills set — but only if it has items, so empty
   // bills aren't littered around.
   async function newBill(): Promise<boolean> {
@@ -2397,7 +2431,13 @@ export default function Billing() {
         </div>
         <div className="flex min-h-0 flex-1 overflow-y-auto p-2 pb-[var(--app-mobile-checkout-panel-clearance)] overscroll-contain lg:overflow-visible lg:p-0">
       <BillingSummary
-        tradeSlots={activeBillingSlots.length > 0 ? (
+        key={activeBillId}
+        tradeSlots={<>
+          {businessType === "restaurant" && (cart.length > 1 || cart[0]?.quantity > 1) && (
+            <GuestSplit cart={cart} blocked={splitBlocked || !canSplitGuestBill(serializeActiveBill())}
+              busy={openBillTransitionPending || confirmBill.isPending} onSplit={detachGuest} />
+          )}
+          {activeBillingSlots.length > 0 ? (
           <div data-testid="billing-trade-slots">
             {activeBillingSlots.map(({ id, Component }) => (
               <Component
@@ -2410,6 +2450,7 @@ export default function Billing() {
             ))}
           </div>
         ) : null}
+        </>}
         summaryWidth={summaryWidth}
         onStartSummaryResize={startSummaryResize}
         isOnline={isOnline}
