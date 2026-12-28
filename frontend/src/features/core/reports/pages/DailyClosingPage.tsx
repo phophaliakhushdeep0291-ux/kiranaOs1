@@ -1,3 +1,4 @@
+import { DrawerSessions } from "../components/DrawerSessions";
 import { paidCashExpenseTotal } from "@/features/core/reports/cash-expenses";
 import { apiRequest } from "@/lib/api/http";
 import { useBusinessType } from "@/features/core/settings/business-types";
@@ -303,6 +304,7 @@ export default function DailyClosingPage() {
 
       {expensesAreLocal && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">{t("reports.expenses.localEstimate")}</p>}
 
+      <DrawerSessions />
       {/* ── Date picker ─────────────────────────────────────────────────── */}
       <div className="flex items-end gap-4">
         <div className="w-full max-w-xs space-y-1.5">
