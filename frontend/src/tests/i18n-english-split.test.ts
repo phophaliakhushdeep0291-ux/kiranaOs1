@@ -1,3 +1,4 @@
+import { publicOrderEn } from "@/features/core/settings/translations/public-order";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { EN_CRITICAL_MODULES, englishCriticalTranslations } from "@/features/core/settings/translations/english-critical";
@@ -45,12 +46,12 @@ describe("English critical/deferred split", () => {
     const critical = Object.keys(EN_CRITICAL_MODULES);
     const deferred = Object.keys(EN_DEFERRED_MODULES);
     const cloud = Object.keys(EN_CLOUD_MODULES);
-    const tiers = [critical, deferred, cloud];
+    const tiers = [critical, deferred, cloud, ["publicOrder"]];
     for (const [at, tier] of tiers.entries()) {
       const others = tiers.filter((_, index) => index !== at).flat();
       expect(tier.filter((name) => others.includes(name))).toEqual([]);
     }
-    expect([...critical, ...deferred, ...cloud].sort()).toEqual(Object.keys(EN_MODULES).sort());
+    expect(tiers.flat().sort()).toEqual(Object.keys(EN_MODULES).sort());
   });
 
   it("admits a table to the cloud tier only if no offline screen reads its keys", () => {
@@ -91,7 +92,7 @@ describe("English critical/deferred split", () => {
   });
 
   it("recombines into the same dictionary the app used to hold in one object", () => {
-    expect(englishTranslations).toEqual({ ...englishCriticalTranslations, ...englishDeferredTranslations, ...englishCloudTranslations });
+    expect(englishTranslations).toEqual({ ...englishCriticalTranslations, ...englishDeferredTranslations, ...englishCloudTranslations, ...publicOrderEn });
   });
 
   it("keeps the credit word in the half the till can reach", () => {

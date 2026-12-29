@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useAppLanguage, type TranslationKey } from "@/features/core/settings/i18n";
+import { usePublicOrderLanguage, type TranslationKey } from "./public-order-language";
 import { canonicalCategory, translateCategory } from "@/features/core/settings/business-types";
 import { useParams } from "wouter";
 import { guestWebsiteRedirect } from "./restaurant-website";
@@ -78,7 +78,7 @@ interface CartItem {
 }
 
 export default function CustomerOrderPage() {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const params = useParams<{ shopCode: string }>();
   const shopCode = params.shopCode ?? "";
 
@@ -478,7 +478,7 @@ function StorefrontHeader({
   switchingLocation: boolean;
   onLocationChange: (locationId: string) => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <header className="sticky top-0 z-30 border-b border-[#e4ecf7] bg-white/95 backdrop-blur-xl">
       <div className="mx-auto flex w-full max-w-[1380px] items-center gap-3 px-3 pb-2 pt-3 sm:px-6 lg:hidden">
@@ -597,7 +597,7 @@ function ShopProductsSection({
   qty: Record<string, number>;
   setItemQty: (id: string, next: number) => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <section className="rounded-[24px] border border-[#e4ecf7] bg-white p-3 shadow-[0_18px_60px_rgba(20,60,120,0.06)] sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -663,7 +663,7 @@ const CUSTOMER_NAV: Array<{ view: CustomerStorefrontView; labelKey: TranslationK
 ];
 
 function CustomerMobileNav({ activeView, onView }: { activeView: CustomerStorefrontView; onView: (view: CustomerStorefrontView) => void }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <div className="border-b border-[#e4ecf7] bg-white/95 px-3 py-2 lg:hidden">
       <div className="grid grid-cols-2 gap-2">
@@ -696,7 +696,7 @@ function CategoryRail({
   active: string;
   onSelect: (key: string) => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const all = [{ key: "all", label: t("storefront.allCategories") }, ...categories];
   return (
     <nav aria-label={t("storefront.productCategories")} className="-mx-3 overflow-x-auto px-3 pb-1 sm:mx-0 sm:px-0">
@@ -734,7 +734,7 @@ function CategoryRail({
 }
 
 function StorePromiseStrip({ source, fulfillment }: { source: "network" | "cache"; fulfillment: FulfillmentMode }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const promises = [
     { Icon: source === "cache" ? WifiOff : ShieldCheck, label: source === "cache" ? "Saved catalog" : "Live catalog" },
     { Icon: fulfillment === "pickup" ? ShoppingBag : Truck, label: t(fulfillment === "pickup" ? "storefront.storePickup" : "storefront.delivery") },
@@ -753,7 +753,7 @@ function StorePromiseStrip({ source, fulfillment }: { source: "network" | "cache
 }
 
 function ProductCard({ product, qty, onChange }: { product: CustomerCatalogProduct; qty: number; onChange: (next: number) => void }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   // §13 ONLINE_PRODUCT_VIEW — counted when the card is genuinely on screen.
   const impressionRef = useOnlineProductImpression(product.id, product.name);
   return (
@@ -798,7 +798,7 @@ function ProductCard({ product, qty, onChange }: { product: CustomerCatalogProdu
 }
 
 function ProductListRow({ product, qty, onChange }: { product: CustomerCatalogProduct; qty: number; onChange: (next: number) => void }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <div className="flex items-center gap-3 rounded-2xl border border-[#e3ebf7] bg-white p-3">
       <div className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[var(--brand-softer)] to-[var(--brand-soft)]">
@@ -827,7 +827,7 @@ function ProductListRow({ product, qty, onChange }: { product: CustomerCatalogPr
 }
 
 function QuantityStepper({ qty, onChange, compact = false }: { qty: number; onChange: (next: number) => void; compact?: boolean }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <div className={`mt-2 flex items-center overflow-hidden rounded-xl border border-[#d9e4f2] bg-[#f8fbff] sm:mt-3 ${compact ? "mt-0 sm:mt-0" : ""}`}>
       <button type="button" aria-label={t("storefront.decreaseQuantity")} onClick={() => onChange(qty - 1)} className="grid h-11 flex-1 place-items-center text-[var(--brand)]">
@@ -876,7 +876,7 @@ function OrderSummaryPanel({
   onPlace: () => void;
   onQr: () => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <aside className="sticky top-[92px] hidden max-h-[calc(100vh-112px)] min-h-0 overflow-y-auto rounded-[24px] border border-[#e3ebf7] bg-white p-4 shadow-[0_18px_60px_rgba(20,60,120,0.08)] lg:block">
       <div className="flex items-center justify-between">
@@ -951,7 +951,7 @@ function useOrderTotalsShape() {
 }
 
 function CartLine({ item, onQtyChange }: { item: CartItem; onQtyChange: (id: string, next: number) => void }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <div className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl border border-[#edf2f8] bg-white p-2">
       <div className="grid h-12 w-12 place-items-center rounded-xl bg-[var(--brand-softer)]">
@@ -975,7 +975,7 @@ function CartLine({ item, onQtyChange }: { item: CartItem; onQtyChange: (id: str
 }
 
 function PriceBreakdown({ totals }: { totals: ReturnType<typeof useOrderTotalsShape> }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <div className="mt-4 space-y-2 border-t border-[#edf2f8] pt-4 text-sm">
       <Row label={t("storefront.subtotal")} value={formatRs(totals.subtotal)} />
@@ -989,7 +989,7 @@ function PriceBreakdown({ totals }: { totals: ReturnType<typeof useOrderTotalsSh
 }
 
 function Row({ label, value, valueClass = "text-[var(--brand-ink)]" }: { label: string; value: string; valueClass?: string }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <div className="flex items-center justify-between">
       <span className="font-semibold text-[#60708b]">{label}</span>
@@ -1011,7 +1011,7 @@ function CustomerDetailsFields({
   fulfillment: FulfillmentMode;
   compact?: boolean;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const input = "mt-1 w-full rounded-xl border border-[#dce6f4] bg-white px-3 py-3 text-sm font-semibold outline-none transition focus:border-[var(--brand)] focus:ring-2 focus:ring-[#eaf2ff]";
   return (
     <div className={compact ? "space-y-2" : "space-y-3"}>
@@ -1040,7 +1040,7 @@ function CustomerDetailsFields({
 }
 
 function MobileCartBar({ count, amount, disabled, onOpen }: { count: number; amount: number; disabled: boolean; onOpen: () => void }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   if (disabled) return null;
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#dce6f4] bg-white/95 p-3 pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
@@ -1094,7 +1094,7 @@ function CheckoutSheet({
   onQr: () => void;
   onClose: () => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-[#0b1424]/60 backdrop-blur-sm sm:items-center sm:p-5" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby="checkout-title" className="flex h-[96dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] bg-[#f7f9fc] shadow-2xl sm:h-auto sm:max-h-[92vh] sm:rounded-[28px]" onClick={(e) => e.stopPropagation()}>
@@ -1159,7 +1159,7 @@ function CheckoutSheet({
 }
 
 function HowOrderingWorks() {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const steps = [
     ["1", "Browse Items", "Explore products by category"],
     ["2", "Add to Cart", "Adjust quantity and review"],
@@ -1197,14 +1197,14 @@ function CustomerPortalPage({
   onView: (view: CustomerStorefrontView) => void;
   onAddProduct: (productId: string) => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   // Only real, server-backed customer views are exposed. Historical visual mockups for wallet,
   // saved payments, offers and support are intentionally not routed until matching APIs exist.
   return <OrdersPortalPage products={products.slice(0, 6)} onView={onView} />;
 }
 
 function OrdersPortalPage({ onView }: { products: CustomerCatalogProduct[]; onView: (view: CustomerStorefrontView) => void }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <div className="mx-auto max-w-xl py-16 text-center">
       <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#eaf2ff] text-[var(--brand)]"><ShoppingBag size={28} /></span>
@@ -1216,7 +1216,7 @@ function OrdersPortalPage({ onView }: { products: CustomerCatalogProduct[]; onVi
 }
 
 function OrderQrOverlay({ urls, count, amount, onClose }: { urls: string[]; count: number; amount: number; onClose: () => void }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const [part, setPart] = useState(0);
   const total = urls.length;
   const multi = total > 1;
@@ -1289,7 +1289,7 @@ function OrderTracker({
   onBackToMenu: () => void;
   onOrderAgain: () => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const [status, setStatus] = useState<CustomerOrderStatus | null>(null);
   const [gone, setGone] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -1449,6 +1449,6 @@ function OrderTracker({
 }
 
 function CenterScreen({ children }: { children: ReactNode }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return <div className="flex min-h-screen flex-col items-center justify-center bg-[#f5f8fd] px-6">{children}</div>;
 }

@@ -194,14 +194,19 @@ export function loadCloudTranslations(): Promise<boolean> {
  * whole catalogue has to read it after the last one.
  */
 export async function loadCompleteHindiDictionary(): Promise<PartialDictionary | null> {
-  const [full] = await Promise.all([loadHindiDictionary(), loadCloudTranslations()]);
-  return full ? hindiDictionary : null;
+  // Public ordering has its own route-local catalogue. Include it only for this audit.
+  const [full, , { publicOrderHi }] = await Promise.all([
+    loadHindiDictionary(),
+    loadCloudTranslations(),
+    import("./translations/public-order.hi"),
+  ]);
+  return full ? { ...hindiDictionary, ...publicOrderHi } : null;
 }
 
 /** Values substituted into `{placeholder}` slots in a translated string. */
 export type TranslationVars = Record<string, string | number>;
 
-function interpolate(template: string, vars?: TranslationVars): string {
+export function interpolate(template: string, vars?: TranslationVars): string {
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) => {
     const value = vars[name];

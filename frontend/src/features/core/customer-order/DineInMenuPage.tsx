@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "wouter";
-import { useAppLanguage, type TranslationKey } from "@/features/core/settings/i18n";
+import { usePublicOrderLanguage, type TranslationKey } from "./public-order-language";
 import { guestWebsiteRedirect } from "./restaurant-website";
 import {
   AlertTriangle, ChefHat, CheckCircle2, Clock, Flame, Leaf, Loader2, Minus, Plus,
@@ -80,7 +80,7 @@ function newIdempotencyKey(shopCode: string, tableCode: string): string {
 }
 
 export default function DineInMenuPage() {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const params = useParams<{ shopCode: string; tableCode?: string }>();
   const shopCode = params.shopCode ?? "";
   const tableCode = params.tableCode ?? new URLSearchParams(window.location.search).get("table") ?? "";
@@ -534,7 +534,7 @@ function Chip({
   children: React.ReactNode;
   accentWhenActive?: string;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <button
       type="button"
@@ -566,7 +566,7 @@ function DishRow({
   onAdd: () => void;
   onRemove: () => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const mark = item.foodType ? FOOD_TYPE_MARK[item.foodType] : null;
   return (
     <article
@@ -655,7 +655,7 @@ function GuestDishConfigurator({
   onCancel: () => void;
   onConfirm: (selection: { variationCode?: string; variationName?: string; basePrice: number; addons: GuestAddon[] }) => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const variations = item.variations ?? [];
   const groups = item.addonGroups ?? [];
   const defaultVariation = variations.find((variation) => variation.isDefault) ?? variations[0];
@@ -759,7 +759,7 @@ function GuestDishConfigurator({
 }
 
 function Stepper({ qty, onChange }: { qty: number; onChange: (next: number) => void }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <div className="flex shrink-0 items-center gap-1 rounded-xl px-1 py-1" style={{ background: "var(--menu-tint)" }}>
       <button type="button" aria-label={t("guest.menu.oneLess")} onClick={() => onChange(qty - 1)} className="grid h-11 w-11 place-items-center rounded-lg" style={{ color: "var(--menu-accent)" }}>

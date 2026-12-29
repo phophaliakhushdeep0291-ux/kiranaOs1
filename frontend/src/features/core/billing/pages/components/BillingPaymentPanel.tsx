@@ -132,35 +132,6 @@ export function BillingPaymentPanel({
       <p className="text-[12px] font-extrabold text-[#3D4354]">{t("billing.pay.method")}</p>
 
       {showPaymentMode ? (
-        <div className="grid grid-cols-3 gap-2">
-          <PayModeBtn
-            testId={`button-payment-${BillPaymentMode.cash}`}
-            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#e9fff0] text-[var(--success-ink)]"><Banknote size={17} /></span>}
-            label={t("billing.pay.cash")}
-            selected={paymentMode === BillPaymentMode.cash}
-            activeClass="border-[#b9f0cb] bg-[#effff5] text-[var(--success-ink)]"
-            onClick={() => setPaymentMode(BillPaymentMode.cash)}
-          />
-          <PayModeBtn
-            testId={`button-payment-${BillPaymentMode.upi}`}
-            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#f3e8ff] text-[#7c3aed]"><QrCode size={17} /></span>}
-            label={t("billing.pay.upi")}
-            selected={paymentMode === BillPaymentMode.upi}
-            activeClass="border-[#e6d5ff] bg-[#faf5ff] text-[#7c3aed]"
-            onClick={() => setPaymentMode(BillPaymentMode.upi)}
-          />
-          <PayModeBtn
-            testId={`button-payment-${BillPaymentMode.credit}`}
-            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#fff3e4] text-[#f97316]"><UserRound size={17} /></span>}
-            label={t("billing.pay.udhar", { credit: words.credit })}
-            selected={paymentMode === BillPaymentMode.credit}
-            activeClass="border-[#fed7aa] bg-[#fff7ed] text-[#f97316]"
-            onClick={() => setPaymentMode(BillPaymentMode.credit)}
-          />
-        </div>
-      ) : null}
-
-      {showPaymentMode ? (
         <div className="rounded-xl border border-[#e5ebf4] bg-[#f8fbff]">
           <button type="button" onClick={() => setShowMorePaymentMethods((value) => !value)} aria-expanded={showMorePaymentMethods} className="flex min-h-11 w-full items-center px-3 text-left text-[11px] font-black text-[#6B6455]">
             {t("billing.pay.moreOptions")}
@@ -446,7 +417,9 @@ function PayModeBtn({
     <button
       data-testid={testId}
       onClick={onClick}
-      className={`flex h-[62px] flex-col items-center justify-center gap-1.5 rounded-[10px] border text-[12px] font-extrabold transition-all ${
+      type="button"
+      aria-pressed={selected}
+      className={`flex min-h-11 flex-wrap items-center justify-center gap-1 rounded-[10px] border text-[12px] font-extrabold transition-all ${
         selected ? activeClass : "border-[#dfe8f5] bg-white text-[#6B6455] hover:bg-[#FAF7F0]"
       }`}
     >
@@ -456,3 +429,36 @@ function PayModeBtn({
   );
 }
 
+
+export function PrimaryTenders({ paymentMode, setPaymentMode }: Pick<BillingPaymentPanelProps, "paymentMode" | "setPaymentMode">) {
+  const { t } = useAppLanguage();
+  const words = useShopBillingWords();
+  return (
+        <div role="group" aria-label={t("billing.pay.method")} className="mb-2 grid grid-cols-3 gap-1.5">
+          <PayModeBtn
+            testId={`button-payment-${BillPaymentMode.cash}`}
+            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#e9fff0] text-[var(--success-ink)]"><Banknote size={17} /></span>}
+            label={t("billing.pay.cash")}
+            selected={paymentMode === BillPaymentMode.cash}
+            activeClass="border-[#b9f0cb] bg-[#effff5] text-[var(--success-ink)]"
+            onClick={() => setPaymentMode(BillPaymentMode.cash)}
+          />
+          <PayModeBtn
+            testId={`button-payment-${BillPaymentMode.upi}`}
+            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#f3e8ff] text-[#7c3aed]"><QrCode size={17} /></span>}
+            label={t("billing.pay.upi")}
+            selected={paymentMode === BillPaymentMode.upi}
+            activeClass="border-[#e6d5ff] bg-[#faf5ff] text-[#7c3aed]"
+            onClick={() => setPaymentMode(BillPaymentMode.upi)}
+          />
+          <PayModeBtn
+            testId={`button-payment-${BillPaymentMode.credit}`}
+            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#fff3e4] text-[#f97316]"><UserRound size={17} /></span>}
+            label={t("billing.pay.udhar", { credit: words.credit })}
+            selected={paymentMode === BillPaymentMode.credit}
+            activeClass="border-[#fed7aa] bg-[#fff7ed] text-[#f97316]"
+            onClick={() => setPaymentMode(BillPaymentMode.credit)}
+          />
+        </div>
+  );
+}

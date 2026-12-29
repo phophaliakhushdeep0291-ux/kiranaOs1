@@ -448,6 +448,7 @@ export default function CustomersPage() {
   const [deleteTarget, setDeleteTarget] = useState<CustomerWithLedger | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"ledger" | "transactions" | "payments" | "notes">("ledger");
+  const [showAccountSummary, setShowAccountSummary] = useState(false);
   const [showKpiCharts, setShowKpiCharts] = useState(() =>
     typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches,
   );
@@ -1030,7 +1031,18 @@ export default function CustomersPage() {
 
       <TradeFocusStrip titleKey="customers.trade.title" focusKey={tradeProfile.focusKey} links={tradeProfile.links} />
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" aria-label={t("customers.accountSummary")}>
+      <button
+        type="button"
+        aria-expanded={showAccountSummary}
+        aria-controls="customer-summary"
+        className="flex min-h-11 w-full items-center gap-2 rounded-xl border bg-card px-3 text-left text-xs font-semibold lg:hidden"
+        onClick={() => setShowAccountSummary((open) => !open)}
+      >
+        {t("customers.accountSummary")}
+        <span className="ml-auto text-right">{t("customers.trade.outstanding", { credit: creditWord })} {fmtMoney(totals.totalUdhar)}</span>
+        <ChevronRight size={16} className={cn("shrink-0", showAccountSummary && "rotate-90")} />
+      </button>
+      <section id="customer-summary" className={cn("grid-cols-2 gap-3 lg:grid lg:grid-cols-4 lg:gap-4", showAccountSummary ? "grid" : "hidden")} aria-label={t("customers.accountSummary")}>
         <CustomerMetricCard showChart={showKpiCharts} label={t("customers.stat.total")} value={String(totals.customers)} change={metricChanges.customers} color="var(--brand)" icon={<Users size={18} />} iconClass="bg-[var(--brand-soft)] text-[var(--brand)]" spark={metricSparks.customers} />
         <CustomerMetricCard showChart={showKpiCharts} label={t("customers.trade.outstanding", { credit: creditWord })} value={fmtMoney(totals.totalUdhar)} change={metricChanges.outstanding} color="#20b75a" icon={<Wallet size={18} />} iconClass="bg-[#eaf9ef] text-[#20a951]" spark={metricSparks.outstanding} />
         <CustomerMetricCard showChart={showKpiCharts} label={t("customers.stat.overdueAmount")} value={fmtMoney(overdueAmount)} change={metricChanges.overdue} color="#f59b0b" icon={<CalendarDays size={18} />} iconClass="bg-[#fff3e5] text-[#f08b00]" spark={metricSparks.overdue} />

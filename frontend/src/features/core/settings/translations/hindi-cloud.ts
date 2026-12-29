@@ -13,6 +13,7 @@ import { tallyHi } from "./tally.hi";
 //
 // Nothing here may be imported statically from shell code.
 import { assuranceHi } from "./assurance.hi";
+import { notificationsHi } from "./notifications.hi";
 import { devicesHi } from "./devices.hi";
 import { marketPreviewHi } from "./market-preview.hi";
 
@@ -24,6 +25,7 @@ export const hindiCloudTranslations = {
   ...marketPreviewHi,
   ...assuranceHi,
   ...devicesHi,
+  ...notificationsHi,
 };
 
 /** Registered cloud-only modules. `hindi.ts` re-exports these into HI_MODULES. */
@@ -35,4 +37,5 @@ export const HI_CLOUD_MODULES = {
   marketPreview: marketPreviewHi,
   assurance: assuranceHi,
   devices: devicesHi,
+  notifications: notificationsHi,
 } as const;

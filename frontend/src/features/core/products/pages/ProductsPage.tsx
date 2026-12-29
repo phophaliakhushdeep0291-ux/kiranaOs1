@@ -47,7 +47,7 @@ import { useDebounce } from "@/hooks/use-debounce";
 import { usePanelResize } from "@/hooks/use-panel-resize";
 import { usePermission } from "@/features/core/staff/permissions";
 import { OwnerPinModal } from "@/components/security/OwnerPinModal";
-import { getProductEmoji } from "@/features/core/billing/pages/components/BillingSearch";
+import { productInitials } from "@/features/core/billing/pages/components/BillingSearch";
 import { createProductSearchIndex } from "@/features/core/products/product-search-index";
 import {
   CATEGORIES,
@@ -665,7 +665,7 @@ export default function ProductsPage() {
               <article key={product.id} className="rounded-[16px] border border-[#e4ebf4] bg-white p-3.5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
                 <div className="flex items-start gap-3">
                   <span className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-[13px] bg-[#f4f7fb] text-xl">
-                    {product.imageUrl ? <img src={product.imageUrl} alt="" className="h-full w-full object-contain" /> : getProductEmoji(product.name, product.category)}
+                    {product.imageUrl ? <img src={product.imageUrl} alt="" className="h-full w-full object-contain" /> : productInitials(product.name)}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[14px] font-black text-[var(--brand-ink)]">
@@ -814,7 +814,7 @@ export default function ProductsPage() {
                             {product.imageUrl ? (
                               <img src={product.imageUrl} alt="" className="h-full w-full object-contain" />
                             ) : (
-                              getProductEmoji(product.name, product.category)
+                              productInitials(product.name)
                             )}
                           </span>
                           <div className="min-w-0">

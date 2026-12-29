@@ -79,7 +79,7 @@ export const I18N_HARDCODED_ALLOWLIST: Record<string, number> = {
   "features/core/customer-order/BillingOrderQrButton.tsx": 16,
   "features/core/customer-order/ImportOrderPage.tsx": 16,
   "features/core/customer-order/OwnerOrderingCard.tsx": 13,
-  "features/core/dashboard/pages/DashboardPage.tsx": 18,
+  "features/core/dashboard/pages/DashboardPage.tsx": 16,
   "features/core/demo/DemoModeBanner.tsx": 6,
   "features/core/devices/pages/DeviceRemovedPage.tsx": 5,
   "features/core/expenses/pages/ExpensesPage.tsx": 80,

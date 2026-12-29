@@ -34,7 +34,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useOfflineStatus } from "@/features/core/sync";
 import { dedupeBillsForDisplay } from "@/features/core/sync/bill-reconciliation";
 import { inventoryStockLabel } from "@/features/core/inventory/stock-display";
-import { DataTableCard, EmptyState, MoneyBadge, PageHeader, PageShell, StatCard, StatsGrid, SyncBadge } from "@/components/shared";
+import { DataTableCard, EmptyState, MoneyBadge, PageHeader, PageShell, StatCard, StatsGrid } from "@/components/shared";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { translateCategory, useBusinessType, type BusinessType, type BusinessTypeDefinition, type QuickAction, type QuickActionIconKey, type QuickActionColorKey } from "@/features/core/settings/business-types";
@@ -1698,29 +1698,23 @@ function RestaurantLayout({ businessType, btDef, dashboard, ownerReport, isLoadi
       <PageHeader
         title={`${btDef.emoji} ${t(dbCfg.heroTitle)}`}
         description={`${longDate(language)} — ${userName}`}
-        eyebrow={(
-          <div className="flex flex-wrap items-center gap-2">
-            <SyncBadge status="local" label={`Local-first numbers (${dashboard.source})`} />
-          </div>
-        )}
       />
 
       {/* Restaurant hero — full-width, order-count centred */}
       <section className="premium-hero mb-6 overflow-hidden">
         <div className="p-5 sm:p-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary ring-1 ring-primary/20">{t("dashboard.kitchenActive")}</span>
             <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 ring-1 ring-amber-200/60 dark:bg-amber-950/40 dark:text-amber-300 dark:ring-amber-900">
-              {dashboard.billCount} orders today
+              {t("dashboard.kpi.ordersToday")} · {dashboard.billCount}
             </span>
             {avgOrder > 0 && (
               <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700 ring-1 ring-sky-200/60 dark:bg-sky-950/40 dark:text-sky-300 dark:ring-sky-900">
-                Avg order {fmt(avgOrder)}
+                {t("dashboard.avgOrder")} {fmt(avgOrder)}
               </span>
             )}
             {attentionCount > 0 && (
               <span className="rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-700 ring-1 ring-rose-200/60 dark:bg-rose-950/40 dark:text-rose-300 dark:ring-rose-900">
-                {attentionCount} alert{attentionCount > 1 ? "s" : ""}
+                {t("dashboard.alertCount", { count: attentionCount })}
               </span>
             )}
           </div>
@@ -1745,7 +1739,7 @@ function RestaurantLayout({ businessType, btDef, dashboard, ownerReport, isLoadi
             </div>
 
             {/* Quick actions — horizontal in restaurant */}
-            <div className="flex flex-row flex-wrap gap-2.5 lg:flex-col lg:justify-end">
+            <div className="grid grid-cols-2 gap-2.5 self-center">
               {quickActions.map((action) => (
                 <Link key={action.href + action.label} href={action.href}>
                   <div className="flex items-center gap-2.5 rounded-xl border bg-card px-4 py-3 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 lg:min-w-[152px]">
@@ -1828,11 +1822,6 @@ function TechnicalLayout({ businessType, btDef, dashboard, ownerReport, isLoadin
       <PageHeader
         title={`${btDef.emoji} ${t(dbCfg.heroTitle)}`}
         description={`${longDate(language)} — ${userName}`}
-        eyebrow={(
-          <div className="flex flex-wrap items-center gap-2">
-            <SyncBadge status="local" label={`Local-first numbers (${dashboard.source})`} />
-          </div>
-        )}
       />
 
       {/* Technical hero — supplier dues prominent left, quick actions right */}
@@ -1973,11 +1962,6 @@ function MedicalLayout({ businessType, btDef, dashboard, ownerReport, isLoading,
       <PageHeader
         title={`${btDef.emoji} ${t(dbCfg.heroTitle)}`}
         description={`${longDate(language)} — ${userName}`}
-        eyebrow={(
-          <div className="flex flex-wrap items-center gap-2">
-            <SyncBadge status="local" label={`Local-first numbers (${dashboard.source})`} />
-          </div>
-        )}
       />
 
       {/* Medical hero */}
