@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useAppLanguage } from "@/features/core/settings/i18n";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, useMoneyDraft } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { createFurnitureInvoice, previewFurnitureInvoice, type FurnitureInvoiceInput, type FurnitureInvoicePreview } from "../api";
@@ -25,6 +25,13 @@ export function InvoiceDeliveryDialog({ order, onClose, onSaved }: { order: Furn
       </div>
     </DialogContent>
   </Dialog>;
+}
+
+// A draft, not raw onChange: with the box showing 0, the "." of ".25" was redrawn
+// as 0 and the invoice went out at 25%.
+function GstRateInput({ id, value, onChange, disabled }: { id: string; value: number; onChange: (next: number) => void; disabled: boolean }) {
+  const props = useMoneyDraft(value, onChange, { max: 100 });
+  return <Input id={id} className="h-11" type="number" min="0" max="100" step="0.01" disabled={disabled} {...props} />;
 }
 
 function InvoiceReview({ preview, onBusy, onSaved }: { preview: FurnitureInvoicePreview; onBusy: (busy: boolean) => void; onSaved: () => void }) {
@@ -71,8 +78,8 @@ function InvoiceReview({ preview, onBusy, onSaved }: { preview: FurnitureInvoice
         <p className="text-sm font-semibold">{line.name} · {line.quantity} {line.enteredUnit} · ₹{line.amount}</p>
         {taxMode === "inclusive" && <div className="mt-2 grid grid-cols-2 gap-3">
           <div><Label htmlFor={`invoice-tax-${index}`}>{t("furniture.invoice.gstRate")}</Label>
-            <Input id={`invoice-tax-${index}`} className="h-11" type="number" min="0" max="100" step="0.01" disabled={save.isPending}
-              value={taxes[index].gstRate} onChange={(event) => setTaxes((rows) => rows.map((row, i) => i === index ? { ...row, gstRate: Number(event.target.value) } : row))} /></div>
+            <GstRateInput id={`invoice-tax-${index}`} disabled={save.isPending} value={taxes[index].gstRate}
+              onChange={(gstRate) => setTaxes((rows) => rows.map((row, i) => i === index ? { ...row, gstRate } : row))} /></div>
           <div><Label htmlFor={`invoice-hsn-${index}`}>{t("furniture.invoice.hsn")}</Label>
             <Input id={`invoice-hsn-${index}`} className="h-11" inputMode="numeric" disabled={save.isPending || Boolean(line.productId && line.hsn)} value={taxes[index].hsn}
               onChange={(event) => setTaxes((rows) => rows.map((row, i) => i === index ? { ...row, hsn: event.target.value } : row))} /></div>

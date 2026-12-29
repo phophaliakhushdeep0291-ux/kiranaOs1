@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { useAppLanguage } from "@/features/core/settings/i18n";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, useNumericDraft, useQuantityDraft } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -268,6 +268,22 @@ interface DraftComponent extends DishRecipeComponent {
 }
 
 /**
+ * Both recipe boxes hold the typed text and hand up a number, never the reverse.
+ * Drawn from the stored number, "0." came back as "0" and "0.2" was saved as 2:
+ * ten times the ingredient off the shelf for every dish sold.
+ */
+function AmountInput({ value, onChange }: { value: number; onChange: (next: number) => void }) {
+  const props = useQuantityDraft(value, onChange, { min: 0 });
+  return <Input {...props} inputMode="decimal" />;
+}
+
+/** An emptied box means no wastage, so unlike an amount it does not snap back. */
+function WastageInput({ value, onChange }: { value: number; onChange: (next: number) => void }) {
+  const props = useNumericDraft(value, (next) => onChange(next ?? 0), { max: 90, emptyCommitsNull: true });
+  return <Input {...props} inputMode="decimal" />;
+}
+
+/**
  * What goes into one dish.
  *
  * Written per PORTION, in the ingredient's own base unit, which is the same unit
@@ -316,6 +332,10 @@ function RecipeEditor({
       .filter((product) => product.name.toLowerCase().includes(needle))
       .slice(0, 8);
   }, [products, search, chosen, dish.id]);
+
+  function patchRow(key: string, patch: Partial<DraftComponent>) {
+    setRows((current) => current.map((item) => (item.key === key ? { ...item, ...patch } : item)));
+  }
 
   function addIngredient(product: Product) {
     setRows((current) => [...current, {
@@ -373,28 +393,17 @@ function RecipeEditor({
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <div className="space-y-1">
                       <Label className="text-[11px]">{t("restaurant.kitchenStock.perPortion", { unit: unit || "unit" })}</Label>
-                      <Input
-                        value={String(row.qtyBase ?? 0)}
-                        inputMode="decimal"
-                        onChange={(event) => setRows((current) => current.map((item) =>
-                          item.key === row.key ? { ...item, qtyBase: Math.max(0, Number(event.target.value) || 0) } : item))}
-                      />
+                      <AmountInput value={row.qtyBase ?? 0} onChange={(qtyBase) => patchRow(row.key, { qtyBase })} />
                     </div>
                     <div className="space-y-1">
                       <Label className="text-[11px]">{t("restaurant.kitchenStock.wastage")}</Label>
-                      <Input
-                        value={String(row.wastagePct ?? 0)}
-                        inputMode="decimal"
-                        onChange={(event) => setRows((current) => current.map((item) =>
-                          item.key === row.key ? { ...item, wastagePct: Math.max(0, Math.min(90, Number(event.target.value) || 0)) } : item))}
-                      />
+                      <WastageInput value={row.wastagePct ?? 0} onChange={(wastagePct) => patchRow(row.key, { wastagePct })} />
                     </div>
                   </div>
                   <label className="mt-2 flex items-center gap-2 text-[12px] text-[#52627e]">
                     <Switch
                       checked={row.optional}
-                      onCheckedChange={(next) => setRows((current) => current.map((item) =>
-                        item.key === row.key ? { ...item, optional: next } : item))}
+                      onCheckedChange={(optional) => patchRow(row.key, { optional })}
                       aria-label={`${row.ingredientName} is optional`}
                     />
                     {t("restaurant.kitchenStock.garnish")}
