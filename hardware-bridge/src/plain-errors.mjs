@@ -1,4 +1,7 @@
 export function plainHardwareError(error) {
+  if (error?.code === "PRINT_DELIVERY_UNCERTAIN") {
+    return "This receipt may already have printed. Check the printer and cash drawer. If a copy is missing, use Print / Save PDF for that copy.";
+  }
   const message = String(error?.message || "").toLowerCase();
   if (/different receipt payload|different copy count|already active/.test(message)) {
     return "This retry does not match the original print job. Inspect the printer, then start a new print job.";

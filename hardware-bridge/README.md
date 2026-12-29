@@ -94,7 +94,9 @@ See [setup and acceptance checklist](../docs/TALLY_CONNECTION_2026-10-09.md).
 UAE VAT exports remain disabled. These paths have stub-server coverage; a real
 Windows/TallyPrime company must still be accepted before rollout.
 
-Print job ids, a SHA-256 fingerprint of the exact receipt payload, and per-copy progress are persisted at `~/.kiranaos/hardware-bridge-print-jobs.json` by default; override with `KIRANA_BRIDGE_JOB_JOURNAL`. Concurrent retries share one in-flight job, restarts resume only unfinished copies, and reusing a job id with different content, printer controls, or copy count is rejected. Pre-fingerprint legacy journal rows fail closed and require operator inspection plus a new job id. As with every raw printer protocol, a machine crash in the tiny interval after the printer accepts bytes but before the journal fsync can still require an operator to inspect the last receipt.
+The bridge saves job IDs, a fingerprint of each receipt and progress for each copy in `~/.kiranaos/hardware-bridge-print-jobs.json`. Set `KIRANA_BRIDGE_JOB_JOURNAL` to override the path. Concurrent retries share one job. A retry with different content, printer controls or copy count is rejected. Jobs from before fingerprint verification require inspection and a new job ID.
+
+Before sending each copy the bridge records that dispatch is pending. If the bridge restarts during dispatch or the printer connection fails after submission, the same job is blocked with HTTP 409. Check the printer, spool queue and cash drawer before using Print / Save PDF for any missing copies. A failure before dispatch, such as a refused network connection, still permits a retry with the original job ID.
 
 ## Physical printer certification — exactly two resale models
 
