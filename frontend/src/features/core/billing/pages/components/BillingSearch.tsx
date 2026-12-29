@@ -84,6 +84,10 @@ export function getProductEmoji(name: string, category?: string | null): string 
 }
 
 const CATEGORY_LIMIT = 8;
+/** One, two or three recent products as the card has room beside a search field of
+ *  about 440px, which fits its placeholder; a tile is at most 180px. The first
+ *  follows its block. */
+const RECENT_TILE_VISIBILITY = ["flex", "hidden @min-[900px]:flex", "hidden @min-[1100px]:flex"];
 
 type NativeBarcodeDetector = {
   detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
@@ -529,10 +533,13 @@ export function BillingSearch({
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
 
         {/* Top section: search + recent products */}
-        <div className="shrink-0 px-4 pt-4">
+        <div className="@container shrink-0 px-4 pt-4">
           <div className="flex flex-col items-stretch gap-3 xl:flex-row xl:items-start xl:gap-4">
 
-            {/* Search box */}
+            {/* Search box. The recent products beside it only ever take what this
+                card has left over: they refuse to shrink, so gated on the window's
+                width they squeezed the field to 0px on every laptop from 1280 to
+                1536 wide. The card is what is narrow there, not the window. */}
             <div className="min-w-0 flex-1">
               <div className="relative flex h-12 items-center gap-3 rounded-[10px] border border-[#e3eaf3] bg-white px-4 shadow-[0_3px_12px_rgba(30,55,90,0.035)] transition-colors focus-within:border-[var(--brand)] sm:h-[50px]">
                 <Search size={18} className="shrink-0 text-[#6b7a9a]" aria-hidden="true" />
@@ -553,7 +560,7 @@ export function BillingSearch({
                     if (handleScannedTerm(search, "usb")) e.preventDefault();
                   }}
                 />
-                <kbd className="ml-auto hidden shrink-0 items-center gap-1 rounded-[7px] border border-[#E5DFD1] bg-[#f4f7fb] px-2 py-1 text-[11px] font-bold text-[#5E5748] sm:flex">
+                <kbd className="ml-auto hidden shrink-0 items-center gap-1 rounded-[7px] border border-[#E5DFD1] bg-[#f4f7fb] px-2 py-1 text-[11px] font-bold text-[#5E5748] @min-[440px]:flex">
                   ⌘ K
                 </kbd>
                 {/* Scan and voice are how a counter enters a line without typing,
@@ -586,10 +593,10 @@ export function BillingSearch({
 
             {/* Recent products — its own bordered box */}
             {recentProducts.length > 0 && !search && (
-              <div className="hidden shrink-0 px-1 py-1 xl:block">
+              <div className="hidden shrink-0 px-1 py-1 xl:@min-[720px]:block">
                 <p className="mb-1.5 text-[11px] font-semibold text-[#6B6455]">{t("billing.search.recentProducts")}</p>
                 <div className="flex items-center gap-2.5">
-                  {recentProducts.slice(0, 3).map((p) => {
+                  {recentProducts.slice(0, 3).map((p, index) => {
                     const sellingUnit = (p.sellingUnits ?? []).filter((unit) => unit.isActive !== false).find((unit) => unit.isDefault)
                       ?? (p.sellingUnits ?? []).find((unit) => unit.isActive !== false);
                     const price = productTilePrice(p, sellingUnit);
@@ -598,7 +605,7 @@ export function BillingSearch({
                       <button
                         key={p.id}
                         onClick={() => addProduct(p)}
-                        className="flex min-w-[104px] items-center gap-2 rounded-lg border border-transparent bg-white px-2 py-1.5 shadow-[0_2px_6px_rgba(15,23,42,0.04)] transition-all hover:border-[var(--brand-border)]"
+                        className={`${RECENT_TILE_VISIBILITY[index]} min-w-[104px] items-center gap-2 rounded-lg border border-transparent bg-white px-2 py-1.5 shadow-[0_2px_6px_rgba(15,23,42,0.04)] transition-all hover:border-[var(--brand-border)]`}
                       >
                         <span className={`grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[7px] text-lg ${color}`}>
                           {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-full w-full object-contain" /> : getProductEmoji(p.name, p.category)}

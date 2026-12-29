@@ -1,3 +1,4 @@
+import { assertOwnerPinBeforeLocalChange } from "../settings/owner-pin-check";
 import { offlineDB } from "@/lib/offline/db";
 import { BILL_CREATION_TRANSACTION_TABLES, prepareBillWrite } from "../billing/local-actions";
 import { prepareSaleReturn, type SaleReturnInput } from "./local-actions";
@@ -14,6 +15,9 @@ export async function createExchangeLocalFirst(
   if (!exchangeId || mode === "udhar" || !items.length) throw new Error("An exchange requires replacement items and immediate settlement.");
   const reason = refund.reason?.trim() || "Exchange";
   if (reason.length < 3 || reason.length > 500) throw new Error("Use 3 to 500 characters for the exchange reason.");
+  // An exchange prepares its refund directly to keep both receipts atomic.
+  // Verify the PIN before the transaction, including even-value swaps.
+  await assertOwnerPinBeforeLocalChange(refund.ownerPin);
   const amount = replacementTotal(items, refund.gstMode);
   const writeSale = await prepareBillWrite({
     billType: "normal_sale", gstMode: refund.gstMode,

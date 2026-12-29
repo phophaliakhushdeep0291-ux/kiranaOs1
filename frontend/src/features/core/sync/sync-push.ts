@@ -15,6 +15,7 @@ import { storeConflict } from "@/features/core/sync/sync-conflicts";
 import {
   isTransientSyncEventResult,
   isTransientSyncFailure,
+  isWrongOwnerPinResult,
   transientFailureCount,
   transientRetryDelayMs,
 } from "@/features/core/sync/sync-failure-classification";
@@ -99,7 +100,7 @@ async function updateOutboxStatus(
   events: PendingSyncEvent[],
   status: SyncOutboxStatus,
   message?: string,
-  options?: { deferMs?: number },
+  options?: { deferMs?: number; awaitsPerson?: boolean },
 ): Promise<void> {
   await offlineDB.updatePendingEventStatus(
     events.map((event) => event.clientEventId),
@@ -573,7 +574,7 @@ async function handlePushResults(
     }
 
     await discardRejectedOptimisticAdjustment(item.event, result);
-    await updateOutboxStatus([item.event], "FAILED", message);
+    await updateOutboxStatus([item.event], "FAILED", message, { awaitsPerson: isWrongOwnerPinResult(result) });
     failed += 1;
   }
 

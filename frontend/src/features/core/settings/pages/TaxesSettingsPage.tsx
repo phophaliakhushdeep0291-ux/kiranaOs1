@@ -117,7 +117,6 @@ const RATE_INFO: Record<string, string> = { "0": "Exempt / unbranded", "5": "Ess
 const EMPTY_EWAY: EWayDraft = { billId: "", transportMode: "road", transporterId: "", transporterName: "", vehicleNumber: "", vehicleType: "regular", distanceKm: "", transportDocumentNumber: "", transportDocumentDate: "", deliveryAddress: "" };
 
 function downloadText(filename: string, text: string, type = "text/csv;charset=utf-8") {
-  const { t } = useAppLanguage();
   const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

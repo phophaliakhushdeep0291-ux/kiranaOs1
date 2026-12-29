@@ -55,6 +55,7 @@ import { AssistantLauncher } from "@/features/core/assistant/AssistantLauncher";
 import { ReportIssueButton } from "@/features/core/support";
 import { DemoModeBanner } from "@/features/core/demo/DemoModeBanner";
 import { SyncAlertBanner } from "@/features/core/sync/SyncAlertBanner";
+import { OfflineUnlockPrompt } from "@/features/core/settings/OfflineUnlockPrompt";
 import { CommandPalette } from "./CommandPalette";
 import { MobileBottomNav, MobileTopBar } from "./MobileAppChrome";
 import { apiRequest, getApiBaseUrl } from "@/lib/api/http";
@@ -963,6 +964,7 @@ export function Layout({ children, pageTitle }: { children: ReactNode; pageTitle
               workspace without shrinking it and produced a clipped second
               layout whenever a sync warning or demo notice appeared. */}
           {cleanPath(loc) !== "/sync-status" && <SyncAlertBanner />}
+          <OfflineUnlockPrompt />
           <DemoModeBanner />
         </div>
 

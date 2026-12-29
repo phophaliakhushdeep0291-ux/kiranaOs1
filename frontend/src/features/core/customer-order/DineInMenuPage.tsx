@@ -184,12 +184,10 @@ export default function DineInMenuPage() {
   const waitMinutes = chosen.reduce((max, row) => Math.max(max, row.item.prepMinutes ?? 0), 0);
 
   function itemQuantity(itemId: string) {
-  const { t } = useAppLanguage();
     return cartLines.filter((line) => line.itemId === itemId).reduce((sum, line) => sum + line.count, 0);
   }
 
   function addConfiguredLine(item: CustomerMenuItem, variationCode: string | undefined, variationName: string | undefined, basePrice: number, addons: GuestAddon[]) {
-  const { t } = useAppLanguage();
     const fingerprint = addons.map((addon) => `${addon.optionId}x${addon.quantity}`).sort().join(",") || "plain";
     const key = `${item.id}::${variationCode ?? "default"}::${fingerprint}`;
     const unitPrice = basePrice + addons.reduce((sum, addon) => sum + addon.price * addon.quantity, 0);
@@ -201,7 +199,6 @@ export default function DineInMenuPage() {
   }
 
   function addItem(item: CustomerMenuItem) {
-  const { t } = useAppLanguage();
     if ((item.variations?.length ?? 0) > 0 || (item.addonGroups?.length ?? 0) > 0) {
       setConfiguring(item);
       return;
@@ -210,7 +207,6 @@ export default function DineInMenuPage() {
   }
 
   function removeOneItem(itemId: string) {
-  const { t } = useAppLanguage();
     setCartLines((current) => {
       const index = current.map((line) => line.itemId).lastIndexOf(itemId);
       if (index < 0) return current;
@@ -221,7 +217,6 @@ export default function DineInMenuPage() {
   }
 
   function setLineQuantity(key: string, next: number) {
-  const { t } = useAppLanguage();
     setCartLines((current) => current
       .map((line) => line.key === key ? { ...line, count: Math.max(0, Math.min(30, next)) } : line)
       .filter((line) => line.count > 0));
@@ -687,7 +682,6 @@ function GuestDishConfigurator({
   const unitPrice = basePrice + addons.reduce((sum, addon) => sum + addon.price * addon.quantity, 0);
 
   function setOption(group: NonNullable<CustomerMenuItem["addonGroups"]>[number], optionId: string, next: number) {
-  const { t } = useAppLanguage();
     const currentCount = group.options.reduce((sum, option) => sum + (selected[option.id] ?? 0), 0);
     const previous = selected[optionId] ?? 0;
     const clamped = Math.max(0, Math.min(20, next));

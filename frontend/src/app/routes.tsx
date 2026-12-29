@@ -113,7 +113,10 @@ const AssuranceCasesPage = lazy(cloudPage(() => import("@/features/core/assuranc
 const RecycleBinPage = lazy(() => import("@/features/core/recycle-bin/pages/RecycleBinPage"));
 const SmartToolsPage = lazy(() => import("@/features/core/innovation/pages/SmartToolsPage"));
 const RecoveryModePage = lazy(() => import("@/features/core/recovery/pages/RecoveryModePage"));
-const AppLayout = lazy(() => import("@/components/layout/Layout").then((module) => ({ default: module.Layout })));
+// The barrel, not "@/components/layout/Layout": the barrel is what tells core which
+// trade this shop is (path gate and capabilities). Importing Layout directly renders
+// the same shell while every capability silently reads as "off".
+const AppLayout = lazy(() => import("@/components/layout").then((module) => ({ default: module.Layout })));
 
 /**
  * The trade-specific screens, declared here alongside every other route import

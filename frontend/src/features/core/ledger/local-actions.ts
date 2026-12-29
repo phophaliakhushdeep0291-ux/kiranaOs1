@@ -9,6 +9,7 @@ import type { Customer } from "@/types/api";
 import { calculateLedgerBalance, dedupeLedgerEntries, isManualAdjustmentEntry, type CustomerLedgerEntry } from "@/features/core/ledger/accounting";
 import { buildAuditLogOutboxInput, buildAuditLogRow } from "@/features/core/audit-logs/local-actions";
 import { withCustomerFinancialLock } from "@/features/core/ledger/customer-financial-lock";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import { authoritativeOutstandingWithPendingLedger, loadCachedAuthoritativeSummary } from "@/features/core/ledger/authoritative-balances";
 
 const CUSTOMER_CACHE_KEY = "customers";
@@ -130,12 +131,6 @@ export interface CreateLedgerAdjustmentInput {
 async function createLedgerAdjustmentLocalFirstUnlocked(
   input: CreateLedgerAdjustmentInput,
 ): Promise<CustomerLedgerEntry> {
-  parseOrThrow(ownerPinRequiredActionSchema, {
-    action: "ledger_adjustment",
-    ownerPin: input.ownerPin,
-    entityId: input.customerId,
-    reason: input.note,
-  });
   const amount = roundMoney(readNumber(input.amount, 0));
   if (amount === 0) throw new Error("Adjustment amount cannot be zero");
   const [existingLedgerEntries, customers, cached] = await Promise.all([
@@ -259,9 +254,16 @@ async function createLedgerAdjustmentLocalFirstUnlocked(
   return entry;
 }
 
-export function createLedgerAdjustmentLocalFirst(
+export async function createLedgerAdjustmentLocalFirst(
   input: CreateLedgerAdjustmentInput,
 ): Promise<CustomerLedgerEntry> {
+  parseOrThrow(ownerPinRequiredActionSchema, {
+    action: "ledger_adjustment",
+    ownerPin: input.ownerPin,
+    entityId: input.customerId,
+    reason: input.note,
+  });
+  await assertOwnerPinBeforeLocalChange(input.ownerPin);
   return withCustomerFinancialLock(input.customerId, () =>
     createLedgerAdjustmentLocalFirstUnlocked(input));
 }

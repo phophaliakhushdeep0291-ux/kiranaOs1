@@ -3,6 +3,7 @@ import { accountingMarketSnapshot, activeAccountingMarketSnapshot, assertAccount
 import { offlineDB, type OfflineWriteTransaction, type PendingSyncEvent } from "@/lib/offline/db";
 import { getOfflineScope } from "@/lib/offline/context";
 import { billCreationSchema, ownerPinRequiredActionSchema } from "@/lib/validation";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import { getActiveLocationId } from "@/features/core/stores/location-context";
 import { createLocalId, emitLocalDataChanged, normaliseInstantCacheValue, readInstantCache, upsertCachedListItem, writeInstantMemoryCache } from "@/lib/offline/instant-cache";
 import { buildOutboxOperation } from "@/features/core/sync/outbox";
@@ -650,6 +651,7 @@ export async function prepareBillWrite(input: BillInput) {
     (err as Error & { code?: string }).code = "DEMO_PRODUCT_NOT_SELLABLE";
     throw err;
   }
+  if (sensitiveActions.length > 0) await assertOwnerPinBeforeLocalChange(inputForCreation.ownerPin ?? "");
 
   // The open bill owns its identity, not each click of Save. Check and commit
   // under the same IndexedDB write transaction, including across browser tabs.

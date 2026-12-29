@@ -15,6 +15,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Loader2, ShieldCheck } from "lucid
 import { BrandMark } from "@/components/shared/BrandMark";
 import { BUSINESS_TYPE_DEFS, offeredBusinessTypes, saveBusinessType, type BusinessType } from "@/features/core/settings/business-types";
 import { applyAccent } from "@/features/core/settings/theme";
+import { rememberCounterPin } from "@/lib/storage/counter-pin-offline";
 import { cn } from "@/lib/utils";
 
 function normalizeIndianMobile(value: unknown) {
@@ -72,12 +73,15 @@ export default function Register() {
 
   const registerMutation = useRegister({
     mutation: {
-      onSuccess: async (data: AuthResponse) => {
+      onSuccess: async (data: AuthResponse, variables) => {
         saveBusinessType(selectedType);
         const accent = BUSINESS_TYPE_DEFS[selectedType].defaultAccent;
         localStorage.setItem("kirana-os:ui-theme:v1", accent);
         applyAccent(accent);
         auth.login(data.accessToken || data.token, data.refreshToken, data.user, data.shop);
+        // The server has just stored this PIN, so a brand-new counter can already
+        // unlock without internet. Needs the session above, which it is tied to.
+        void rememberCounterPin(String(variables.data.ownerPin ?? ""));
         // NOTE: we deliberately do NOT auto-seed demo data here. It is local-only (never syncs),
         // so interacting with sample customers/bills created failing sync ops ("not found"),
         // and demo products were invisible on the server-backed Products list. New shops now

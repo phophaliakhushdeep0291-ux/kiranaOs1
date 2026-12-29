@@ -88,6 +88,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
   const [busy, setBusy] = useState(false);
   const [exchangeOpen, setExchangeOpen] = useState(false);
   const [exchangeLines, setExchangeLines] = useState<ExchangeLine[]>([]);
+  const [exchangeProductId, setExchangeProductId] = useState("");
   const [exchangeChoiceKey, setExchangeChoiceKey] = useState("");
 
   const getQty = (i: number) => {
@@ -120,6 +121,13 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
   const hasCustomer = Boolean(customerId);
   const selectedCount = lines.filter((_, i) => getQty(i) > 0).length;
   const choices = useMemo(() => exchangeOpen ? returnProducts(productsQuery.data ?? []) : [], [exchangeOpen, productsQuery.data]);
+  const exchangeProduct = productsQuery.data?.find(product => product.id === exchangeProductId);
+  const variants = choices.filter(choice => choice.productId === exchangeProductId);
+  const selectedVariant = variants.length === 1 ? variants[0] : variants.find(item => returnProductKey(item) === exchangeChoiceKey);
+  function chooseProduct(id: string) {
+    setExchangeProductId(id);
+    setExchangeChoiceKey("");
+  }
   const isExchange = exchangeOpen && exchangeLines.some((line) => line.quantity > 0);
   const exchangeTotal = useMemo(() => replacementTotal(exchangeLines, gstMode), [exchangeLines, gstMode]);
   // Positive = customer pays the shop; negative = shop refunds the customer.
@@ -134,11 +142,11 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
   }
 
   function addExchangeLine() {
-    const choice = choices.find(item => returnProductKey(item) === exchangeChoiceKey);
+    const choice = selectedVariant;
     if (!choice) return;
-    setExchangeLines(current => current.some(line => returnProductKey(line) === exchangeChoiceKey)
+    setExchangeLines(current => current.some(line => returnProductKey(line) === returnProductKey(choice))
       ? current : [...current, { ...choice, quantity: 1 }]);
-    setExchangeChoiceKey("");
+    chooseProduct("");
   }
 
   function setExchangeQty(key: string, value: number) {
@@ -153,7 +161,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
     setReason("");
     setExchangeLines([]);
     setExchangeOpen(false);
-    setExchangeChoiceKey("");
+    chooseProduct("");
   }
 
   async function submit() {
@@ -342,19 +350,37 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
                 <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
                   <select
                     data-testid="exchange-product-select"
-                    value={exchangeChoiceKey}
-                    onChange={(event) => setExchangeChoiceKey(event.target.value)}
+                    value={exchangeProductId}
+                    onChange={(event) => chooseProduct(event.target.value)}
                     className="h-9 w-full rounded-lg border bg-white px-2 text-sm"
                   >
                     <option value="">Add replacement product...</option>
-                    {choices.map(choice => (
-                      <option key={returnProductKey(choice)} value={returnProductKey(choice)}>
-                        {choice.name}{choice.sellingUnitLabel && ` · ${choice.sellingUnitLabel}`} — ₹{choice.ratePerRateUnit.toLocaleString("en-IN")}
-                      </option>
+                    {productsQuery.data?.map(product => (
+                      <option key={product.id} value={product.id}>{product.name}</option>
                     ))}
                   </select>
-                  <Button type="button" size="sm" className="h-9 gap-1" onClick={addExchangeLine} disabled={!exchangeChoiceKey}><Plus size={14} />Add</Button>
+                  <Button type="button" size="sm" className="h-9 gap-1" onClick={addExchangeLine} disabled={!selectedVariant}><Plus size={14} />Add</Button>
                 </div>
+                {exchangeProduct && variants.length > 0 && (
+                  <select
+                    data-testid="exchange-size-select"
+                    aria-label={t("returns.exchange.chooseSize")}
+                    value={selectedVariant ? returnProductKey(selectedVariant) : ""}
+                    disabled={variants.length === 1}
+                    onChange={(event) => setExchangeChoiceKey(event.target.value)}
+                    className="h-9 w-full rounded-lg border bg-white px-2 text-sm"
+                  >
+                    <option value="">{t("returns.exchange.chooseSize")}</option>
+                    {variants.map(choice => {
+                      const key = returnProductKey(choice);
+                      const unit = exchangeProduct.sellingUnits?.find(item => item.unitCode === choice.sellingUnitCode);
+                      const option = { size: choice.sellingUnitLabel ?? choice.enteredUnit, price: choice.ratePerRateUnit.toLocaleString("en-IN"), count: Number(unit?.onHandQty ?? 0) };
+                      return <option key={key} value={key}>
+                        {unit && exchangeProduct.packagingMode === "per_pack" ? t("returns.exchange.sizeWithStock", option) : t("returns.exchange.size", option)}
+                      </option>;
+                    })}
+                  </select>
+                )}
                 {exchangeLines.length === 0 ? (
                   <p className="rounded-md border border-dashed p-2.5 text-center text-xs text-muted-foreground">No replacement items yet.</p>
                 ) : exchangeLines.map((line) => (

@@ -5,6 +5,7 @@ import { buildOutboxOperation, type EnqueueOutboxOperationInput } from "@/featur
 import { makeLocalEntity, parseOrThrow, touchLocalEntity, readNumber } from "@/lib/offline/actions/utils";
 import type { Customer, CustomerInput } from "@/types/api";
 import { buildAuditLogOutboxInput, buildAuditLogRow, type AuditLogRow } from "@/features/core/audit-logs/local-actions";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import { findDuplicateCustomerWarnings, normaliseCustomerMobile } from "@/features/core/customers/customer-reliability";
 
 const CACHE_KEY = "customers";
@@ -167,6 +168,7 @@ export async function deleteCustomerLocalFirst(input: DeleteCustomerLocalFirstIn
     entityId: id,
     reason,
   });
+  await assertOwnerPinBeforeLocalChange(input.ownerPin);
 
   const now = new Date().toISOString();
   // By its three indexed ids, not by reading every customer.

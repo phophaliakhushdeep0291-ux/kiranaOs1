@@ -88,6 +88,7 @@ import { replacementIsCurrent, returnProducts, returnProductKey, replacementTota
 import { createBillLocalFirst } from "@/features/core/billing/local-actions";
 vi.mock("@/features/core/settings/api", () => ({ verifyOwnerPin: vi.fn(async () => ({ valid: true })) }));
 import { verifyOwnerPin } from "@/features/core/settings/api";
+import { forgetOwnerPinCheck } from "@/features/core/settings/owner-pin-check";
 import { ApiClientError } from "@/lib/api/http";
 afterEach(() => vi.unstubAllGlobals());
 
@@ -214,6 +215,7 @@ describe("front office local-first cashier flow", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    forgetOwnerPinCheck(); // an answer is remembered for a while, across tests too
     dbState.idCounter = 0;
     seedFrontOffice();
   });

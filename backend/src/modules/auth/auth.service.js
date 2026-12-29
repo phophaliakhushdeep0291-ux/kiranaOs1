@@ -629,17 +629,6 @@ export async function setPin(userId, shopId, pin, reqMeta = {}, currentPassword)
   return { success: true, message: "PIN set successfully" };
 }
 
-export async function verifyPin(shopId, pin) {
-  // Find the owner for this shop
-  const owner = await db.user.findFirst({ where: { shopId, role: "owner", disabledAt: null } });
-  if (!owner) throw new AppError("Owner not found", 404);
-  if (!owner.pinHash) throw new AppError("Owner PIN not set yet", 400);
-
-  const ok = await bcrypt.compare(pin, owner.pinHash);
-  if (!ok) throw new AppError("Wrong PIN", 403);
-  return { valid: true };
-}
-
 export async function hasPin(shopId) {
   const owner = await db.user.findFirst({ where: { shopId, role: "owner", disabledAt: null }, select: { pinHash: true } });
   return { hasPin: !!owner?.pinHash };
