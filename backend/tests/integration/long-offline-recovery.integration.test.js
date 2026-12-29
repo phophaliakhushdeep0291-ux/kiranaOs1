@@ -1,8 +1,9 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
-import { createIntegrationContext, resetDatabase, assertSuccess } from "./setup.js";
+import { createIntegrationContext, resetDatabase, assertSuccess, TEST_DATABASE_URL } from "./setup.js";
 import { createTenant, createProduct, login, billPayload } from "./factories.js";
 import { formatDateInTimeZone } from "../../src/utils/dates.js";
+import { pushSaleBatch } from "./push-sale-batch.js";
 
 const ctx = await createIntegrationContext();
 if (ctx.skip) test("long offline recovery", { skip: ctx.reason }, () => {});
@@ -31,17 +32,27 @@ else {
           payload: { ...identity, bill: { ...billPayload(product, { quantity: 1 }), ...identity } },
         };
       }));
-      return { deviceId, queue, auth, async push(events, duplicates) {
-        const result = assertSuccess(await ctx.post("/api/sync/push", { events }, auth));
-        const diagnostic = JSON.stringify(result.summary);
-        assert.equal(result.summary.synced, events.length - duplicates, diagnostic);
-        assert.equal(result.summary.duplicates, duplicates, diagnostic);
-      } };
+      return { deviceId, queue, auth, push: (events, duplicates) => pushSaleBatch(ctx, auth, events, duplicates, t) };
     }
     const a = await till("counter-morning");
     const b = await till("counter-evening");
+    // SQLite serializes writers. Force one temporary failure there so this
+    // exercises a partial batch even when PostgreSQL contention is absent.
+    const sqlite = TEST_DATABASE_URL.startsWith("file:");
+    let interrupted = false;
+    if (sqlite) ctx.db.$use(async (params, next) => {
+      if (!interrupted && params.model === "BillCounter" && params.action === "upsert") {
+        interrupted = true;
+        throw Object.assign(new Error("Temporary counter outage"), { statusCode: 503 });
+      }
+      return next(params);
+    });
     const start = performance.now();
     await Promise.all([a.push(a.queue.slice(0, 20), 0), b.push(b.queue, 0)]);
+    if (sqlite) {
+      assert.ok(interrupted);
+      assert.equal(await ctx.db.offlineSyncEvent.count({ where: { shopId, attempts: 2, status: "synced" } }), 1);
+    }
     // A restarts from the beginning. B resends its entire already accepted queue.
     await Promise.all([a.push(a.queue, 20), b.push(b.queue, 60)]);
     const elapsed = performance.now() - start;

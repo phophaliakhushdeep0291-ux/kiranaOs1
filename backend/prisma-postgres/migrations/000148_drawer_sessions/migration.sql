@@ -1,4 +1,5 @@
-CREATE TABLE "DrawerSession" (
+-- @replay-safe: an interrupted run can resume after the table or any index.
+CREATE TABLE IF NOT EXISTS "DrawerSession" (
   "id" TEXT NOT NULL PRIMARY KEY,
   "shopId" TEXT NOT NULL REFERENCES "Shop"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
   "locationId" TEXT NOT NULL REFERENCES "StoreLocation"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -17,6 +18,6 @@ CREATE TABLE "DrawerSession" (
   "otherOutPaise" INTEGER,
   "note" TEXT
 );
-CREATE UNIQUE INDEX "DrawerSession_shopId_locationId_openDeviceId_key" ON "DrawerSession"("shopId","locationId","openDeviceId");
-CREATE UNIQUE INDEX "DrawerSession_shopId_requestId_key" ON "DrawerSession"("shopId","requestId");
-CREATE INDEX "DrawerSession_shopId_locationId_openedAt_idx" ON "DrawerSession"("shopId","locationId","openedAt");
+CREATE UNIQUE INDEX IF NOT EXISTS "DrawerSession_shopId_locationId_openDeviceId_key" ON "DrawerSession"("shopId","locationId","openDeviceId");
+CREATE UNIQUE INDEX IF NOT EXISTS "DrawerSession_shopId_requestId_key" ON "DrawerSession"("shopId","requestId");
+CREATE INDEX IF NOT EXISTS "DrawerSession_shopId_locationId_openedAt_idx" ON "DrawerSession"("shopId","locationId","openedAt");

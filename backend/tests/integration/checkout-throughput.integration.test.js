@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createIntegrationContext, resetDatabase, assertSuccess } from "./setup.js";
 import { createTenant, createProduct, login, billPayload } from "./factories.js";
+import { pushSaleBatch } from "./push-sale-batch.js";
 
 const ctx = await createIntegrationContext();
 if (ctx.skip) test("sequential checkout", { skip: ctx.reason }, () => {});
@@ -71,12 +72,9 @@ if (!ctx.skip && process.env.ARTHA_VOLUME_TEST === "1") {
             ...identity, bill: { ...billPayload(product, { quantity: 1 }), ...identity },
           } };
         });
-        const push = async () => assertSuccess(await ctx.post("/api/sync/push", { events }, {
-          token, headers: { "x-device-id": deviceId },
-        }));
-        const result = await push();
-        assert.equal(result.summary.synced, batch, JSON.stringify(result.summary));
-        if (replay) assert.equal((await push()).summary.duplicates, batch);
+        const auth = { token, headers: { "x-device-id": deviceId } };
+        await pushSaleBatch(ctx, auth, events, 0, t);
+        if (replay) await pushSaleBatch(ctx, auth, events, batch, t);
       };
     }
     const first = await makeTill("volume-first");
