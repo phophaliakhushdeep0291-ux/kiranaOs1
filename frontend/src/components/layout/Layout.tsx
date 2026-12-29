@@ -421,7 +421,7 @@ export function Layout({ children, pageTitle }: { children: ReactNode; pageTitle
   const { isOnline, backendStatus, pendingCount, failedCount, conflictCount, isSyncing, queueStatus } = useOfflineStatus();
   const { snapshot } = useSubscriptionSnapshot();
   const { def: btDef } = useBusinessType();
-  useBusinessTypeServerSync();
+  useBusinessTypeServerSync(user?.shopId ?? shop?.id);
 
   // Publish the height of every banner strip so full-height pages can subtract it.
   // `--app-desktop-topbar-height` is a static 76px that matches the header
