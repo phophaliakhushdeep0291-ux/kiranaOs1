@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input, useMoneyDraft, useNumericDraft } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BillInputBillType, type Customer } from "@/lib/api/client";
+import { BillInputBillType, BillPaymentMode, type Customer } from "@/lib/api/client";
 import {
   CheckCircle,
   Award,
@@ -283,6 +283,7 @@ export function BillingSummary({
   // in the list, in the same alphabetical order underneath.
   const personalization = usePersonalization();
   const paymentDetails = useRef<HTMLDivElement>(null);
+  const customerDetails = useRef<HTMLDivElement>(null);
   const orderedCustomers = useMemo(() => {
     const ranks = new Map((personalization.data?.frequentCustomers ?? []).map((row, index) => [row.key, index]));
     if (ranks.size === 0) return customers;
@@ -451,7 +452,7 @@ export function BillingSummary({
           </div>
 
           {(showCustomerOptions || needsOptionsVisible) && (
-            <div className="space-y-2 rounded-[10px] border border-[#e3eaf3] bg-[#FAF7F0] p-3">
+            <div ref={customerDetails} className="space-y-2 rounded-[10px] border border-[#e3eaf3] bg-[#FAF7F0] p-3">
               <div className="flex items-center gap-3">
                 <span className="shrink-0 text-xs font-semibold text-[#6B6455]">{t("billing.summary.billType")}</span>
                 <Select value={billType} onValueChange={(v) => setBillType(v as BillTypeSelection)}>
@@ -484,7 +485,7 @@ export function BillingSummary({
                       }
                     }}
                   >
-                    <SelectTrigger data-testid="select-customer" aria-label={t("billing.summary.customerFallback")} className="h-9 text-sm">
+                    <SelectTrigger data-testid="select-customer" aria-label={t("billing.summary.customerFallback")} className="h-11 text-sm">
                       <SelectValue placeholder={t("billing.summary.walkInOption")} />
                     </SelectTrigger>
                     <SelectContent>
@@ -504,7 +505,7 @@ export function BillingSummary({
                       ref={customerNameInputRef}
                       data-testid="input-customer-name"
                       aria-label={t("billing.summary.namePlaceholder", { credit: words.credit })}
-                      className="h-9 text-sm"
+                      className="h-11 text-sm"
                       placeholder={t("billing.summary.namePlaceholder", { credit: words.credit })}
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
@@ -512,7 +513,7 @@ export function BillingSummary({
                     <Input
                       data-testid="input-customer-mobile"
                       aria-label={t("billing.summary.mobilePlaceholder")}
-                      className="h-9 text-sm"
+                      className="h-11 text-sm"
                       inputMode="numeric"
                       placeholder={t("billing.summary.mobilePlaceholder")}
                       value={customerMobile}
@@ -803,7 +804,11 @@ export function BillingSummary({
             paymentMode={paymentMode}
             setPaymentMode={(mode) => {
               setPaymentMode(mode);
-              requestAnimationFrame(() => paymentDetails.current?.scrollIntoView({ block: "start" }));
+              const chooseCustomer = mode === BillPaymentMode.credit && !hasCreditCustomerIdentity;
+              if (chooseCustomer) setShowCustomerOptions(true);
+              // Show the missing choice without raising the phone keyboard over the saved customer list.
+              const target = chooseCustomer ? customerDetails : paymentDetails;
+              requestAnimationFrame(() => target.current?.scrollIntoView({ block: "start" }));
             }}
           />
         )}

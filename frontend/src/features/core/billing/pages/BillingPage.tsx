@@ -1679,7 +1679,7 @@ export default function Billing() {
     });
     if (needsCustomer && !hasCreditCustomerIdentity) {
       toast({ title: t("billing.page.udharNeedsCustomer"), description: t("billing.page.udharNeedsCustomerDetail"), variant: "destructive" });
-      customerNameInputRef.current?.focus();
+      requestSummaryAction("customer");
       return false;
     }
     if (!allowAdvancePayment && paymentMode !== SPLIT_PAYMENT && typeof paidAmount === "number" && paidAmount > grandTotal) {
@@ -2189,6 +2189,7 @@ export default function Billing() {
     if (billingCommitLockRef.current) return;
     if (protectGuestLine()) { setClearConfirmOpen(false); return; }
     setClearConfirmOpen(false);
+    setMobileCheckoutOpen(false);
     resetCurrentBill();
     clearBillingDraft();
     toast({ title: t("billing.page.cartCleared"), description: t("billing.page.cartClearedDetail") });
