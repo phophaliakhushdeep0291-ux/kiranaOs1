@@ -33,6 +33,11 @@ describe("shop-type workflows", () => {
     }
   });
 
+  it.each(["clothing", "footwear", "electronics"] as const)("opens receipt lookup for %s linked returns", trade => {
+    const action = SHOP_WORKFLOWS[trade].actions.find(row => row.label === `workflow.${trade}.action.3`);
+    expect(action?.href).toBe("/bills?intent=return");
+  });
+
   it("prioritizes the defining workflow for specialized shops", () => {
     expect(SHOP_WORKFLOWS.pharmacy.actions.some((action) => action.href === "/inventory/batches")).toBe(true);
     expect(SHOP_WORKFLOWS.pharmacy.productEntry.recommendBatchTracking).toBe(true);

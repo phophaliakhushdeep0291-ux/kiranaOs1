@@ -407,7 +407,7 @@ export default function BillDetailPage() {
                   <Button variant="outline" onClick={() => setEditMode("addon")}><Plus size={15} className="mr-1" />{t("billing.bills.addItems")}</Button>
                 </>
               )}
-              {canReturn && <Button variant="outline" onClick={() => setReturnOpen(true)}><RotateCcw size={15} className="mr-1" />{t("billing.bills.returnItems")}</Button>}
+              {canReturn && <Button variant="outline" onClick={() => setReturnOpen(true)}><RotateCcw size={15} className="mr-1" />{returnLines.some(line => line.trackedUnitId) ? t("billing.bills.returnItems") : t("billing.bills.returnOrExchange")}</Button>}
               {bill.status !== "cancelled" && <Button variant="outline" onClick={() => requestPinAction("cancel")}><ShieldCheck size={15} className="mr-1" />{t("billing.bills.cancelWithPin")}</Button>}
               <Button className="h-11 w-full sm:w-auto" variant="outline" onClick={() => requestPinAction("delete")}><Trash2 size={15} className="mr-1" />{t("billing.bills.recycleBin")}</Button>
             </>

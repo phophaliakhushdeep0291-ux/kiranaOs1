@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
+import { PrintJobJournal } from "../src/job-journal.mjs";
+import { fingerprintPrintPayload } from "../src/print-executor.mjs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
@@ -12,6 +14,11 @@ test("bridge binds locally and enforces origin plus pairing token", async (conte
   const directory = await mkdtemp(path.join(os.tmpdir(), "kiranaos-server-test-"));
   const capturePath = path.join(directory, "customer-display.json");
   const displayFixture = fileURLToPath(new URL("./fixtures/capture-display.mjs", import.meta.url));
+  // Simulate a prior bridge process stopping with a receipt in flight.
+  const receipt = { jobId: "receipt:pending-dispatch", html: "<p>Receipt</p>", copies: 1, paperSize: "80mm", autoCut: true, cashDrawer: true };
+  const journal = new PrintJobJournal(path.join(directory, "jobs.json"));
+  await journal.begin(receipt.jobId, receipt.copies, fingerprintPrintPayload(receipt));
+  await journal.startCopy(receipt.jobId);
   const child = spawn(process.execPath, ["src/server.mjs"], {
     cwd: new URL("..", import.meta.url),
     env: {
@@ -44,6 +51,10 @@ test("bridge binds locally and enforces origin plus pairing token", async (conte
   assert.equal(health.headers.get("access-control-allow-origin"), "https://pos.example.test");
 
   const headers = { origin: "https://pos.example.test", authorization: `Bearer ${token}`, "content-type": "application/json" };
+  const retry = await fetch(`${base}/v1/print`, { method: "POST", headers, body: JSON.stringify(receipt) });
+  assert.equal(retry.status, 409);
+  assert.match((await retry.json()).message, /check the printer and cash drawer/i);
+
   const invalidDisplay = await fetch(`${base}/v1/customer-display/show`, {
     method: "POST",
     headers,

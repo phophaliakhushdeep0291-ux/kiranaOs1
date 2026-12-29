@@ -9,7 +9,9 @@
 import test, { after, beforeEach, describe } from "node:test";
 import assert from "node:assert/strict";
 import { createIntegrationContext, resetDatabase } from "./setup.js";
-import { activateDeviceViaApi, createProduct, createTenant, login, productPayload } from "./factories.js";
+import { activateDeviceViaApi, billPayload, createProduct, createTenant, login, productPayload } from "./factories.js";
+import { resolveRetailPaymentIntents } from "../../src/modules/payment-provider/retailPayment.service.js";
+import { resolveOperationalLocation } from "../../src/modules/stores/location-context.service.js";
 import { env } from "../../src/config/env.js";
 import { getObject, putObject } from "../../src/lib/objectStorage.js";
 import {
@@ -116,6 +118,60 @@ if (ctx.skip) {
       // Zero duplicates, and zero lost writes: the restored state is exactly the backup.
       assert.equal(await ctx.db.bill.count({ where: { shopId: tenant.shop.id } }), beforeBills);
     });
+  });
+
+  test("restoring an earlier snapshot cannot make a used retail capture spendable again", async () => {
+    const tenant = await createTenant(ctx.db);
+    const shopId = tenant.shop.id;
+    const auth = await login(ctx, tenant.ownerMobile, tenant.ownerPassword);
+    const location = await resolveOperationalLocation(shopId);
+    const product = await createProduct(ctx.db, shopId, { stockBaseQty: 20, defaultPricePerRateUnit: 50 });
+    const createCapture = (id) => ctx.db.retailPaymentIntent.create({ data: {
+      shopId, locationId: location.id, provider: "razorpay", checkoutMode: "dynamic_qr",
+      amountPaise: 5000, currency: "INR", status: "confirmed", providerPaymentId: id,
+      confirmedAt: new Date(), confirmationSource: "integration_fixture", expiresAt: new Date(Date.now() + 60000),
+    } });
+    const early = await ctx.db.backupArtifact.create({ data: {
+      shopId, requestedByUserId: tenant.owner.id, type: "shop_logical", expiresAt: new Date(Date.now() + 86400000),
+    } });
+    await processShopBackupArtifact(early.id, shopId);
+    const used = await createCapture("test-capture-used");
+    const unused = await createCapture("test-capture-unused");
+    const artifact = await ctx.db.backupArtifact.create({ data: {
+      shopId, requestedByUserId: tenant.owner.id, type: "shop_logical",
+      expiresAt: new Date(Date.now() + 86400000),
+    } });
+    await processShopBackupArtifact(artifact.id, shopId);
+    const tender = { mode: "upi", amount: 50, retailPaymentIntentId: used.id };
+    const sale = await ctx.post("/api/bills/confirm", billPayload(product, {
+      quantity: 1, payments: [tender],
+    }), { token: auth.accessToken, ownerPin: tenant.ownerPin });
+    assert.equal(sale.status, 201, JSON.stringify(sale.body));
+    const usedAt = (await ctx.db.retailPaymentIntent.findUniqueOrThrow({ where: { id: used.id } })).consumedAt;
+    assert.ok(usedAt);
+
+    const result = await restoreShopBackup(shopId, artifact.id, tenant.owner.id, confirmationFor(artifact.id));
+    assert.equal(await ctx.db.bill.count({ where: { shopId } }), 0);
+    const resolve = (payment) => resolveRetailPaymentIntents(ctx.db, { shopId, locationId: location.id, payments: [payment] });
+    await assert.rejects(resolve(tender), { code: "RETAIL_PAYMENT_INTENT_INVALID" });
+    assert.deepEqual((await ctx.db.retailPaymentIntent.findUniqueOrThrow({ where: { id: used.id } })).consumedAt, usedAt);
+    assert.ok((await resolve({ ...tender, retailPaymentIntentId: unused.id })).has(unused.id));
+
+    assert.equal(result.newCaptureHolds, 1);
+    await restoreShopBackup(shopId, early.id, tenant.owner.id, confirmationFor(early.id));
+    assert.equal(await ctx.db.retailPaymentIntent.count({ where: { shopId } }), 0);
+    const again = await restoreShopBackup(shopId, artifact.id, tenant.owner.id, confirmationFor(artifact.id));
+    assert.equal(again.newCaptureHolds, 0);
+    await assert.rejects(resolve(tender), { code: "RETAIL_PAYMENT_INTENT_INVALID" });
+    const hold = await ctx.db.auditLog.findMany({ where: { shopId, action: "SHOP_BACKUP_RETAIL_CAPTURE_HELD" } });
+    assert.equal(hold.length, 1);
+    assert.equal(hold[0].entityId, used.id);
+    assert.equal(JSON.parse(hold[0].metadataJson).recoveryArtifactId, result.recovery_backup.id);
+
+    const rollback = result.recovery_backup.id;
+    await restoreShopBackup(shopId, rollback, tenant.owner.id, confirmationFor(rollback));
+    assert.equal(await ctx.db.payment.count({ where: { shopId, retailPaymentIntentId: used.id } }), 1);
+    await assert.rejects(resolve(tender), { code: "RETAIL_PAYMENT_INTENT_INVALID" });
   });
 
   describe("the automatic recovery backup is a real rollback", { concurrency: false }, () => {

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { uncertainReceiptError } from "./job-journal.mjs";
 
 export function fingerprintPrintPayload({ html, paperSize, autoCut, cashDrawer }) {
   const canonical = JSON.stringify([String(html), String(paperSize), Boolean(autoCut), Boolean(cashDrawer)]);
@@ -27,9 +28,21 @@ export class PrintJobExecutor {
       if (existing.completedCopies >= copies) return { completedCopies: copies, duplicate: true, resumed: false };
       let completedCopies = existing.completedCopies;
       while (completedCopies < copies) {
-        await this.sendRaw(this.buildBuffer(input, completedCopies));
-        const progress = await this.journal.recordCopy(jobId);
-        completedCopies = progress.completedCopies;
+        const buffer = this.buildBuffer(input, completedCopies);
+        await this.journal.startCopy(jobId);
+        try {
+          await this.sendRaw(buffer);
+        } catch (error) {
+          if (error.deliveryUncertain) throw uncertainReceiptError(error);
+          await this.journal.cancelUnsentCopy(jobId);
+          throw error;
+        }
+        try {
+          const progress = await this.journal.recordCopy(jobId);
+          completedCopies = progress.completedCopies;
+        } catch (error) {
+          throw uncertainReceiptError(error);
+        }
       }
       return { completedCopies, duplicate: false, resumed: existing.completedCopies > 0 };
     })();

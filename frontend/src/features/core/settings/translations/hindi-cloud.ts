@@ -1,3 +1,5 @@
+import { integrationsHi } from "./integrations.hi";
+import { settlementsHi } from "./settlements.hi";
 import { accountingHi } from "./accounting.hi";
 import { tallyHi } from "./tally.hi";
 // The Hindi mirror of english-cloud.ts: the tables only an `onlineOnly` route can
@@ -17,6 +19,8 @@ import { marketPreviewHi } from "./market-preview.hi";
 export const hindiCloudTranslations = {
   ...accountingHi,
   ...tallyHi,
+  ...integrationsHi,
+  ...settlementsHi,
   ...marketPreviewHi,
   ...assuranceHi,
   ...devicesHi,
@@ -26,6 +30,8 @@ export const hindiCloudTranslations = {
 export const HI_CLOUD_MODULES = {
   accounting: accountingHi,
   tally: tallyHi,
+  integrations: integrationsHi,
+  settlements: settlementsHi,
   marketPreview: marketPreviewHi,
   assurance: assuranceHi,
   devices: devicesHi,

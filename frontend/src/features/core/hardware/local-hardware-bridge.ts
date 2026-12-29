@@ -116,6 +116,8 @@ export function hardwareBridgeFailureMessage(reason: "stalled" | "unreachable") 
   return "The counter hardware did not answer, so the printer was never contacted. Either this browser is blocking access to local devices — allow this site to reach them — or the Hardware Bridge service is stopped.";
 }
 
+export class PrintJobConflictError extends Error {}
+
 async function bridgeRequest<T>(bridgeUrl: string, path: string, init: RequestInit = {}, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
   const base = normalizeHardwareBridgeUrl(bridgeUrl);
   const controller = new AbortController();
@@ -131,9 +133,16 @@ async function bridgeRequest<T>(bridgeUrl: string, path: string, init: RequestIn
     const text = await response.text();
     let body: unknown = {};
     try { body = text ? JSON.parse(text) : {}; } catch { body = { message: text.slice(0, 300) }; }
-    if (!response.ok) throw new Error((body as { message?: string }).message || `Hardware bridge returned ${response.status}`);
+    if (!response.ok) {
+      const message = (body as { message?: string } | null)?.message || `Hardware bridge returned ${response.status}`;
+      if (path === "/v1/print" && response.status === 409) throw new PrintJobConflictError(message);
+      throw new Error(message);
+    }
     return body as T;
   } catch (error) {
+    if (path === "/v1/print" && (error instanceof TypeError || (error instanceof DOMException && error.name === "AbortError"))) {
+      throw new Error("Printer confirmation was lost. Check the receipt and drawer before retrying this job.");
+    }
     if (error instanceof DOMException && error.name === "AbortError") throw new Error(hardwareBridgeFailureMessage("stalled"));
     // fetch reports a refused connection, and an origin the bridge will not
     // answer, as the same opaque TypeError. Both mean the request reached the

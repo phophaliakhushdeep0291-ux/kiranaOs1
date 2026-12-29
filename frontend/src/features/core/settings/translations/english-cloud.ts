@@ -1,3 +1,5 @@
+import { integrationsEn } from "./integrations";
+import { settlementsEn } from "./settlements";
 import { accountingEn } from "./accounting";
 import { tallyEn } from "./tally";
 // The English tables that only an `onlineOnly` route can ever render.
@@ -43,6 +45,8 @@ import { devicesEn } from "./devices";
 export const englishCloudTranslations = {
   ...accountingEn,
   ...tallyEn,
+  ...integrationsEn,
+  ...settlementsEn,
   ...marketPreviewEn,
   ...assuranceEn,
   ...devicesEn,
@@ -52,6 +56,8 @@ export const englishCloudTranslations = {
 export const EN_CLOUD_MODULES = {
   accounting: accountingEn,
   tally: tallyEn,
+  integrations: integrationsEn,
+  settlements: settlementsEn,
   marketPreview: marketPreviewEn,
   assurance: assuranceEn,
   devices: devicesEn,

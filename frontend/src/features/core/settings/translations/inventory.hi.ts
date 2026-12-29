@@ -34,6 +34,8 @@ export const inventoryHi: Record<keyof typeof inventoryEn, string> = {
   "inventory.stock.addToSee": "यहां दिखाने के लिए सामान में स्टॉक जोड़ें।",
   "inventory.stock.allHaveStock": "अभी आपके सारे सामान में स्टॉक है।",
   "inventory.stock.perPage": "प्रति पेज {count}",
+  "inventory.stock.short": "माइनस स्टॉक",
+  "inventory.stock.reviewShort": "माइनस स्टॉक जाँचें ({count})",
   "inventory.stock.inStock": "स्टॉक में है",
   "inventory.stock.lowStock": "कम स्टॉक",
   "inventory.stock.outOfStock": "स्टॉक खत्म",

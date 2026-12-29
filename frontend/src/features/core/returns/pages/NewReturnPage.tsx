@@ -40,7 +40,8 @@ import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useAppLanguage } from "@/features/core/settings/i18n";
 import { translateCategory } from "@/features/core/settings/business-types";
-import type { Bill, Product } from "@/types/api";
+import { returnProductKey, returnProducts } from "../return-products";
+import type { Bill } from "@/types/api";
 
 type RecordLike = Record<string, unknown>;
 type ReturnTab = "sales" | "purchase";
@@ -84,11 +85,6 @@ const RETURN_STATUS_META = {
   pending: { label: "Pending", cls: "border-[#ffdda8] bg-[#fff3e1] text-[#d77c00]" },
   cancelled: { label: "Voided", cls: "border-[#d8dee8] bg-[#f1f4f8] text-[#64748b]" },
 } as const;
-
-function sellPrice(product: Product & RecordLike): number {
-  const value = Number(product.defaultPricePerRateUnit ?? product.sellingPrice ?? product.mrp ?? 0);
-  return Number.isFinite(value) ? value : 0;
-}
 
 function money(value: unknown): number {
   const number = Number(value ?? 0);
@@ -208,7 +204,7 @@ export default function NewReturnPage() {
   const [builderOpen, setBuilderOpen] = useState(location === "/returns/new");
   const [refundOpen, setRefundOpen] = useState(false);
   const [lines, setLines] = useState<ReturnLineInput[]>([]);
-  const [productId, setProductId] = useState("");
+  const [choiceKey, setChoiceKey] = useState("");
   const [customerId, setCustomerId] = useState("");
   const [cancelTarget, setCancelTarget] = useState<PurchaseReturn | null>(null);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -237,7 +233,7 @@ export default function NewReturnPage() {
     if (location === "/returns/new") setBuilderOpen(true);
   }, [location]);
 
-  const products = useMemo(() => (productsQuery.data ?? []) as Array<Product & RecordLike>, [productsQuery.data]);
+  const choices = useMemo(() => returnProducts(productsQuery.data ?? []), [productsQuery.data]);
   const customers = customersQuery.data ?? [];
   const selectedCustomer = customers.find((customer) => customer.id === customerId);
   const allBills = useMemo(
@@ -333,17 +329,11 @@ export default function NewReturnPage() {
   }
 
   function addLine() {
-    const product = products.find((item) => item.id === productId);
-    if (!product) return;
-    setLines((current) => current.some((line) => line.productId === product.id) ? current : [...current, {
-      productId: product.id,
-      name: product.name,
-      soldQty: 0,
-      enteredUnit: String(product.displayUnit ?? product.unit ?? product.rateUnit ?? "piece"),
-      ratePerRateUnit: sellPrice(product),
-      gstRate: Number(product.gstRate ?? 0),
-    }]);
-    setProductId("");
+    const choice = choices.find(item => returnProductKey(item) === choiceKey);
+    if (!choice) return;
+    setLines(current => current.some(line => returnProductKey(line) === choiceKey)
+      ? current : [...current, { ...choice, soldQty: 0 }]);
+    setChoiceKey("");
   }
 
   function continueToRefund() {
@@ -421,8 +411,18 @@ export default function NewReturnPage() {
           </Button>
           <div className="space-y-4">
             <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-              <div><Label className="text-xs">Add product</Label><select data-testid="return-product-select" value={productId} onChange={(event) => setProductId(event.target.value)} className="mt-1 h-10 w-full rounded-[8px] border bg-white px-2 text-sm"><option value="">Select a product...</option>{products.map((product) => <option key={product.id} value={product.id}>{product.name} — {inr(sellPrice(product))}</option>)}</select></div>
-              <div className="flex items-end"><Button onClick={addLine} disabled={!productId} className="h-10 gap-1"><Plus size={15} />Add</Button></div>
+              <div>
+                <Label className="text-xs">Add product</Label>
+                <select data-testid="return-product-select" value={choiceKey} onChange={(event) => setChoiceKey(event.target.value)} className="mt-1 h-10 w-full rounded-[8px] border bg-white px-2 text-sm">
+                  <option value="">Select a product...</option>
+                  {choices.map(choice => (
+                    <option key={returnProductKey(choice)} value={returnProductKey(choice)}>
+                      {choice.name}{choice.sellingUnitLabel && ` · ${choice.sellingUnitLabel}`} — {inr(choice.ratePerRateUnit)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-end"><Button onClick={addLine} disabled={!choiceKey} className="h-10 gap-1"><Plus size={15} />Add</Button></div>
             </div>
             {lines.length === 0 ? <p className="rounded-[8px] border border-dashed p-4 text-center text-sm text-muted-foreground">No items yet. Add products above.</p> : <ul className="divide-y rounded-[8px] border">{lines.map((line, index) => <li key={`${line.productId}-${index}`} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"><span className="min-w-0 truncate font-semibold">{line.name} <span className="font-normal text-muted-foreground">· {inr(line.ratePerRateUnit)}/{line.enteredUnit}</span></span><button type="button" title="Remove item" onClick={() => setLines((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="text-rose-600 hover:text-rose-700"><Trash2 size={15} /></button></li>)}</ul>}
             <div><Label className="text-xs">Customer (optional — required for an udhar refund)</Label><select value={customerId} onChange={(event) => setCustomerId(event.target.value)} className="mt-1 h-10 w-full rounded-[8px] border bg-white px-2 text-sm"><option value="">Walk-in / no customer</option>{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}{customer.mobile ? ` · ${customer.mobile}` : ""}</option>)}</select></div>

@@ -179,6 +179,19 @@ jobs:
           DOCKER_BUILD_CACHE_DIR: /tmp/.buildx-cache
         run: npm run release:certify:ci
 
+      - name: Restore the synthetic CI dump using the scheduled recovery image
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        working-directory: backend
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          dumps=(release-artifacts/restore-runtime-*/snapshot.dump)
+          test "${#dumps[@]}" -eq 1 && test -s "${dumps[0]}" || exit 1
+          docker build -f Dockerfile.restore -t artha-restore-ci .
+          docker run --rm --network none -i \
+            --mount "type=bind,src=$PWD/tests/scheduled-restore.examples.js,dst=/app/tests/scheduled-restore.examples.js,readonly" \
+            artha-restore-ci node tests/scheduled-restore.examples.js --snapshot < "${dumps[0]}"
+
       - name: Upload certification evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -56,7 +56,7 @@ describe("English critical/deferred split", () => {
   it("admits a table to the cloud tier only if no offline screen reads its keys", () => {
     // Check actual keys, not module names: accounting's four offline entry
     // labels are kept separately from its online-only screen dictionary.
-    const reach = ["src/components/layout/Layout.tsx", "src/components/layout/MobileAppChrome.tsx", "src/app/routes.tsx", "src/features/core/reports/pages/ReportsPage.tsx"];
+    const reach = ["src/components/shared/ErrorState.tsx", "src/components/layout/Layout.tsx", "src/components/layout/MobileAppChrome.tsx", "src/app/routes.tsx", "src/features/core/reports/pages/ReportsPage.tsx"];
     for (const table of Object.values(EN_CLOUD_MODULES)) {
       for (const path of reach) {
         const source = readFileSync(path, "utf8");
@@ -66,6 +66,18 @@ describe("English critical/deferred split", () => {
       }
     }
 
+  });
+
+  it("keeps shared errors offline and loads the integrations page with its dictionary", () => {
+    expect("settings.integrations.genericError" in englishDeferredTranslations).toBe(true);
+    expect("settings.integrations.flipkartSafetyHelp" in englishCloudTranslations).toBe(true);
+    expect(readFileSync("src/app/routes.tsx", "utf8")).toContain('const IntegrationsSettings = lazy(cloudPage(');
+  });
+
+  it("keeps the shared Settings label offline and loads the payout screen with its dictionary", () => {
+    expect("reports.settlement.filterOpen" in englishDeferredTranslations).toBe(true);
+    expect("reports.settlement.title" in englishCloudTranslations).toBe(true);
+    expect(readFileSync("src/app/routes.tsx", "utf8")).toContain('const ChannelSettlements = lazy(cloudPage(');
   });
 
   it("keeps accounting entry labels offline and loads screen translations before its page", () => {

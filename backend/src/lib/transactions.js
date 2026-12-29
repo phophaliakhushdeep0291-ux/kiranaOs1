@@ -47,9 +47,24 @@ export function isWriteConflict(error) {
 export async function serializableTransaction(work, options = {}) {
   const { attempts = DEFAULT_ATTEMPTS, client = db, ...transactionOptions } = options;
   for (let attempt = 1; ; attempt += 1) {
+    let started = false;
     try {
-      return await client.$transaction(work, { ...transactionOptions, isolationLevel: "Serializable" });
+      return await client.$transaction(async tx => {
+        started = true;
+        return work(tx);
+      }, { ...transactionOptions, isolationLevel: "Serializable" });
     } catch (error) {
+      // Prisma also uses P2028 for expired or closed transactions. Retry only
+      // a known acquisition timeout, once, before any application work ran.
+      if (!started && error?.code === "P2028" && error.message?.includes("Unable to start a transaction in the given time")) {
+        if (attempt === 1 && attempt < attempts) {
+          await delay(retryDelayMs(attempt));
+          continue;
+        }
+        throw Object.assign(new Error("Could not start a database transaction", { cause: error }), {
+          code: "TRANSACTION_BUSY", statusCode: 503,
+        });
+      }
       if (!isWriteConflict(error)) throw error;
       if (attempt >= attempts) {
         recordWriteConflict("exhausted");

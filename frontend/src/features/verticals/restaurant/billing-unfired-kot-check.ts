@@ -26,7 +26,7 @@ export async function unfiredKitchenLines(context: SettleCheckContext): Promise<
   // what the other counter already sent. Scoped to this bill, because a table
   // reused all evening carries the previous party's tickets too.
   const tickets = await listKitchenTickets({ includeServed: true }) as KotTicket[];
-  const pending = pendingKotLines(context.cart, tickets.filter((ticket) => ticket.billId === context.billId));
+  const pending = pendingKotLines(context.cart, tickets.filter((ticket) => ticket.billId === context.billId), context.slotValues?.splitQuantities);
   if (!pending.length) return null;
 
   return {
@@ -36,4 +36,4 @@ export async function unfiredKitchenLines(context: SettleCheckContext): Promise<
   };
 }
 
-registerSettleCheck({ id: "restaurant/unfired-kot", run: unfiredKitchenLines });
+registerSettleCheck({ requiredForSplit: true, id: "restaurant/unfired-kot", run: unfiredKitchenLines });

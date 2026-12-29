@@ -99,6 +99,7 @@ model Shop {
   reportExportJobs                 ReportExportJob[]
   reminderTemplates                ReminderTemplate[]
   reminderLogs                     ReminderLog[]
+  drawerSessions DrawerSession[]
   dailyClosingSnapshots            DailyClosingSnapshot[]
   expenses                         Expense[]
   offers                           Offer[]
@@ -987,6 +988,7 @@ model StoreLocation {
   udharLedger              UdharLedger[]
   purchaseHistory          PurchaseHistory[]
   expenses                 Expense[]
+  drawerSessions DrawerSession[]
   dailyClosings            DailyClosingSnapshot[]
   retailPaymentIntents     RetailPaymentIntent[]
   purchaseOrders           PurchaseOrder[]
@@ -2251,6 +2253,32 @@ model AuditLog {
 // ─────────────────────────────────────────────
 // DAILY CLOSING SNAPSHOT — persisted report snapshot per shop/day
 // ─────────────────────────────────────────────
+model DrawerSession {
+  id             String    @id @default(cuid())
+  shopId         String
+  locationId     String
+  deviceId       String
+  openedBy       String
+  cashierName    String
+  openedAt       DateTime
+  openingPaise   Int
+  requestId      String
+  openDeviceId   String?
+  closedAt       DateTime?
+  closedBy       String?
+  countedPaise   Int?
+  salesPaise     Int?
+  otherInPaise   Int?
+  otherOutPaise  Int?
+  note           String?
+  shop           Shop      @relation(fields: [shopId], references: [id])
+  location       StoreLocation @relation(fields: [locationId], references: [id])
+
+  @@unique([shopId, locationId, openDeviceId])
+  @@unique([shopId, requestId])
+  @@index([shopId, locationId, openedAt])
+}
+
 model DailyClosingSnapshot {
   id                     String    @id @default(cuid())
   shopId                 String

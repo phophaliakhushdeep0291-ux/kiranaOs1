@@ -212,6 +212,14 @@ export function serverPurchaseMoney(sent: MutableRow): MutableRow {
     : {};
 }
 
+// The server can replace the local count in the same millisecond, even with
+// the same quantity. Older tills only recorded the time of the edit.
+export function ownsPurchaseStock(row: MutableRow, product: MutableRow): boolean {
+  return Boolean(row.local_purchase_stock_at)
+    && row.local_purchase_stock_at === product.updated_at
+    && row.local_purchase_stock_op === product.local_purchase_stock_op;
+}
+
 /**
  * Marks a row as showing this till's own change, which has not settled yet.
  *

@@ -1,4 +1,7 @@
 import { apiRequest } from "@/lib/api/http";
+import { getOfflineScope } from "@/lib/offline/context";
+import { readSyncQueueCounts } from "@/features/core/sync/sync-status-repair";
+import { isSyncCycleInFlight } from "@/features/core/sync/sync-cycle-state";
 
 export type BackupArtifactStatus = "queued" | "processing" | "completed" | "failed" | "expired";
 
@@ -40,6 +43,7 @@ export interface BackupRestoreResult {
   artifact_id: string;
   restoredRecords: number;
   restoredTables: number;
+  newCaptureHolds?: number;
   recovery_backup: BackupArtifact;
 }
 
@@ -74,7 +78,25 @@ export function previewShopBackupRestore(id: string, ownerPin: string) {
   });
 }
 
-export function restoreShopBackup(id: string, confirmation: string, ownerPin: string) {
+export class RestoreQueueError extends Error {
+  constructor(readonly key: "settings.sync.resolveFirst" | "sync.local.unavailableBody" | "settings.sync.waitForSync") {
+    super(key);
+  }
+}
+
+export async function restoreShopBackup(id: string, confirmation: string, ownerPin: string) {
+  // The owner may have left the PIN dialog open while another tab saved a
+  // sale. A restore clears this till's cache, so read again before posting.
+  const before = getOfflineScope();
+  if (isSyncCycleInFlight()) throw new RestoreQueueError("settings.sync.waitForSync");
+  const counts = await readSyncQueueCounts().catch(() => null);
+  const after = getOfflineScope();
+  if (!counts || before.tenant_id === "local_tenant" || before.tenant_id !== after.tenant_id
+    || before.store_id !== after.store_id || before.device_id !== after.device_id) {
+    throw new RestoreQueueError("sync.local.unavailableBody");
+  }
+  if (isSyncCycleInFlight()) throw new RestoreQueueError("settings.sync.waitForSync");
+  if (counts.totalBlocking !== 0) throw new RestoreQueueError("settings.sync.resolveFirst");
   return apiRequest<{ restore: BackupRestoreResult }>(`/jobs/backups/${encodeURIComponent(id)}/restore`, {
     method: "POST", ownerPin, body: JSON.stringify({ confirmation }), timeoutMs: 240_000,
   });

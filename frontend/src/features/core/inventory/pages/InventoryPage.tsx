@@ -74,6 +74,7 @@ import {
   inventoryQuantityToBase,
   inventorySimpleUnit,
   inventoryStockRows,
+  hasStockShortfall,
   inventoryStockValue,
   inventoryUnitLabel,
   enrichInventoryRows,
@@ -385,6 +386,7 @@ export default function InventoryPage() {
     return mergeInventoryRows(productRows, localProductRows, inventoryRows, pendingRows);
   }, [inventory.data, localProductRows, products.data]);
 
+  const shortageCount = useMemo(() => allInventoryRows.filter(hasStockShortfall).length, [allInventoryRows]);
   const filterOptions = useMemo(() => ({
     // Sorted by the LABEL, not the stored key: a Hindi counter reading
     // "राशन, डेयरी, पेय" expects them alphabetical in its own script, not in English.
@@ -420,9 +422,10 @@ export default function InventoryPage() {
         // Not dropped, only moved: "Not counted as stock" lists exactly these,
         // and dishes have their own screen under Store Room.
         if (!tracked) return false;
+        if (stockFilter === "short") return hasStockShortfall(item);
         if (stockFilter === "out") return qty <= 0;
         if (stockFilter === "low") return qty > 0 && isLowStock(item);
-        if (stockFilter === "in") return qty > 0 && !isLowStock(item);
+        if (stockFilter === "in") return qty > 0 && !isLowStock(item) && !hasStockShortfall(item);
         return true;
       });
   }, [allInventoryRows, brandFilter, categoryFilter, search, stockFilter, t, unitFilter]);
@@ -615,7 +618,7 @@ export default function InventoryPage() {
       const unit = inventoryUnitLabel(item);
       const qty = inventoryDisplayQuantity(item);
       const cost = inventoryAverageUnitCost(item);
-      const status = Number(item.stockBaseQty ?? 0) <= 0 ? t("inventory.stock.outOfStock") : isLowStock(item) ? t("inventory.stock.lowStock") : t("inventory.stock.inStock");
+      const status = hasStockShortfall(item) ? t("inventory.stock.short") : Number(item.stockBaseQty ?? 0) <= 0 ? t("inventory.stock.outOfStock") : isLowStock(item) ? t("inventory.stock.lowStock") : t("inventory.stock.inStock");
       return [item.name, item.sku ?? item.barcode ?? "", item.category ? categoryLabel(item.category, t) : "", item.brand ?? "", unit, qty, cost, roundInventoryValue(qty * cost), status];
     });
     const csv = [header, ...lines]
@@ -882,6 +885,18 @@ export default function InventoryPage() {
                   <div>
                     <h2 className="text-[15px] font-semibold text-[#13223f]">{t(tradeProfile.stockTitleKey)}</h2>
                     <p className="mt-0.5 text-[11px] text-[#6d7c98]">{t("inventory.page.productStockHelp")}</p>
+                    {shortageCount > 0 && (
+                      <button type="button" className="mt-2 rounded-md bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800"
+                        onClick={() => {
+                          setSearch("");
+                          setCategoryFilter("all");
+                          setBrandFilter("all");
+                          setUnitFilter("all");
+                          setStockFilter("short");
+                        }}>
+                        {t("inventory.stock.reviewShort", { count: shortageCount })}
+                      </button>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Search takes the whole first line on a phone and shares it
@@ -902,7 +917,7 @@ export default function InventoryPage() {
                   <InventoryFilterSelect value={unitFilter} onChange={setUnitFilter} placeholder={t("inventory.page.allUnits")} options={filterOptions.units} />
                   <Select value={stockFilter} onValueChange={setStockFilter}>
                     <SelectTrigger aria-label={t("inventory.page.allStockStatus")} className="h-9 rounded-[8px] border-[#dfe6ef] text-[11px] font-medium"><SelectValue /></SelectTrigger>
-                    <SelectContent><SelectItem value="all">{t("inventory.page.allStockStatus")}</SelectItem><SelectItem value="in">{t("inventory.stock.inStock")}</SelectItem><SelectItem value="low">{t("inventory.stock.lowStock")}</SelectItem><SelectItem value="out">{t("inventory.stock.outOfStock")}</SelectItem><SelectItem value="untracked">{t("inventory.stock.notCounted")}</SelectItem></SelectContent>
+                    <SelectContent><SelectItem value="all">{t("inventory.page.allStockStatus")}</SelectItem><SelectItem value="in">{t("inventory.stock.inStock")}</SelectItem><SelectItem value="low">{t("inventory.stock.lowStock")}</SelectItem><SelectItem value="out">{t("inventory.stock.outOfStock")}</SelectItem><SelectItem value="short">{t("inventory.stock.short")}</SelectItem><SelectItem value="untracked">{t("inventory.stock.notCounted")}</SelectItem></SelectContent>
                   </Select>
                 </div>
               </div>
@@ -934,7 +949,7 @@ export default function InventoryPage() {
                         <span className="min-w-[88px] text-right">
                           <span className={cn("block text-[16px] font-black", out ? "text-[#ff304f]" : low ? "text-[#f08a00]" : "text-[var(--success-ink)]")}>{tracked ? `${qty.toLocaleString("en-IN")} ${unit}` : t("inventory.page.notTracked")}</span>
                           <span className="mt-1 block text-[12px] text-[#718096]">{t("inventory.page.valueLabel", { value: fmtMoney(qty * cost) })}</span>
-                          <span className="mt-2 inline-block"><InventoryStatusBadge status={out ? "out" : low ? "low" : "in"} /></span>
+                          <span className="mt-2 inline-block"><InventoryStatusBadge status={hasStockShortfall(item) ? "short" : out ? "out" : low ? "low" : "in"} /></span>
                         </span>
                       </span>
                       {packRows.length > 0 ? (
@@ -984,7 +999,7 @@ export default function InventoryPage() {
                         <td className="px-3 py-2.5 text-right font-semibold">{tracked ? qty.toLocaleString("en-IN") : t("inventory.page.notTracked")}</td>
                         <td className="px-3 py-2.5 text-right text-[#52627d]">{fmtMoney(cost)}</td>
                         <td className="px-3 py-2.5 text-right font-semibold">{fmtMoney(qty * cost)}</td>
-                        <td className="px-4 py-2.5 text-center"><InventoryStatusBadge status={out ? "out" : low ? "low" : "in"} /></td>
+                        <td className="px-4 py-2.5 text-center"><InventoryStatusBadge status={hasStockShortfall(item) ? "short" : out ? "out" : low ? "low" : "in"} /></td>
                         </tr>
                         {packRows.map((row) => (
                           <tr key={row.key} onClick={() => openMovement("purchase", item)} className="cursor-pointer border-b border-[#eef2f6] bg-[#fbfcfe] text-[11px] text-[#52627d] transition-colors last:border-0 hover:bg-[#f8fbff]">
@@ -995,7 +1010,7 @@ export default function InventoryPage() {
                             <td className="px-3 py-1.5 text-right font-semibold">{row.quantity.toLocaleString("en-IN")}</td>
                             <td className="px-3 py-1.5 text-right">{fmtMoney(row.unitCost)}</td>
                             <td className="px-3 py-1.5 text-right font-semibold">{fmtMoney(row.value)}</td>
-                            <td className="px-4 py-1.5 text-center"><InventoryStatusBadge status={row.isOut ? "out" : row.isLow ? "low" : "in"} /></td>
+                            <td className="px-4 py-1.5 text-center"><InventoryStatusBadge status={row.isTracked && row.quantity < 0 ? "short" : row.isOut ? "out" : row.isLow ? "low" : "in"} /></td>
                           </tr>
                         ))}
                       </Fragment>;
@@ -1321,10 +1336,10 @@ function InventoryProductAvatar({ item, compact = false }: { item: InventoryItem
   );
 }
 
-function InventoryStatusBadge({ status }: { status: "in" | "low" | "out" }) {
+function InventoryStatusBadge({ status }: { status: "in" | "low" | "out" | "short" }) {
   const { t } = useAppLanguage();
   const style = status === "in" ? "border-[#c7ecd4] bg-[#eaf9ef] text-[#169447]" : status === "low" ? "border-[#ffddb1] bg-[#fff5e8] text-[#ed8a00]" : "border-[#ffcdd4] bg-[#fff0f2] text-[#f2384f]";
-  return <span className={`inline-flex rounded-[6px] border px-2 py-1 text-[10px] font-semibold ${style}`}>{status === "in" ? t("inventory.stock.inStock") : status === "low" ? t("inventory.stock.lowStock") : t("inventory.stock.outOfStock")}</span>;
+  return <span className={`inline-flex rounded-[6px] border px-2 py-1 text-[10px] font-semibold ${style}`}>{status === "short" ? t("inventory.stock.short") : status === "in" ? t("inventory.stock.inStock") : status === "low" ? t("inventory.stock.lowStock") : t("inventory.stock.outOfStock")}</span>;
 }
 
 function InventoryPagination({ page, pages, total, onChange }: { page: number; pages: number; total: number; onChange: (page: number) => void }) {

@@ -1,6 +1,7 @@
+import { recordedUnit, selectedUnit } from "@/features/core/products/selected-unit";
 import { accountingMarketSnapshot, activeAccountingMarketSnapshot, assertAccountingMarketClaim, type AccountingMarketFields } from "@/lib/accounting-market";
 import { gstLineAmounts, type GstMode } from "@/lib/gst";
-import { offlineDB } from "@/lib/offline/db";
+import { offlineDB, type OfflineWriteTransaction } from "@/lib/offline/db";
 import { getOfflineScope } from "@/lib/offline/context";
 import {
   createLocalId,
@@ -14,8 +15,8 @@ import { normaliseLocalCustomer } from "@/features/core/customers/local-actions"
 import { buildAuditLogOutboxInput, buildAuditLogRow } from "@/features/core/audit-logs/local-actions";
 import { buildReturnLineBalances, consumeReturnLine, linkedReturnRefundTotal, remainingReturnQuantity } from "@/features/core/returns/return-math";
 import { withCustomerFinancialLock } from "@/features/core/ledger/customer-financial-lock";
+import { hasStockShortfall, productTracksStock } from "@/features/core/inventory/stock-display";
 import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
-import { productTracksStock } from "@/features/core/inventory/stock-display";
 import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
 import { dedupeBillItemsForDisplay, dedupeBillsForDisplay } from "@/features/core/sync/bill-reconciliation";
 import type { Bill, Customer, Product } from "@/types/api";
@@ -87,6 +88,13 @@ export async function createSaleReturnLocalFirst(input: SaleReturnInput): Promis
 }
 
 async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bill> {
+  const prepared = await prepareSaleReturn(input);
+  await offlineDB.transaction(RETURN_TRANSACTION_TABLES, prepared.write);
+  prepared.publish();
+  return prepared.bill;
+}
+
+export async function prepareSaleReturn(input: SaleReturnInput, exchangeId?: string) {
   // Persisted quantities win over an older in-memory snapshot after navigation.
   // Only the returned lines' products are read, not the whole catalogue.
   const productsById = new Map([
@@ -100,6 +108,7 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
     // so always resolve a real unit from the product before it reaches the sync payload.
     .map((item) => {
       const product = findCachedProduct(item.productId);
+      if (!input.originalBillId) selectedUnit(product, item);
       const enteredUnit = (typeof item.enteredUnit === "string" && item.enteredUnit.trim())
         || product?.rateUnit || product?.displayUnit || "piece";
       return { ...item, enteredUnit };
@@ -187,7 +196,7 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
   const isCashLike = refundMode === "cash" || refundMode === "upi" || refundMode === "bank";
   const now = new Date().toISOString();
   const scope = getOfflineScope();
-  const billId = createLocalId("bill");
+  const billId = exchangeId ? `bill_${exchangeId}` : createLocalId("bill");
   const idempotencyKey = `sale-return:${scope.tenant_id}:${scope.store_id}:${scope.device_id}:${billId}`;
 
   // ── Compute amounts (NEGATIVE — reverses the sale). Server recomputes authoritatively. ──
@@ -306,6 +315,8 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
     creditAmount: refundMode === "udhar" ? -refundAmount : 0,
     paymentMode: refundMode,
     refundMode,
+    businessDate: now,
+    business_date: now,
     createdAt: now,
   }, "bill", "pending_sync");
 
@@ -338,26 +349,29 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
       const originalItem = originalRows.find((row) => row.id === item.originalBillItemId);
       const product = updatedProducts.get(item.productId!) ?? findCachedProduct(item.productId);
       const sellingUnitId = String(originalItem?.sellingUnitId ?? originalItem?.selling_unit_id ?? item.sellingUnitId ?? "");
-      const sellingUnit = product?.sellingUnits?.find((unit) => unit.id === sellingUnitId || unit.unitCode === item.sellingUnitCode);
+      const sellingUnitCode = String(originalItem?.sellingUnitCode ?? originalItem?.selling_unit_code ?? item.sellingUnitCode ?? "");
+      const sellingUnit = recordedUnit(product, { sellingUnitId, sellingUnitCode });
       const conversion = Number(originalItem?.conversionToBase ?? originalItem?.conversion_to_base ?? item.conversionToBase ?? sellingUnit?.conversionToBase);
       const baseUnit = product?.baseUnit ?? product?.stockUnit ?? product?.unit ?? product?.displayUnit ?? item.enteredUnit;
       const baseQty = conversion > 0 ? roundMoney(qty * conversion) : Math.abs(toInventoryBaseQty(qty, item.enteredUnit, baseUnit));
       const before = readNumber(product?.stockBaseQty ?? product?.stockQuantity, 0);
       const after = roundMoney(before + (damaged ? 0 : baseQty));
       if (product && !damaged) {
+        const sellingUnits = product.packagingMode === "per_pack" && sellingUnit
+            ? product.sellingUnits?.map((unit) => unit === sellingUnit ? { ...unit, onHandQty: roundMoney(readNumber(unit.onHandQty, 0) + qty) } : unit)
+            : product.sellingUnits;
+        const stockNeedsReview = hasStockShortfall({ ...product, stockBaseQty: after, sellingUnits });
         updatedProducts.set(product.id, {
           ...product,
           stockBaseQty: after,
           stockQuantity: after,
-          sellingUnits: product.packagingMode === "per_pack" && sellingUnit
-            ? product.sellingUnits?.map((unit) => unit.id === sellingUnit.id ? { ...unit, onHandQty: roundMoney(readNumber(unit.onHandQty, 0) + qty) } : unit)
-            : product.sellingUnits,
+          sellingUnits,
           updatedAt: now,
           updated_at: now,
           // Same rule as billing and cancellation: once a return lifts stock out
           // of negative, the review flag the oversell raised no longer applies.
-          stockNeedsReview: after < 0,
-          negativeStockWarning: after < 0 ? (product as Product & { negativeStockWarning?: string }).negativeStockWarning : undefined,
+          stockNeedsReview,
+          negativeStockWarning: stockNeedsReview ? (product as Product & { negativeStockWarning?: string }).negativeStockWarning : undefined,
         });
       }
       return makeLocalEntity({
@@ -416,6 +430,8 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
       mode: "return",
       paymentMode: "return",
       note: `Sale return refund: ${negativeBill.billNo}`,
+      businessDate: now,
+      business_date: now,
       entry_at: now,
       createdAt: now,
       created_at: now,
@@ -437,6 +453,7 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
     entity_type: "bill",
     entity_id: billId,
     operation_type: "CREATE_SALE_RETURN",
+    client_created_at: now,
     idempotency_key: idempotencyKey,
     payload: {
       ...marketSnapshot,
@@ -477,7 +494,7 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
 
   const auditOutbox = buildOutboxOperation(buildAuditLogOutboxInput(auditLog));
 
-  await offlineDB.transaction(RETURN_TRANSACTION_TABLES, async (tx) => {
+  async function write(tx: OfflineWriteTransaction) {
     await tx.put("bills", negativeBill);
     await tx.putMany("bill_items", billItems);
     if (paymentRows.length) await tx.putMany("payments", paymentRows);
@@ -487,18 +504,20 @@ async function createSaleReturnLocalUnlocked(input: SaleReturnInput): Promise<Bi
     if (udharLedgerEntry) await tx.put("customer_ledger", udharLedgerEntry);
     await tx.put("local_audit_logs", auditLog);
     await tx.enqueueOutboxOperation(auditOutbox);
-    await tx.enqueueOutboxOperation(outbox);
-  });
-
-  upsertCachedListItem<Bill>(BILL_CACHE_KEY, negativeBill as unknown as Bill, 500);
-  for (const product of updatedProducts.values()) {
-    upsertCachedListItem<Product>("products", product, 1000);
-    upsertCachedListItem<Product>("inventory", product, 1000);
+    if (!exchangeId) await tx.enqueueOutboxOperation(outbox);
   }
-  if (updatedCustomer) upsertCachedListItem<Customer>(CUSTOMER_CACHE_KEY, updatedCustomer, 1000);
-  if (udharLedgerEntry) upsertCachedListItem("customer_ledger", udharLedgerEntry, 1500);
-  emitLocalDataChanged({ type: "bill", id: billId, action: "created" });
-  if (udharLedgerEntry) emitLocalDataChanged({ type: "ledger", id: udharLedgerEntry.id, customerId: input.customerId, action: "appended" });
 
-  return negativeBill as unknown as Bill;
+  function publish() {
+    upsertCachedListItem<Bill>(BILL_CACHE_KEY, negativeBill as unknown as Bill, 500);
+    for (const product of updatedProducts.values()) {
+      upsertCachedListItem<Product>("products", product, 1000);
+      upsertCachedListItem<Product>("inventory", product, 1000);
+    }
+    if (updatedCustomer) upsertCachedListItem<Customer>(CUSTOMER_CACHE_KEY, updatedCustomer, 1000);
+    if (udharLedgerEntry) upsertCachedListItem("customer_ledger", udharLedgerEntry, 1500);
+    emitLocalDataChanged({ type: "bill", id: billId, action: "created" });
+    if (udharLedgerEntry) emitLocalDataChanged({ type: "ledger", id: udharLedgerEntry.id, customerId: input.customerId, action: "appended" });
+  }
+
+  return { bill: negativeBill as unknown as Bill, products: updatedProducts, outbox, write, publish };
 }

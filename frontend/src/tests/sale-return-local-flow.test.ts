@@ -148,6 +148,8 @@ describe("sale return local-first", () => {
     expect(dbState.instant.inventory[0]).toMatchObject({ stockBaseQty: 12 });
     const op = rows("sync_outbox").find((row) => row.operation_type === "CREATE_SALE_RETURN");
     expect(op).toBeTruthy();
+    expect(ret.businessDate).toBe(ret.createdAt);
+    expect(op?.client_created_at).toBe(ret.businessDate);
     expect((op?.payload as Record<string, unknown>)?.refundMode).toBe("cash");
     expect(((op?.payload as Record<string, unknown>)?.items as unknown[]).length).toBe(1);
     // Push-safety regression: the payload must NOT carry a standalone "device_…" id.

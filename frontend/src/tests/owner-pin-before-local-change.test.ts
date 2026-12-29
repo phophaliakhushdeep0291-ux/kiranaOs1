@@ -30,6 +30,7 @@ import { assertOwnerPinBeforeLocalChange, forgetOwnerPinCheck } from "@/features
 import { cancelBillWithOwnerPinLocalFirst, restoreBillWithOwnerPinLocalFirst, softDeleteBillWithOwnerPinLocalFirst } from "@/features/core/bills/local-actions";
 import { editFinalizedBillLocalFirst } from "@/features/core/bills/edit-actions";
 import { createBillLocalFirst } from "@/features/core/billing/local-actions";
+import { createExchangeLocalFirst } from "@/features/core/returns/exchange";
 import { createSaleReturnLocalFirst } from "@/features/core/returns/local-actions";
 import { createLedgerAdjustmentLocalFirst } from "@/features/core/ledger/local-actions";
 import { recordPaymentLocalFirst, reversePaymentWithOwnerPinLocalFirst } from "@/features/core/payments/local-actions";
@@ -81,6 +82,10 @@ const purchaseRow = { id: "pb1", supplierName: "Wholesaler", invoiceNumber: "INV
 /** The label, anything the action needs first (done offline, unasked), then the action. */
 const ACTIONS: Array<[string, () => Promise<unknown>, (ready: never) => Promise<unknown>]> = [
   ["a refund", async () => undefined, () => createSaleReturnLocalFirst({ items: [{ productId: "p1", name: "Sugar", quantity: 1, enteredUnit: "piece", ratePerRateUnit: 100 }], refundMode: "cash", ownerPin: PIN })],
+  ["an exchange", async () => undefined, () => createExchangeLocalFirst(
+    { items: sale().items, refundMode: "cash", ownerPin: PIN, reason: "Size exchange" },
+    sale().items, "pin-check-exchange",
+  )],
   ["an udhar adjustment", async () => undefined, () => createLedgerAdjustmentLocalFirst({ customerId: "c2", amount: -395, ownerPin: PIN, note: "clear it" })],
   ["cancelling a bill", () => createBillLocalFirst(sale()), (bill: { id: string }) => cancelBillWithOwnerPinLocalFirst(bill.id, PIN, "Mistake")],
   ["deleting a bill", () => createBillLocalFirst(sale()), (bill: { id: string }) => softDeleteBillWithOwnerPinLocalFirst(bill.id, PIN, "Mistake")],

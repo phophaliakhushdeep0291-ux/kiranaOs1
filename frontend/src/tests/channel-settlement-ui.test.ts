@@ -5,7 +5,7 @@ import { PLAN_DEFINITIONS } from "@/features/core/subscription/plans";
 
 const source = readFileSync("src/features/core/reports/pages/ChannelSettlementsPage.tsx", "utf8");
 const apiSource = readFileSync("src/features/core/reports/channel-settlement-api.ts", "utf8");
-const reportsTranslations = readFileSync("src/features/core/settings/translations/reports.ts", "utf8");
+const reportsTranslations = readFileSync("src/features/core/settings/translations/settlements.ts", "utf8");
 
 describe("channel settlement operator UI", () => {
   it("parses quoted CSV headers and suggests only recognized canonical mappings", () => {

@@ -158,13 +158,16 @@ if (regression.status !== 0) {
 // nothing to do with the code under test, and the same files pass individually.
 // Isolating them costs a second of startup each and makes the gate deterministic.
 const failed = [];
-const perFileTimeoutMs = Number(process.env.INTEGRATION_TEST_FILE_TIMEOUT_MS || 4 * 60_000);
 for (const file of files) {
+  // Only the opt-in 10,000-sale replay needs a longer process and test deadline.
+  const volumeRun = process.env.ARTHA_VOLUME_TEST === "1"
+    && path.basename(file) === "checkout-throughput.integration.test.js";
+  const perFileTimeoutMs = Number(process.env.INTEGRATION_TEST_FILE_TIMEOUT_MS || (volumeRun ? 26 : 4) * 60_000);
   console.log(`\n[integration] ${file}`);
   const run = spawnSync(process.execPath, [
     "--test",
     "--test-concurrency=1",
-    "--test-timeout=120000",
+    volumeRun ? "--test-timeout=1500000" : "--test-timeout=120000",
     "--test-force-exit",
     file,
   ], {

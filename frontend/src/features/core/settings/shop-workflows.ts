@@ -95,7 +95,7 @@ export const SHOP_WORKFLOWS: Record<BusinessType, ShopWorkflowDefinition> = {
     actions: [
       { label: "workflow.clothing.action.1", detail: "workflow.clothing.action.1.detail", href: "/products?add=1", icon: "products" },
       { label: "workflow.clothing.action.2", detail: "workflow.clothing.action.2.detail", href: "/inventory/stock-counts", icon: "inventory" },
-      { label: "workflow.clothing.action.3", detail: "workflow.clothing.action.3.detail", href: "/returns/new", icon: "billing" },
+      { label: "workflow.clothing.action.3", detail: "workflow.clothing.action.3.detail", href: "/bills?intent=return", icon: "billing" },
       { label: "workflow.clothing.action.4", detail: "workflow.clothing.action.4.detail", href: "/rentals", icon: "reports" },
     ],
     productEntry: {
@@ -119,7 +119,7 @@ export const SHOP_WORKFLOWS: Record<BusinessType, ShopWorkflowDefinition> = {
     actions: [
       { label: "workflow.footwear.action.1", detail: "workflow.footwear.action.1.detail", href: "/products?add=1", icon: "products" },
       { label: "workflow.footwear.action.2", detail: "workflow.footwear.action.2.detail", href: "/size-runs", icon: "inventory" },
-      { label: "workflow.footwear.action.3", detail: "workflow.footwear.action.3.detail", href: "/returns/new", icon: "billing" },
+      { label: "workflow.footwear.action.3", detail: "workflow.footwear.action.3.detail", href: "/bills?intent=return", icon: "billing" },
       { label: "workflow.footwear.action.4", detail: "workflow.footwear.action.4.detail", href: "/inventory", icon: "purchase" },
     ],
     productEntry: {
@@ -167,7 +167,7 @@ export const SHOP_WORKFLOWS: Record<BusinessType, ShopWorkflowDefinition> = {
     actions: [
       { label: "workflow.electronics.action.1", detail: "workflow.electronics.action.1.detail", href: "/products?add=1", icon: "products" },
       { label: "workflow.electronics.action.2", detail: "workflow.electronics.action.2.detail", href: "/serial-units", icon: "inventory" },
-      { label: "workflow.electronics.action.3", detail: "workflow.electronics.action.3.detail", href: "/returns/new", icon: "billing" },
+      { label: "workflow.electronics.action.3", detail: "workflow.electronics.action.3.detail", href: "/bills?intent=return", icon: "billing" },
       { label: "workflow.electronics.action.4", detail: "workflow.electronics.action.4.detail", href: "/customers", icon: "payment" },
     ],
     productEntry: {

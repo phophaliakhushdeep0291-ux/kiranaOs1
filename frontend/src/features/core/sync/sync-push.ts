@@ -1,6 +1,7 @@
 import { acknowledgeCompletedPurchaseRows, PURCHASE_OPERATIONS } from "@/features/core/sync/purchase-acknowledgement";
 import {
   filterRowsForCurrentScope,
+  rowMatchesCurrentScope,
   offlineDB,
   type PendingSyncEvent,
   type SyncOutboxStatus,
@@ -56,6 +57,12 @@ function businessSyncStatusFromOutbox(status: SyncOutboxStatus): "syncing" | "sy
   return "pending_sync";
 }
 
+function exchangeReceiptIds(event: PendingSyncEvent) {
+  const sale = event.payload.replacement;
+  const saleId = isRecord(sale) ? readString(sale.localBillId) : undefined;
+  return saleId ? [event.entity_id, saleId] : [event.entity_id];
+}
+
 async function updateBusinessRowsForOutboxStatus(
   events: PendingSyncEvent[],
   status: SyncOutboxStatus,
@@ -63,6 +70,17 @@ async function updateBusinessRowsForOutboxStatus(
   const syncStatus = businessSyncStatusFromOutbox(status);
   await dexieDB.open();
   for (const event of events) {
+    if (event.operation_type === "CREATE_EXCHANGE") {
+      await dexieDB.transaction("rw", dexieDB.bills, async () => {
+        for (const id of exchangeReceiptIds(event)) {
+          const row = await dexieDB.bills.get(id);
+          if (row && !row.merged_into_id && rowMatchesCurrentScope(row)) {
+            await dexieDB.bills.put({ ...row, sync_status: syncStatus, isSynced: false, is_synced: false });
+          }
+        }
+      });
+      continue;
+    }
     const entityType = entityTypeFromOperation(event.operation_type, event.entity_type);
     const tableName = tableNameForEntity(entityType);
     if (!tableName || tableName === "settings") continue;
@@ -116,6 +134,28 @@ function operationByteSize(operation: SyncPushOperationPayload): number {
   return utf8 ? utf8.encode(json).length : json.length * 3;
 }
 
+// A pull can map a receipt or its payment while the original exchange still
+// awaits an acknowledgement. Only foreign keys may change on the wire.
+function resolveExchangeReferences(payload: Record<string, unknown>, ids: Record<string, string>) {
+  const resolve = (row: Record<string, unknown>) => {
+    const copy = { ...row };
+    for (const key of ["customerId", "originalBillId", "returnOfBillId", "locationId",
+      "originalBillItemId", "productId", "localProductId", "sellingUnitId", "batchId"]) {
+      const value = row[key];
+      if (typeof value === "string" && ids[value]) copy[key] = ids[value];
+    }
+    return copy;
+  };
+  const receipt = (row: Record<string, unknown>) => ({
+    ...resolve(row),
+    items: Array.isArray(row.items) ? row.items.map(item => isRecord(item) ? resolve(item) : item) : row.items,
+  });
+  return {
+    ...receipt(payload),
+    replacement: isRecord(payload.replacement) ? receipt(payload.replacement) : payload.replacement,
+  };
+}
+
 export async function preparePendingOperations(
   limit = SYNC_BATCH_SIZE,
   maxBytes = SYNC_BATCH_MAX_BYTES,
@@ -158,12 +198,13 @@ export async function preparePendingOperations(
       const allowedLocalIds = new Set<string>([
         event.entity_id,
         ...batchLineLocalIds,
-        ...preparedLocalIds,
+        // Wait for stable server references before sending a new exchange.
+        // Its retry must carry exactly the same business payload.
+        ...(event.operation_type === "CREATE_EXCHANGE" ? [] : preparedLocalIds),
       ]);
-      const resolvedPayload = deepReplaceMappedIds(
-        event.payload,
-        idMap,
-      ) as Record<string, unknown>;
+      const resolvedPayload = event.operation_type === "CREATE_EXCHANGE"
+        ? resolveExchangeReferences(event.payload, idMap)
+        : deepReplaceMappedIds(event.payload, idMap);
       const backendShape = buildBackendSyncOperation(event, resolvedPayload);
       if (!backendShape) continue;
       const unresolved = collectUnmappedLocalIds(
@@ -182,7 +223,7 @@ export async function preparePendingOperations(
         operation_type: backendShape.operation_type,
         original_operation_type: event.operation_type,
         entity_type: backendShape.entity_type || entityType,
-        entity_id: idMap[event.entity_id] ?? event.entity_id,
+        entity_id: event.operation_type === "CREATE_EXCHANGE" ? event.entity_id : idMap[event.entity_id] ?? event.entity_id,
         tenant_id: event.tenant_id,
         store_id: event.store_id,
         device_id: event.device_id,
@@ -457,6 +498,10 @@ async function handlePushResults(
         item.event,
         result,
       );
+      if (!reconciledBill && item.event.operation_type === "CREATE_EXCHANGE") {
+        handled.delete(item.event.clientEventId);
+        continue;
+      }
       if (!reconciledBill) {
         await putIdMapping(entityType, localId, serverId);
         await replaceLocalEntityId(entityType, localId, serverId, serverEntity, mergedIds);
@@ -610,7 +655,18 @@ export async function pushPendingOutboxOperations(): Promise<{
       cursor,
       device_id: scope.device_id,
     });
-    await applyIdMappingsFromResponse(response.idMappings);
+    // Apply paired mappings only inside the receipt transaction, after validating both.
+    let mappings = response.idMappings;
+    if (mappings?.bills) {
+      const bills = { ...mappings.bills };
+      for (const { event } of prepared) {
+        if (event.operation_type === "CREATE_EXCHANGE") {
+          for (const id of exchangeReceiptIds(event)) delete bills[id];
+        }
+      }
+      mappings = { ...mappings, bills };
+    }
+    await applyIdMappingsFromResponse(mappings);
     const results = resultListFromPush(response);
     const { deferred, ...outcome } = await handlePushResults(prepared, results);
     const nextCursor = nextCursorFromResponse(response);

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { commitExchange, exchangeSchema } from "./exchange.js";
 import { recordSupplierPayment } from "../suppliers/supplierPayments.service.js";
 import { copyPurchaseMoneyToMovement, findPurchaseMovement, settledSinceBuying } from "../suppliers/purchase-money.js";
 import { serializableTransaction } from "../../lib/transactions.js";
@@ -1670,6 +1672,14 @@ async function processOneSyncEvent(shopId, event, user, context) {
   const requestJson = JSON.stringify(removeSensitiveSyncFields(event));
   const claim = await claimSyncEventForProcessing(shopId, eventId, type, requestJson);
 
+  if (claim.exchangeMismatch) {
+    return buildSyncResult({
+      eventId, type, status: "conflict", success: false, code: "EXCHANGE_EVENT_CHANGED",
+      error: "This event belongs to a different exchange. Check the saved receipts.",
+      result: { retryable: false },
+    });
+  }
+
   if (claim.duplicate) {
     const existingResult = safeJsonParse(claim.existing.resultJson);
     await rememberMappingsFromResult(shopId, event, existingResult, context);
@@ -1716,8 +1726,13 @@ async function processOneSyncEvent(shopId, event, user, context) {
     });
   }
 
+  const attempt = (claim.existing?.attempts ?? 0) + 1;
   try {
-    const result = await applySyncEvent(shopId, event, user, context);
+    const result = await applySyncEvent(shopId, event, user, context, attempt);
+    if (type === SYNC_EVENT_TYPES.CREATE_EXCHANGE) {
+      // The exchange transaction already persisted the mappings and the reply.
+      return buildSyncResult({ eventId, type, status: "synced", success: true, serverId: result.billId, result });
+    }
     const safeResult = removeSensitiveSyncFields(result);
     await rememberMappingsFromResult(shopId, event, safeResult, context);
 
@@ -1765,8 +1780,13 @@ async function processOneSyncEvent(shopId, event, user, context) {
       ...(durableConflict ? { conflict: durableConflict, conflict_id: durableConflict.id } : {}),
     };
 
-    await db.offlineSyncEvent.update({
-      where: { shopId_eventId: { shopId, eventId } },
+    await db.offlineSyncEvent.updateMany({
+      where: {
+        shopId, eventId,
+        ...(type === SYNC_EVENT_TYPES.CREATE_EXCHANGE && {
+          status: SYNC_EVENT_STATUSES.PROCESSING, attempts: attempt,
+        }),
+      },
       data: {
         status: classified.syncStatus,
         error: message,
@@ -1786,7 +1806,7 @@ async function processOneSyncEvent(shopId, event, user, context) {
   }
 }
 
-async function applySyncEvent(shopId, event, user, context) {
+async function applySyncEvent(shopId, event, user, context, attempt) {
   assertSyncWriteAllowed(user);
   switch (event.type) {
     case SYNC_EVENT_TYPES.CREATE_BILL:
@@ -1804,6 +1824,9 @@ async function applySyncEvent(shopId, event, user, context) {
     case SYNC_EVENT_TYPES.RESTORE_DELETED_BILL:
       await assertOwnerPermission(shopId, user, getEventOwnerPin(event), context);
       return applyRestoreDeletedBill(shopId, event, user, context);
+    case SYNC_EVENT_TYPES.CREATE_EXCHANGE:
+      await assertOwnerPermission(shopId, user, getEventOwnerPin(event), context);
+      return applyExchange(shopId, event, user, context, attempt);
     case SYNC_EVENT_TYPES.SALE_RETURN:
       await assertOwnerPermission(shopId, user, getEventOwnerPin(event), context);
       return applyCreateSaleReturn(shopId, event, user, context);
@@ -2257,6 +2280,31 @@ async function resolveSaleReturnOriginal(shopId, payload, context) {
   return null;
 }
 
+function rememberExchange(context, result) {
+  for (const row of [result, result.replacement]) {
+    rememberMappingInContext(context, SYNC_ENTITY_TYPES.BILL, row.localBillId, row.billId);
+  }
+}
+
+async function applyExchange(shopId, event, user, context, attempt) {
+  const { replacement, refundAmount, ...payload } = exchangeSchema.parse(getEventPayload(event));
+  const refund = await resolveBillBodyReferences(shopId, payload, context);
+  refund.returnOfBillId = await resolveSaleReturnOriginal(shopId, payload, context);
+  const sale = await resolveBillBodyReferences(shopId, replacement, context);
+  await validateBillProductExpectations(shopId, sale.items);
+  const result = await commitExchange({
+    shopId, attempt, refund, replacement: sale, refundAmount,
+    actor: {
+      userId: user?.userId ?? null, userName: user?.userName ?? user?.userEmail ?? null,
+      deviceId: user?.deviceId ?? null, syncEventId: getClientEventId(event),
+      ownerPinVerified: true, allowStockShortfall: true, isOfflineReplay: true,
+      businessDate: event.client_created_at ?? event.clientCreatedAt ?? event.createdAt ?? new Date().toISOString(),
+    },
+  });
+  rememberExchange(context, result);
+  return result;
+}
+
 async function applyCreateSaleReturn(shopId, event, user, context) {
   const payload = getEventPayload(event);
   // Resolve client product/customer ids to server ids (reuses the CREATE_BILL resolver).
@@ -2269,6 +2317,10 @@ async function applyCreateSaleReturn(shopId, event, user, context) {
   }, {
     userId: user?.userId ?? null,
     deviceId: pickString(payload.sourceDeviceId, payload.source_device_id, user?.deviceId) || null,
+    // Use the same validated till timestamp as the sale and exchange paths.
+    // A late refund changes its original closing, not today's drawer.
+    isOfflineReplay: true,
+    businessDate: event.client_created_at ?? event.clientCreatedAt ?? event.createdAt ?? new Date().toISOString(),
     syncEventId: getClientEventId(event),
   });
 
@@ -3989,6 +4041,13 @@ async function claimSyncEventForProcessing(shopId, eventId, type, requestJson) {
   });
 
   if (!existing) return { inProgress: true };
+  if (existing.type === SYNC_EVENT_TYPES.CREATE_EXCHANGE || type === SYNC_EVENT_TYPES.CREATE_EXCHANGE) {
+    const previous = safeJsonParse(existing.requestJson);
+    const incoming = safeJsonParse(requestJson);
+    if (existing.type !== type || !isDeepStrictEqual(previous?.payload, incoming?.payload)) {
+      return { exchangeMismatch: true };
+    }
+  }
   if (existing.status === SYNC_EVENT_STATUSES.SYNCED) {
     return { duplicate: true, existing };
   }
@@ -4082,6 +4141,7 @@ function exportContextMappings(context) {
 }
 
 async function rememberMappingsFromResult(shopId, event, result, context) {
+  if (event.type === SYNC_EVENT_TYPES.CREATE_EXCHANGE) return rememberExchange(context, result);
   const payload = getEventPayload(event);
   const mappings = [];
 

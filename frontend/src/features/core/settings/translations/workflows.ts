@@ -10,6 +10,7 @@
 // chemist should see a medicine they stock and a parts shop a part number it
 // would actually type, in either language.
 export const workflowsEn = {
+  "workflow.register.replacementChanged": "A replacement item changed. Remove it and select it again before recording the exchange.",
   "workflow.register.returnSeparately": "Return this serial first, then create a bill for its replacement.",
   "workflow.register.returnOnline": "Reconnect to return this serial and record the refund together.",
   "workflow.register.returnSaved": "Return and serial register updated",

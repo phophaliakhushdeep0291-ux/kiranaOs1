@@ -292,6 +292,43 @@ describe("local reports and daily closing", () => {
     expect(snapshot.sevenDay.bills).toBe(2);
   });
 
+  it("keeps late sale, exchange, refund and collection copies off the reconnect day's drawer", async () => {
+    const synced = "2026-06-08T10:00:00.000Z";
+    const sold = "2026-06-05T10:00:00.000Z";
+    const returned = "2026-06-06T10:00:00.000Z";
+    const tender = (id: string, amount: number) => payment("pay-" + id, synced, {
+      billId: id, bill_id: id, amount, status: "confirmed",
+    });
+    const refund = (id: string) => bill(id, synced, {
+      business_date: returned, grandTotal: -100, billType: "sales_return", payments: [tender(id, -100)],
+    });
+    setRows({
+      bills: [
+        bill("original", synced, { businessDate: sold, grandTotal: 400, paidAmount: 100, creditAmount: 300 }),
+        refund("cash-return"), refund("exchange"),
+        bill("replacement", synced, { businessDate: returned, grandTotal: 150 }),
+        bill("credit-return", synced, { businessDate: returned, grandTotal: -100, billType: "sales_return", paidAmount: 0, creditAmount: -100 }),
+      ],
+      payments: [
+        tender("original", 100), tender("cash-return", -100), tender("exchange", -100), tender("replacement", 150),
+        payment("recovered", synced, { customer_id: "customer_1", amount: 75 }),
+      ],
+      customer_ledger: [
+        ledger("debt-relief", synced, { businessDate: returned, bill_id: "credit-return", mode: "return", amount: -100 }),
+        ledger("collection", synced, { business_date: returned, payment_id: "recovered", amount: -75, mode: "cash" }),
+      ],
+    });
+    expect(await buildDailyClosingReport("2026-06-05")).toMatchObject({
+      totalSales: 400, udharGiven: 300, expectedCashInDrawer: 100,
+    });
+    expect(await buildDailyClosingReport("2026-06-06")).toMatchObject({
+      totalSales: -150, oldUdharPaymentReceived: 75, udharGiven: -100, expectedCashInDrawer: 25,
+    });
+    expect(await buildDailyClosingReport("2026-06-08")).toMatchObject({
+      totalSales: 0, oldUdharPaymentReceived: 0, expectedCashInDrawer: 0,
+    });
+  });
+
   it("daily closing calculates cash correctly", async () => {
     setRows({
       bills: [bill("bill_cash", "2026-06-06T09:00:00.000Z")],

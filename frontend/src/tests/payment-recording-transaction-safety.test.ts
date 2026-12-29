@@ -334,6 +334,7 @@ describe("payment recording transaction safety", () => {
     expect(tableRows("sync_outbox")).toEqual(expect.arrayContaining([
       expect.objectContaining({
         operation_type: "RECORD_PAYMENT",
+        client_created_at: tableRows("payments")[0].createdAt,
         entity_type: "payment",
         entity_id: "payment_1",
         idempotency_key: "record-payment:customer_1:payment_1",

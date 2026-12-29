@@ -295,6 +295,9 @@ export async function replaceReferencesMany(
         const moved: Record<string, unknown>[] = [];
         for (const row of rows) {
           if (!rowMatchesCurrentScope(row)) continue;
+          // Resolve exchange references at send time. Rewriting either receipt
+          // identity here would change the business payload on a lost-reply retry.
+          if (name === "sync_outbox" && row.operation_type === "CREATE_EXCHANGE") continue;
           const replaced = deepReplaceMany(row, effective);
           if (isRecord(replaced) && replaced !== row) moved.push(replaced);
         }
@@ -461,6 +464,8 @@ export function mergeServerIntoLocal(
     mergedIntoId: inheritedMergedInto === serverId ? null : (localRow.mergedIntoId ?? null),
   } as OfflineRow;
 
+  // An authoritative count supersedes a pending purchase edit's stock delta.
+  if (serverEntity.stockBaseQty != null) delete merged.local_purchase_stock_op;
   return protectLocalUdharFields(localRow, serverEntity, merged);
 }
 

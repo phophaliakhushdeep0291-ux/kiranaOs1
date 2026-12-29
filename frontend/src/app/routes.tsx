@@ -72,7 +72,7 @@ const Offers = lazy(() => import("@/features/core/offers/pages/OffersPage"));
 const Loyalty = lazy(() => import("@/features/core/loyalty/pages/LoyaltyPage"));
 const GiftCards = lazy(() => import("@/features/core/gift-cards/GiftCardsPage"));
 const Reports = lazy(loadReportsRoute);
-const ChannelSettlements = lazy(() => import("@/features/core/reports/pages/ChannelSettlementsPage"));
+const ChannelSettlements = lazy(cloudPage(() => import("@/features/core/reports/pages/ChannelSettlementsPage")));
 const AccountingPage = lazy(cloudPage(() => import("@/features/core/accounting/pages/AccountingPage")));
 const MoneyStatementPage = lazy(() => import("@/features/core/money-statement/pages/MoneyStatementPage"));
 const DailyClosingPage = lazy(() => import("@/features/core/reports/pages/DailyClosingPage"));

@@ -295,6 +295,7 @@ export async function resetDatabase(db) {
     db.pricingRule.deleteMany(),
     db.locationStock.deleteMany(),
     db.userLocationAccess.deleteMany(),
+    db.drawerSession.deleteMany(),
     db.storeLocation.deleteMany(),
     db.webhookDelivery.deleteMany(),
     db.webhookEndpoint.deleteMany(),
