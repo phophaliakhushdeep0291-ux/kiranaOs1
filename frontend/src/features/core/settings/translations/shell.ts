@@ -595,6 +595,7 @@ export const shellEn = {
   "auth.offlineBenefit": "Works offline at the counter",
   "auth.cashBenefit": "Keeps owner cash signals visible",
   "auth.syncBenefit": "Syncs safely when network returns",
+  "auth.tryCounter": "Try a sample sale without signing in",
   "auth.newShop": "New shop?",
   "auth.registerHere": "Register here",
   "chrome.menu.findTool": "Find a tool or page",
