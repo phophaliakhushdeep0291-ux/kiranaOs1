@@ -10,6 +10,7 @@ import { OwnerPinModal } from "@/components/security/OwnerPinModal";
 import { Button } from "@/components/ui/button";
 import { createProductLocalFirst } from "@/features/core/products/local-actions";
 import { formToInput, productToForm } from "@/features/core/products/pages/product-form-state";
+import { counterKey, resolvePins, useCounterPrefs } from "./counter-favourites";
 import { useAuth } from "@/features/core/auth/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { useOfflineStatus } from "@/features/core/sync";
@@ -678,6 +679,9 @@ export default function Billing() {
 
   const productById = useMemo(() => new Map(allProducts.map((product) => [product.id, product])), [allProducts]);
 
+  const counter = useCounterPrefs(counterKey(user?.shopId ?? shop?.id, user?.id));
+  const pins = useMemo(() => resolvePins(counter.prefs.pins, productById), [counter.prefs, productById]);
+
   const negativeStockWarnings = useMemo(() => cartStockWarnings(cart, productById), [cart, productById]);
 
   const productSearchIndex = useMemo(() => allProducts.map((product) => ({
@@ -735,7 +739,7 @@ export default function Billing() {
     // Both inputs load asynchronously and in either order, so this waits for the
     // category list too. Latching on personalization alone silently did nothing
     // whenever products resolved second — which on a real counter is most times.
-    if (filterRestored.current || !personalization.data || categories.length === 0) return;
+    if (pins.length || filterRestored.current || !personalization.data || categories.length === 0) return;
     filterRestored.current = true;
     const preferred = preferredFilterFor(personalization.data, "/billing");
     if (!preferred || preferred === "all") return;
@@ -744,7 +748,7 @@ export default function Billing() {
     const wanted = canonicalCategory(preferred).toLowerCase();
     const match = categories.find((category) => category.toLowerCase() === wanted);
     if (match) setSelectedCategory(match);
-  }, [personalization.data, categories]);
+  }, [personalization.data, categories, pins.length]);
 
   // "Learning and suggesting preferred payment methods". Deliberately narrow:
   // it only fills a default nobody has set, only before the bill has been
@@ -764,6 +768,7 @@ export default function Billing() {
   }, [personalization.data, cart.length]);
 
   function chooseCategory(category: string) {
+    filterRestored.current = true;
     setSelectedCategory(category);
     // Recorded so the preference above can be learned in the first place; "all"
     // is the default, so choosing it is a reset rather than a preference.
@@ -2275,12 +2280,13 @@ export default function Billing() {
   }, [summaryWidth]);
 
   function requestSummaryAction(action: "discount" | "coupon" | "customer") {
+    if (window.matchMedia("(max-width: 1023px)").matches) setMobileCheckoutOpen(true);
     window.dispatchEvent(new CustomEvent("kirana:billing-summary-action", { detail: { action } }));
   }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!draftHydrated || billingCommitLockRef.current) return;
+      if (!draftHydrated || billingCommitLockRef.current || document.querySelector("[data-counter-editor]")) return;
       if (event.repeat) return;
       // Settings → Advanced → Keyboard shortcuts. Escape-to-clear stays on
       // because it is a browser convention, not an app hotkey.
@@ -2382,6 +2388,9 @@ export default function Billing() {
           productsLoading={products.isLoading || products.isFetching}
           productsError={products.isError ? products.error.message : undefined}
           onRetryProducts={() => { void products.refetch(); }}
+          counter={counter}
+          pins={pins}
+          catalogue={productById}
           filteredProducts={filteredProducts}
           allProducts={allProducts}
           onAddProduct={(product, sellingUnit) => addToCart(product, sellingUnit, { quantity: typedQuantity.quantity ?? undefined })}
@@ -2399,11 +2408,6 @@ export default function Billing() {
           searchSuggestions={searchSuggestions}
           trendingProductIds={trendingIds}
           onHoldBill={holdCurrentBill}
-          cartItemCount={cart.length}
-          cartSubtotal={subtotal}
-          cartTax={totalGst}
-          cartDiscount={safeDiscount}
-          cartGrandTotal={grandTotal}
           onApplyDiscount={() => requestSummaryAction("discount")}
           onApplyCoupon={() => requestSummaryAction("coupon")}
           onChooseCustomer={() => requestSummaryAction("customer")}
