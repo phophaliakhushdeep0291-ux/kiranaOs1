@@ -31,8 +31,8 @@ export const billingEn = {
 
   // Cart
   "billing.cart.empty": "Cart is empty",
-  "billing.cart.itemCountOne": "{count} item",
-  "billing.cart.itemCountMany": "{count} items",
+  "billing.cart.itemCountOne": "{count} bill line",
+  "billing.cart.itemCountMany": "{count} bill lines",
   // The tag beside the count on the phone checkout bar, and the two headings
   // over the suggested products. All three sat in English on a Hindi counter,
   // beside a total and a button that were already translated.
@@ -201,8 +201,8 @@ export const billingEn = {
   "billing.summary.mobileMatches": "Matches {name}",
   "billing.summary.udharNeedsIdentity": "Name + mobile required for {credit} billing.",
   "billing.summary.addMoreItems": "+ Add more items",
-  "billing.summary.itemCount": "{count} Item",
-  "billing.summary.itemCountPlural": "{count} Items",
+  "billing.summary.itemCount": "{count} bill line",
+  "billing.summary.itemCountPlural": "{count} bill lines",
   "billing.summary.negativeStockTitle": "Stock will go negative",
   "billing.summary.negativeStockDetail": "{name} will become {after} {unit}. Bill can continue; update stock later.",
   "billing.summary.negativeStockMore": "+{count} more item needs stock update.",
@@ -285,8 +285,8 @@ export const billingEn = {
   "billing.search.scanning": "Scanning...",
   "billing.search.pointCamera": "Point the camera at a barcode.",
   "billing.search.offlineBanner": "Offline — changes save locally and sync when back online.",
-  "billing.search.draftRestored": "Draft restored ({count} item)",
-  "billing.search.draftRestoredPlural": "Draft restored ({count} items)",
+  "billing.search.draftRestored": "Draft restored ({count} bill line)",
+  "billing.search.draftRestoredPlural": "Draft restored ({count} bill lines)",
   "billing.search.dismiss": "Dismiss",
   "billing.search.categoriesMore": "More",
   "billing.search.categoriesLess": "Less",

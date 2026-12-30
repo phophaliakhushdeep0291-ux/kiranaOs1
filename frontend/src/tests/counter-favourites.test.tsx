@@ -4,7 +4,7 @@ import type { Product, ProductSellingUnit } from "@/types/api";
 import type { Translate } from "@/features/core/settings/i18n";
 import { CounterEditor } from "@/features/core/billing/pages/components/CounterEditor";
 import { ProductCard } from "@/features/core/billing/pages/components/BillingSearch";
-import { counterGrid, counterKey, parsePrefs, resolvePins, tile, useCounterPrefs } from "@/features/core/billing/pages/counter-favourites";
+import { counterGrid, unpinnedProducts, counterKey, parsePrefs, resolvePins, tile, useCounterPrefs } from "@/features/core/billing/pages/counter-favourites";
 import { resolveScanOutcome } from "@/features/core/billing/pages/billing-calculations";
 import { mergeCartProduct } from "@/features/core/billing/cart-product";
 import { mount, type Host } from "./support/mount-and-type";
@@ -66,6 +66,13 @@ describe("counter favourites", () => {
     expect(parsePrefs(JSON.stringify({ actions: ["hold", "charge", "hold"], pins: [1, pin, pin] })))
       .toEqual({ actions: ["hold"], pins: [pin] });
     expect(parsePrefs(JSON.stringify({ pins: Array.from({ length: 11 }, (_, i) => String(i)) })).pins).toHaveLength(8);
+  });
+
+  it("omits ambiguous default-size shortcuts while keeping unrelated suggestions", () => {
+    const products = [shirt, belt];
+    expect(unpinnedProducts(products, [tile(shirt, large)])).toEqual([belt]);
+    expect(unpinnedProducts(products, [])).toEqual([shirt, belt]);
+    expect(unpinnedProducts(products, [tile(shirt, large), tile(belt)])).toEqual([]);
   });
 
   it("keeps distinct sizes, lifts favourites from beyond the search limit and avoids duplicates", () => {

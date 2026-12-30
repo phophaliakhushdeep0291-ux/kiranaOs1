@@ -70,3 +70,9 @@ export function counterGrid(products: Product[], pinned: Tile[]) {
   const rest = products.map(p => tile(p, defaultSellingUnit(p))).filter(p => !seen.has(p.key));
   return [...pinned, ...rest];
 }
+
+// Generic shortcuts add the default pack. Keep the labelled size choices
+// unambiguous when the cashier has pinned that product to the grid.
+export function unpinnedProducts(products: Product[], pins: Tile[]) {
+  return pins.length ? products.filter(p => !pins.some(t => t.product.id === p.id)) : products;
+}

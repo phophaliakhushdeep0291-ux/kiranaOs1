@@ -1,5 +1,5 @@
 import { CounterEditor, actionLabels } from "./CounterEditor";
-import { counterGrid, type Tile, type useCounterPrefs } from "../counter-favourites";
+import { counterGrid, unpinnedProducts, type Tile, type useCounterPrefs } from "../counter-favourites";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   Star,
@@ -147,8 +147,8 @@ export function BillingSearch({
   categories,
   selectedCategory,
   onSelectedCategoryChange,
-  recentProducts,
-  suggestedProducts = [],
+  recentProducts: recent,
+  suggestedProducts: suggestions = [],
   suggestionReason = null,
   searchSuggestions = [],
   trendingProductIds,
@@ -184,6 +184,8 @@ export function BillingSearch({
   // Keep exact scans, categories and ranked search independent of tile order.
   const home = selectedCategory === "all" && !search;
   const grid = useMemo(() => counterGrid(filteredProducts, home ? pins : []), [filteredProducts, home, pins]);
+  const recentProducts = home ? unpinnedProducts(recent, pins) : recent;
+  const suggestedProducts = home ? unpinnedProducts(suggestions, pins) : suggestions;
   const displayedProducts = showAll ? grid : grid.slice(0, COLLAPSED_PRODUCT_COUNT);
   const shortcuts = { discount: onApplyDiscount, coupon: onApplyCoupon, customer: onChooseCustomer, hold: onHoldBill };
   // Offering it with nothing behind it is why it read as broken: the counter
