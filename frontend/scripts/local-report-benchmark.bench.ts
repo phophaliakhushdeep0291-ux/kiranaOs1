@@ -13,8 +13,12 @@ vi.mock("@/features/core/sync/local-data-hardening", () => ({
 
 import { buildDailyClosingReport, buildLocalReportSnapshot } from "@/features/core/reports/local-reporting";
 
+// Opt in so routine comparisons retain their original 1,000-product baseline.
+const large = process.env.ARTHA_LARGE_BENCHMARK === "1";
+const productCount = large ? 10_000 : 1_000;
+
 function fixture(count: number) {
-  const products = Array.from({ length: 1000 }, (_, i) => ({
+  const products = Array.from({ length: productCount }, (_, i) => ({
     id: `product-${i}`, name: `Product ${i}`, category: "grocery",
     baseUnit: "piece", stockUnit: "piece", rateUnit: "piece",
     costPrice: 60, stockBaseQty: 20, lowStockThreshold: 5,
@@ -30,8 +34,8 @@ function fixture(count: number) {
       sync_status: "synced",
     });
     bill_items.push({
-      id: `item-${i}`, billId, bill_id: billId, productId: products[i % 1000].id,
-      name: products[i % 1000].name, quantity: 1, lineTotal: 100.25,
+      id: `item-${i}`, billId, bill_id: billId, productId: products[i % products.length].id,
+      name: products[i % products.length].name, quantity: 1, lineTotal: 100.25,
       ratePerRateUnit: 100.25, costPrice: 60, sync_status: "synced",
     });
     payments.push({
@@ -48,7 +52,7 @@ it("measures report computation with a year of bills; excludes database I/O and 
   vi.setSystemTime(new Date("2026-10-02T12:00:00Z"));
   try {
     const measurements = [];
-    for (const count of [1000, 10000]) {
+    for (const count of large ? [100_000] : [1000, 10000]) {
       state.rows = fixture(count);
       const closingTimes = [], reportTimes = [];
       let closing;
@@ -71,7 +75,7 @@ it("measures report computation with a year of bills; excludes database I/O and 
       expect(report!.paymentBreakdown.upi).toBe(count / 2 * 100.25);
       expect(report!.dailyTrend).toHaveLength(31);
       const median = (values: number[]) => values.sort((a, b) => a - b)[1];
-      measurements.push({ bills: count, products: 1000, closingMedianMs: +median(closingTimes).toFixed(2), yearReportMedianMs: +median(reportTimes).toFixed(2), closing, report });
+      measurements.push({ bills: count, products: productCount, closingMedianMs: +median(closingTimes).toFixed(2), yearReportMedianMs: +median(reportTimes).toFixed(2), closing, report });
     }
     const result = {
       note: "Synthetic local computation only. In-memory read fixture; excludes IndexedDB, browser rendering and networking. Three-run medians.",

@@ -567,6 +567,7 @@ export const shellHi: Record<keyof typeof shellEn, string> = {
   "auth.offlineBenefit": "काउंटर पर ऑफ़लाइन भी काम करें",
   "auth.cashBenefit": "मालिक को नकद का साफ़ हिसाब दिखे",
   "auth.syncBenefit": "इंटरनेट लौटने पर सुरक्षित सिंक हो",
+  "auth.tryCounter": "बिना लॉग इन किए बिल बनाकर देखें",
   "auth.newShop": "नई दुकान?",
   "auth.registerHere": "यहाँ रजिस्टर करें",
   "chrome.menu.findTool": "टूल या पेज खोजें",
