@@ -1131,13 +1131,27 @@ model StockCountLine {
   reason          String?
   countedByUserId String?
   countedAt       DateTime?
+  // One line per SIZE for a "per_pack" product: seven M and four L on the shelf
+  // are two counts, and one total cannot say which is short. The *UnitQty columns
+  // hold what was counted, in that size's own pieces; the *BaseQty columns above
+  // stay in base units on every line, so totals and reports read all lines alike.
+  //
+  // The code is "" rather than NULL on an ordinary line because NULLs are distinct
+  // in a unique index, and this one must keep a product from being counted twice.
+  // No foreign key: a finished count is history and must outlive a removed size.
+  sellingUnitCode       String @default("")
+  sellingUnitId         String?
+  sellingUnitName       String?
+  sellingUnitConversion Float?
+  expectedUnitQty       Float?
+  countedUnitQty        Float?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   session StockCountSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   product Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
 
-  @@unique([sessionId, productId])
+  @@unique([sessionId, productId, sellingUnitCode])
   @@index([productId])
 }
 

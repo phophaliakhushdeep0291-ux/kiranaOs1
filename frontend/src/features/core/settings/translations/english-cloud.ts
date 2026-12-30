@@ -40,6 +40,7 @@ import { tallyEn } from "./tally";
 // route chunks. Nothing here may be imported statically from shell code.
 import { marketPreviewEn } from "./market-preview";
 import { assuranceEn } from "./assurance";
+import { notificationsEn } from "./notifications";
 import { devicesEn } from "./devices";
 
 export const englishCloudTranslations = {
@@ -50,6 +51,7 @@ export const englishCloudTranslations = {
   ...marketPreviewEn,
   ...assuranceEn,
   ...devicesEn,
+  ...notificationsEn,
 };
 
 /** Registered cloud-only modules. `english.ts` re-exports these into EN_MODULES. */
@@ -61,4 +63,5 @@ export const EN_CLOUD_MODULES = {
   marketPreview: marketPreviewEn,
   assurance: assuranceEn,
   devices: devicesEn,
+  notifications: notificationsEn,
 } as const;

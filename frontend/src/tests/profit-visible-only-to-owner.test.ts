@@ -35,8 +35,10 @@ describe("the dashboard", () => {
     expect(dashboard).toContain('{canViewProfit ? <KpiCard\n          label={t("dashboard.kpi.profitEst")}');
     expect(dashboard).toContain('{canViewProfit ? <MobileHealthCard href="/reports" label={t("dashboard.kpi.grossProfit")}');
     expect(dashboard).toContain("{canViewProfit ? <StatCard label={t(dbCfg.kpi.profit)}");
-    expect(dashboard).toContain('{canViewProfit ? <p className="mt-1 text-xs text-muted-foreground">{t("dashboard.tile.grossMargin"');
+    expect(dashboard).toContain('{canViewProfit ? <p className="mt-1 text-xs text-muted-foreground">{dashboard.grossMarginPct === null ? t("finance.costNotSet") : t("dashboard.tile.grossMargin"');
     expect(dashboard).toContain('if (next === "profit" && !canViewProfit) return;');
+    // The missing-cost note names sales counted as profit, so it is profit too.
+    expect(dashboard.match(/<MissingCostNote /g)).toHaveLength(dashboard.match(/\{canViewProfit \? <MissingCostNote /g)?.length ?? 0);
     // Every profit label the page renders is one of the guarded ones above.
     expect(dashboard.match(/t\("dashboard\.kpi\.(profitEst|grossProfit)"\)/g)).toHaveLength(2);
     expect(dashboard.match(/t\(dbCfg\.kpi\.profit\)/g)).toHaveLength(1);

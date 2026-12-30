@@ -1,3 +1,5 @@
+import { MissingCostNote } from "@/features/core/finance/components/MissingCostNote";
+import { knownMarginPct } from "@/features/core/finance/profit-confidence";
 import { LocalDataUnavailable } from "@/features/core/sync/LocalDataUnavailable";
 import { useDataExport } from "@/features/core/reports/DataExportProvider";
 import { roundMoney } from "@/lib/money";
@@ -329,8 +331,12 @@ export default function SalesOverviewPage() {
     .reduce((sum, bill) => sum + Math.abs(billTotal(bill)), 0);
   const avgOrderValue = selected?.bills ? roundMoney(selected.sales / selected.bills) : 0;
   const previousAvgOrderValue = previous?.bills ? roundMoney(previous.sales / previous.bills) : 0;
-  const profitMargin = selected?.sales ? roundMoney(((selected.profitEstimate ?? 0) / selected.sales) * 100) : 0;
-  const previousProfitMargin = previous?.sales ? roundMoney(((previous.profitEstimate ?? 0) / previous.sales) * 100) : 0;
+  const marginOf = (window: typeof selected) => (window
+    ? knownMarginPct({ sales: window.sales, profit: window.profitEstimate, uncostedRevenue: window.uncostedRevenue })
+    : 0);
+  const profitMargin = marginOf(selected);
+  const previousProfitMargin = marginOf(previous);
+  const profitMarginText = profitMargin === null ? "—" : `${profitMargin.toFixed(2)}%`;
 
   const dailyOrderCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -411,8 +417,8 @@ export default function SalesOverviewPage() {
       const bills = dailyOrderCounts.get(point.date) ?? 0;
       return bills > 0 ? point.sales / bills : 0;
     }) ?? [] },
-    { label: "Gross Profit", value: money(selected?.profitEstimate), current: selected?.profitEstimate ?? 0, previous: previous?.profitEstimate ?? 0, icon: <CircleDollarSign size={16} />, iconClass: "bg-[#f3edff] text-[#7c3df0]", color: PURPLE, spark: snapshot?.dailyTrend.map((point) => point.profit) ?? [] },
-    { label: "Profit Margin", value: `${profitMargin.toFixed(2)}%`, current: profitMargin, previous: previousProfitMargin, icon: <Percent size={16} />, iconClass: "bg-[#ffedf5] text-[#ff3b8d]", color: PINK, spark: snapshot?.dailyTrend.map((point) => point.sales ? (point.profit / point.sales) * 100 : 0) ?? [] },
+    { label: "Gross Profit", value: profitMargin === null ? "—" : money(selected?.profitEstimate), current: selected?.profitEstimate ?? 0, previous: previous?.profitEstimate ?? 0, icon: <CircleDollarSign size={16} />, iconClass: "bg-[#f3edff] text-[#7c3df0]", color: PURPLE, spark: snapshot?.dailyTrend.map((point) => point.profit) ?? [] },
+    { label: "Profit Margin", value: profitMarginText, current: profitMargin ?? 0, previous: previousProfitMargin ?? 0, icon: <Percent size={16} />, iconClass: "bg-[#ffedf5] text-[#ff3b8d]", color: PINK, spark: snapshot?.dailyTrend.map((point) => point.sales ? (point.profit / point.sales) * 100 : 0) ?? [] },
     { label: "Refunds", value: money(refundTotal), current: refundTotal, previous: previousRefundTotal, icon: <RefreshCw size={16} />, iconClass: "bg-[var(--brand-soft)] text-[var(--brand)]", color: BLUE, spark: snapshot?.dailyTrend.map((point) => returnsByDate.get(point.date) ?? 0) ?? [], positiveIsBad: true },
   ];
   const primaryKpis = kpis.filter((kpi) => ["Total Sales", "Total Orders", "Gross Profit", "Refunds"].includes(kpi.label));
@@ -473,9 +479,11 @@ export default function SalesOverviewPage() {
         {primaryKpis.map((kpi) => <MetricCard key={kpi.label} {...kpi} loading={loading} />)}
       </section>
 
+      <MissingCostNote products={selected?.uncostedProducts ?? 0} revenue={selected?.uncostedRevenue ?? 0} />
+
       <section aria-label="Supporting sales metrics" className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[9px] border border-[#e1e8f3] bg-[#f8fbff] px-4 py-3 text-xs">
         <div><span className="font-semibold text-[#6f7f9b]">Average order</span><strong className="ml-2 text-[var(--brand-ink)]">{loading ? "—" : money(avgOrderValue)}</strong></div>
-        <div><span className="font-semibold text-[#6f7f9b]">Profit margin</span><strong className="ml-2 text-[var(--brand-ink)]">{loading ? "—" : `${profitMargin.toFixed(2)}%`}</strong></div>
+        <div><span className="font-semibold text-[#6f7f9b]">Profit margin</span><strong className="ml-2 text-[var(--brand-ink)]">{loading ? "—" : profitMarginText}</strong></div>
         <span className="ml-auto hidden font-semibold text-[#7b879b] sm:inline">{rangeLabel(range)}</span>
       </section>
 

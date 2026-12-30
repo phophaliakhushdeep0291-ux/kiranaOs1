@@ -1,3 +1,4 @@
+import { knownMarginPct } from "@/features/core/finance/profit-confidence";
 import { allocateAmountByWeights } from "@/lib/gst";
 import { roundMoney } from "@/lib/money";
 import { purchaseRowSize, purchaseSizesDiffer, type PurchaseRowSize } from "@/features/core/purchases/purchase-size";
@@ -77,7 +78,10 @@ export interface ProfitByProductRow {
   revenue: number;
   cost: number;
   profit: number;
+  /** Margin on the sales whose cost is known; 0 when none of them is. */
   marginPct: number;
+  /** Sales with no cost price behind them, booked wholly as profit. */
+  uncostedRevenue: number;
 }
 
 export interface CollectionBreakdown {
@@ -135,7 +139,11 @@ export interface FinancialAggregationSnapshot {
   date: string;
   revenueToday: number;
   profitToday: number;
+  /** Margin on the sales whose cost is known; 0 when none of them is. */
   grossMarginPct: number;
+  /** Sales of items with no cost price, and how many different items they were. */
+  uncostedRevenueToday: number;
+  uncostedProductsToday: number;
   discountToday: number;
   cashSalesToday: number;
   upiSalesToday: number;
@@ -805,12 +813,16 @@ function calculateProfitByProduct(
         cost: 0,
         profit: 0,
         marginPct: 0,
+        uncostedRevenue: 0,
       };
       existing.quantity = Math.round((existing.quantity + quantity) * 1000) / 1000;
       existing.revenue = roundMoney(existing.revenue + revenue);
       existing.cost = roundMoney(existing.cost + cost);
       existing.profit = roundMoney(existing.profit + profit);
-      existing.marginPct = existing.revenue > 0 ? Math.round((existing.profit / existing.revenue) * 100) : 0;
+      // Only a sale can be missing its cost. A return is stored with the cost of
+      // the sale it reverses, and a free item earned nothing to misreport.
+      if (rawCost === 0 && revenue > 0) existing.uncostedRevenue = roundMoney(existing.uncostedRevenue + revenue);
+      existing.marginPct = Math.round(knownMarginPct({ sales: existing.revenue, profit: existing.profit, uncostedRevenue: existing.uncostedRevenue }) ?? 0);
       rows.set(productId, existing);
     }
   }
@@ -1143,6 +1155,8 @@ export function createFinancialAggregator(input: FinancialAggregationInput) {
     const udharSalesToday = roundMoney(revenueBreakdown.reduce((sum, row) => sum + row.udhar, 0));
     const profitByProduct = calculateProfitByProduct(todayBills, profitLookup);
     const profitToday = calculateTotalBillProfit(todayBills, profitLookup);
+    const uncostedRows = profitByProduct.filter((row) => row.uncostedRevenue > 0);
+    const uncostedRevenueToday = roundMoney(uncostedRows.reduce((sum, row) => sum + row.uncostedRevenue, 0));
     const oldUdhar = calculateOldUdharRecovery(recoveryPayments, ledger, todayBills, inRange, billPayments, saleBillIds, paymentsByIdentity);
     const totalCashCollectedToday = roundMoney(cashSalesToday + oldUdhar.cash);
     const totalUpiCollectedToday = roundMoney(upiSalesToday + oldUdhar.upi);
@@ -1234,7 +1248,9 @@ export function createFinancialAggregator(input: FinancialAggregationInput) {
       date,
       revenueToday,
       profitToday: roundMoney(profitToday),
-      grossMarginPct: revenueToday > 0 ? Math.round((profitToday / revenueToday) * 100) : 0,
+      grossMarginPct: Math.round(knownMarginPct({ sales: revenueToday, profit: profitToday, uncostedRevenue: uncostedRevenueToday }) ?? 0),
+      uncostedRevenueToday,
+      uncostedProductsToday: uncostedRows.length,
       discountToday,
       cashSalesToday,
       upiSalesToday,

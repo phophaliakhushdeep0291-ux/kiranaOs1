@@ -1,3 +1,5 @@
+import { MissingCostNote } from "@/features/core/finance/components/MissingCostNote";
+import { profitIsUnknown } from "@/features/core/finance/profit-confidence";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { formatMoney } from "@/lib/money";
@@ -277,7 +279,10 @@ export default function ReportsPage() {
   const previous = snapshot?.previousSelected;
   const expenseTotal = expenseLedger ? reportExpenseTotal(expenses) : undefined;
   const previousExpenseTotal = reportExpenseTotal(priorExpenses);
-  const netProfit = expenseTotal == null ? undefined : (selected?.profitEstimate ?? 0) - expenseTotal;
+  // No figure at all when nothing sold has a cost price: every rupee of sales
+  // would otherwise be shown as profit.
+  const profitEstimate = selected && profitIsUnknown(selected) ? undefined : selected?.profitEstimate ?? 0;
+  const netProfit = expenseTotal == null || profitEstimate == null ? undefined : profitEstimate - expenseTotal;
   const previousNetProfit = (previous?.profitEstimate ?? 0) - previousExpenseTotal;
 
   // Tender split of the period's SALES, so the slices reconcile to Total Sales.
@@ -417,7 +422,7 @@ export default function ReportsPage() {
     {
       id: "profit",
       label: "Profit (Est.)",
-      value: selected?.profitEstimate ?? 0,
+      value: profitEstimate,
       previous: previous?.profitEstimate ?? 0,
       icon: <CircleDollarSign size={16} />,
       color: "#16ad52",
@@ -522,8 +527,8 @@ export default function ReportsPage() {
           cash={snapshot?.paymentBreakdown.cashIn ?? 0}
           upi={snapshot?.paymentBreakdown.upiIn ?? 0}
           bank={snapshot?.paymentBreakdown.bankIn ?? 0}
-          profit={selected?.profitEstimate ?? 0}
-          netProfit={netProfit ?? 0}
+          profit={profitEstimate}
+          netProfit={netProfit}
           canViewProfit={canViewProfit}
           expenses={expenseTotal ?? 0}
           udhar={snapshot?.pendingUdhar ?? 0}
@@ -537,6 +542,8 @@ export default function ReportsPage() {
           ))}
         </section>
       ) : null}
+
+      {canViewProfit ? <MissingCostNote products={selected?.uncostedProducts ?? 0} revenue={selected?.uncostedRevenue ?? 0} /> : null}
 
       <section className="grid items-stretch gap-4 xl:grid-cols-3 2xl:grid-cols-[1.05fr_1.05fr_1.12fr]">
         <Panel title="Sales Trend" info action={<PeriodPill value={period} onChange={applyPeriod} />}>
@@ -597,7 +604,7 @@ export default function ReportsPage() {
               title={row.name}
               subtitle={reportCategoryLabel(row.category, t)}
               value={fmt(row.revenue)}
-              meta={`${row.quantitySold.toLocaleString("en-IN")} qty • ${row.marginPct.toFixed(1)}% margin`}
+              meta={`${row.quantitySold.toLocaleString("en-IN")} qty${canViewProfit ? ` • ${row.uncostedRevenue > 0 ? t("finance.costNotSet") : `${row.marginPct.toFixed(1)}% margin`}` : ""}`}
             />
           ))}
         </MobileReportList>
@@ -652,7 +659,7 @@ export default function ReportsPage() {
 
       <section className="hidden items-start gap-4 md:grid xl:grid-cols-3">
         <DenseTable title={t(tradeProfile.topItemsKey)} action="View all" actionHref="/products" headers={["Product", "Category", "Qty Sold", "Sales (₹)", ...(canViewProfit ? ["Margin (%)"] : [])]} loading={loading} empty={!snapshot?.topProducts.length}>
-          {snapshot?.topProducts.slice(0, 5).map((row) => <tr key={row.productId}><Td strong>{row.name}</Td><Td>{reportCategoryLabel(row.category, t)}</Td><Td right>{row.quantitySold}</Td><Td right strong>{fmt(row.revenue)}</Td>{canViewProfit ? <Td right>{row.marginPct.toFixed(1)}%</Td> : null}</tr>)}
+          {snapshot?.topProducts.slice(0, 5).map((row) => <tr key={row.productId}><Td strong>{row.name}</Td><Td>{reportCategoryLabel(row.category, t)}</Td><Td right>{row.quantitySold}</Td><Td right strong>{fmt(row.revenue)}</Td>{canViewProfit ? <Td right>{row.uncostedRevenue > 0 ? t("finance.costNotSet") : `${row.marginPct.toFixed(1)}%`}</Td> : null}</tr>)}
           {snapshot?.topProducts.length ? <tr className="font-bold"><Td>Total</Td><Td /><Td right>—</Td><Td right>{fmt(snapshot.topProducts.reduce((sum, row) => sum + row.revenue, 0))}</Td>{canViewProfit ? <Td /> : null}</tr> : null}
         </DenseTable>
 
@@ -804,8 +811,8 @@ function MobileReportsOverview({
   cash: number;
   upi: number;
   bank: number;
-  profit: number;
-  netProfit: number;
+  profit: number | undefined;
+  netProfit: number | undefined;
   canViewProfit: boolean;
   expenses: number;
   udhar: number;
@@ -863,7 +870,7 @@ function MobileTenderStat({ label, value }: { label: string; value: number }) {
   );
 }
 
-function MobilePulseTile({ label, value, detail, icon, tone }: { label: string; value: number; detail: string; icon: ReactNode; tone: "emerald" | "blue" | "amber" | "rose" }) {
+function MobilePulseTile({ label, value, detail, icon, tone }: { label: string; value: number | undefined; detail: string; icon: ReactNode; tone: "emerald" | "blue" | "amber" | "rose" }) {
   const tones = {
     emerald: "border-emerald-100 bg-[#f0fdf4] text-emerald-700",
     blue: "border-blue-100 bg-[#eff6ff] text-blue-700",

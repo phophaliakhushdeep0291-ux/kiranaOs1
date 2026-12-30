@@ -1,3 +1,4 @@
+import { CustomerInvite } from "./components/CustomerInvite";
 import { useDataExport } from "@/features/core/reports/DataExportProvider";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearch } from "wouter";
@@ -447,6 +448,7 @@ export default function CustomersPage() {
   const [deleteTarget, setDeleteTarget] = useState<CustomerWithLedger | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"ledger" | "transactions" | "payments" | "notes">("ledger");
+  const [showAccountSummary, setShowAccountSummary] = useState(false);
   const [showKpiCharts, setShowKpiCharts] = useState(() =>
     typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches,
   );
@@ -1011,6 +1013,7 @@ export default function CustomersPage() {
             <DropdownMenuContent align="end" className="w-44"><DropdownMenuItem onClick={() => setFilter("all")}>{t("customers.filter.all")}</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("udhar")}>{t("customers.filter.withBalance")}</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("due")}>{t("customers.list.overdue")}</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("cleared")}>{t("customers.list.cleared")}</DropdownMenuItem></DropdownMenuContent>
           </DropdownMenu>
           <Button variant="outline" onClick={() => requestExport({ reportType: "customers", format: "csv" }, exportCustomers)} className="hidden h-11 gap-2 rounded-[10px] border-[#dfe7f2] px-3.5 text-[11px] font-bold lg:inline-flex"><Download size={16} />{t("customers.export")}</Button>
+          <CustomerInvite customers={dedupedCustomers} className="col-span-2 w-full lg:w-auto" />
           <Button variant="outline" onClick={() => openPayment()} className="h-12 w-full gap-2 rounded-[14px] border-[var(--brand-border)] bg-[var(--brand-softer)] px-3 text-[11px] font-bold text-[var(--brand)] hover:bg-[var(--brand-soft)] lg:h-11 lg:w-auto lg:rounded-[10px]"><Wallet size={16} />{t("customers.collectPayment")}</Button>
           <Button onClick={openCreate} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-[#174ea6] px-3 text-[11px] font-bold text-white shadow-[0_8px_18px_rgba(23,78,166,0.2)] hover:bg-[#123f86] lg:h-11 lg:w-auto lg:rounded-[10px] lg:px-[18px]"><Plus size={16} className="shrink-0" /><span>{t("customers.list.addCustomer")}</span></Button>
         </div>
@@ -1028,7 +1031,18 @@ export default function CustomersPage() {
 
       <TradeFocusStrip titleKey="customers.trade.title" focusKey={tradeProfile.focusKey} links={tradeProfile.links} />
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" aria-label={t("customers.accountSummary")}>
+      <button
+        type="button"
+        aria-expanded={showAccountSummary}
+        aria-controls="customer-summary"
+        className="flex min-h-11 w-full items-center gap-2 rounded-xl border bg-card px-3 text-left text-xs font-semibold lg:hidden"
+        onClick={() => setShowAccountSummary((open) => !open)}
+      >
+        {t("customers.accountSummary")}
+        <span className="ml-auto text-right">{t("customers.trade.outstanding", { credit: creditWord })} {fmtMoney(totals.totalUdhar)}</span>
+        <ChevronRight size={16} className={cn("shrink-0", showAccountSummary && "rotate-90")} />
+      </button>
+      <section id="customer-summary" className={cn("grid-cols-2 gap-3 lg:grid lg:grid-cols-4 lg:gap-4", showAccountSummary ? "grid" : "hidden")} aria-label={t("customers.accountSummary")}>
         <CustomerMetricCard showChart={showKpiCharts} label={t("customers.stat.total")} value={String(totals.customers)} change={metricChanges.customers} color="var(--brand)" icon={<Users size={18} />} iconClass="bg-[var(--brand-soft)] text-[var(--brand)]" spark={metricSparks.customers} />
         <CustomerMetricCard showChart={showKpiCharts} label={t("customers.trade.outstanding", { credit: creditWord })} value={fmtMoney(totals.totalUdhar)} change={metricChanges.outstanding} color="#20b75a" icon={<Wallet size={18} />} iconClass="bg-[#eaf9ef] text-[#20a951]" spark={metricSparks.outstanding} />
         <CustomerMetricCard showChart={showKpiCharts} label={t("customers.stat.overdueAmount")} value={fmtMoney(overdueAmount)} change={metricChanges.overdue} color="#f59b0b" icon={<CalendarDays size={18} />} iconClass="bg-[#fff3e5] text-[#f08b00]" spark={metricSparks.overdue} />
@@ -1774,6 +1788,7 @@ function CustomerPaymentWorkspaceV3({ customer, risk, creditLimit, paymentRows, 
             <InfoMini label={t("customers.profile.lastPayment")} value={formatShortDate(customer.ledgerMetrics.lastPaymentAt)} />
           </div>
         </div>
+        <div className="px-[18px]"><CustomerInvite customer={customer} className="mb-3 w-full" /></div>
         <div className="grid grid-cols-2 border-t border-[#e8edf4] sm:grid-cols-5"><CompactSummaryV3 label={t("customers.profile.creditLimit")} value={creditLimit > 0 ? fmtMoney(creditLimit) : t("products.import.notSet")} /><CompactSummaryV3 label={t("customers.stat.totalPurchases")} value={fmtMoney(outstanding + paid)} /><CompactSummaryV3 label={t("customers.stat.totalPaid")} value={fmtMoney(paid)} /><CompactSummaryV3 label={t("customers.outstanding")} value={fmtMoney(outstanding)} danger /><CompactSummaryV3 label={t("customers.overdueDays")} value={`${overdueDays} Days`} danger={overdueDays > 0} /></div>
       </article>
 

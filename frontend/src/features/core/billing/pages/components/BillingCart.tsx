@@ -6,7 +6,7 @@ import { cartItemGross, cartItemLineDiscount, cartItemNet, productMinSellingPric
 import { addonUnitPrice, cartItemKey, type CartItem } from "../billing-types";
 import { BatchPicker } from "./BatchPicker";
 import type { SellableBatch } from "@/features/core/inventory/inventory-lots-api";
-import { getProductEmoji, productPlaceholderColor } from "./BillingSearch";
+import { productInitials, productPlaceholderColor } from "./BillingSearch";
 import { isScaleBillingUnit } from "@/features/core/hardware/local-hardware-bridge";
 import { useAppLanguage } from "@/features/core/settings/i18n";
 import { useShopBillingWords } from "@/features/core/settings/shop-billing";
@@ -93,6 +93,7 @@ function CartRow({
   onRemoveItem: (id: string) => void;
 }) {
   const { t } = useAppLanguage();
+  const [editingNote, setEditingNote] = useState(false);
   const [editingRate, setEditingRate] = useState(false);
   const [rateDraft, setRateDraft] = useState<string>(String(item.rate));
   const rateInputRef = useRef<HTMLInputElement | null>(null);
@@ -107,7 +108,7 @@ function CartRow({
     productMinSellingPrice(item.product) > 0 &&
     item.rate < productMinSellingPrice(item.product);
   const color = productPlaceholderColor(item.product.name);
-  const emoji = getProductEmoji(item.product.name, item.product.category);
+  const initials = productInitials(item.product.name);
   const sellingUnits = (item.product.sellingUnits ?? []).filter((unit) => unit.isActive !== false);
   const lineKey = cartItemKey(item);
   const guestLocked = Boolean(item.guestSnapshot || item.guestOrderId || item.guestOrderLineId);
@@ -173,11 +174,11 @@ function CartRow({
   return (
     <div
       data-testid={`cart-item-${item.product.id}`}
-      className="grid grid-cols-[34px_minmax(0,1fr)_44px] items-start gap-x-2 gap-y-3 border-b border-[#edf1f6] px-2.5 py-3 last:border-b-0 @[28rem]:grid-cols-[34px_minmax(0,1fr)_134px_60px_44px] @[28rem]:items-center @[28rem]:gap-[9px]"
+      className="grid grid-cols-[34px_minmax(0,1fr)_44px] items-start gap-x-2 gap-y-1 border-b border-[#edf1f6] px-2.5 py-3 last:border-b-0 @[28rem]:grid-cols-[34px_minmax(0,1fr)_134px_60px_44px] @[28rem]:items-center @[28rem]:gap-[9px]"
     >
       {/* Thumbnail */}
       <div className={`col-start-1 row-start-1 grid h-[34px] w-[34px] shrink-0 place-items-center overflow-hidden rounded-[7px] text-lg @[28rem]:col-auto @[28rem]:row-auto ${color}`}>
-        {item.product.imageUrl ? <img src={item.product.imageUrl} alt="" className="h-full w-full object-contain" /> : emoji}
+        {item.product.imageUrl ? <img src={item.product.imageUrl} alt="" className="h-full w-full object-contain" /> : initials}
       </div>
 
       {/* Name + editable rate */}
@@ -201,13 +202,13 @@ function CartRow({
             disabled={guestLocked}
             value={item.sellingUnit?.unitCode ?? sellingUnits.find((unit) => unit.isDefault)?.unitCode ?? sellingUnits[0]?.unitCode}
             onChange={(event) => onUpdateUnit(lineKey, event.target.value)}
-            className="mt-1 h-11 max-w-full rounded-md border border-[#dfe8f5] bg-white px-1.5 text-[10px] font-bold text-[#585E76] outline-none focus:border-[var(--brand)]"
+            className="mt-1 h-11 max-w-full mr-2 rounded-md border border-[#dfe8f5] bg-white px-1.5 text-[10px] font-bold text-[#585E76] outline-none focus:border-[var(--brand)]"
           >
             {sellingUnits.map((unit) => <option key={unit.unitCode} value={unit.unitCode}>{t("billing.cart.unitOption", { name: unit.name, price: Number(unit.defaultPrice).toLocaleString("en-IN") })}</option>)}
           </select>
         ) : item.sellingUnit ? (
           <p className="mt-1 inline-flex max-w-full items-center rounded-md border border-[#dfe8f5] bg-[var(--brand-softer)] px-1.5 py-1 text-[10px] font-bold text-[#585E76]">
-            {t("billing.cart.pack", { name: item.sellingUnit.name })}
+            {t(item.sellingUnit.variantValue1 ? "billing.cart.size" : "billing.cart.pack", { name: item.sellingUnit.name })}
           </p>
         ) : null}
         {canReadScale ? (
@@ -265,6 +266,7 @@ function CartRow({
             <Pencil size={10} className="text-[#9aa7bd] group-hover:text-[var(--brand)]" aria-hidden="true" />
           </button>
         )}
+        <div className="flex flex-wrap items-center gap-x-2">
         {editingDiscount ? (
           <div className="mt-1 inline-flex h-11 items-center gap-0.5 rounded-[7px] border border-[var(--brand)] bg-white px-1.5 shadow-sm ring-2 ring-[var(--brand)]/15">
             <span className="text-[11px] font-bold text-[#98917F]">−₹</span>
@@ -308,7 +310,14 @@ function CartRow({
             {t("billing.cart.lineOff")}
           </button>
         )}
-        <input
+        {!editingNote && !item.note && !guestLocked && (
+          <button type="button" className="min-h-11 px-1 text-[11px] font-bold text-[var(--brand)]"
+            onClick={() => setEditingNote(true)}>{t("billing.cart.notePlaceholder")}</button>
+        )}
+        </div>
+        {(editingNote || item.note) && <input
+          autoFocus={editingNote}
+          onBlur={() => setEditingNote(false)}
           data-testid={`line-note-input-${item.product.id}`}
           maxLength={200}
           value={item.note ?? ""}
@@ -317,7 +326,7 @@ function CartRow({
           placeholder={t("billing.cart.notePlaceholder")}
           aria-label={t("billing.cart.noteFor", { name: item.product.name })}
           className="mt-1 h-11 w-full max-w-[220px] rounded-md border border-transparent bg-transparent px-1.5 text-[10px] font-semibold text-[#9a6b00] placeholder:text-[#9aa7bd] hover:bg-[#fff8e6] focus:border-[var(--brand)] focus:bg-white focus:outline-none"
-        />
+        />}
         {/* Batch-tracked goods only. A custom line has no product to draw batches from. */}
         {item.product.batchTrackingEnabled && !item.isCustom ? (
           <BatchPicker

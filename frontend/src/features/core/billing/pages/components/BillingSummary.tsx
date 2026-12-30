@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type MouseEvent as ReactMouseEvent, type RefObject, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type MouseEvent as ReactMouseEvent, type RefObject, type SetStateAction } from "react";
 import type { SellableBatch } from "@/features/core/inventory/inventory-lots-api";
 import { billNumberLabel } from "@/features/core/billing/bill-number";
 import { Button } from "@/components/ui/button";
 import { Input, useMoneyDraft, useNumericDraft } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BillInputBillType, type Customer } from "@/lib/api/client";
+import { BillInputBillType, BillPaymentMode, type Customer } from "@/lib/api/client";
 import {
   CheckCircle,
   Award,
@@ -23,7 +23,7 @@ import { clampAmount } from "../billing-calculations";
 import { applyOffer } from "@/features/core/offers/api";
 import type { BillTypeSelection, CartItem, PaymentSelection } from "../billing-types";
 import { BillingCart } from "./BillingCart";
-import { BillingPaymentPanel } from "./BillingPaymentPanel";
+import { BillingPaymentPanel, PrimaryTenders } from "./BillingPaymentPanel";
 import { useAppLanguage } from "@/features/core/settings/i18n";
 import { useShopBillingWords } from "@/features/core/settings/shop-billing";
 import { ACTIVITY_EVENTS, trackEvent, usePersonalization } from "@/lib/activity";
@@ -282,6 +282,8 @@ export function BillingSummary({
   // most float to the top of the list. Ordering only — every customer is still
   // in the list, in the same alphabetical order underneath.
   const personalization = usePersonalization();
+  const paymentDetails = useRef<HTMLDivElement>(null);
+  const customerDetails = useRef<HTMLDivElement>(null);
   const orderedCustomers = useMemo(() => {
     const ranks = new Map((personalization.data?.frequentCustomers ?? []).map((row, index) => [row.key, index]));
     if (ranks.size === 0) return customers;
@@ -351,7 +353,7 @@ export function BillingSummary({
     const onAction = (event: Event) => {
       const action = (event as CustomEvent<{ action?: string }>).detail?.action;
       if (action === "discount") setEditingDiscount(true);
-      if (action === "coupon") setCouponExpanded(true);
+      if (action === "coupon") { setShowSaleExtras(true); setCouponExpanded(true); }
       if (action === "customer") {
         setShowCustomerOptions(true);
         window.setTimeout(() => customerNameInputRef.current?.focus(), 0);
@@ -450,7 +452,7 @@ export function BillingSummary({
           </div>
 
           {(showCustomerOptions || needsOptionsVisible) && (
-            <div className="space-y-2 rounded-[10px] border border-[#e3eaf3] bg-[#FAF7F0] p-3">
+            <div ref={customerDetails} className="space-y-2 rounded-[10px] border border-[#e3eaf3] bg-[#FAF7F0] p-3">
               <div className="flex items-center gap-3">
                 <span className="shrink-0 text-xs font-semibold text-[#6B6455]">{t("billing.summary.billType")}</span>
                 <Select value={billType} onValueChange={(v) => setBillType(v as BillTypeSelection)}>
@@ -483,7 +485,7 @@ export function BillingSummary({
                       }
                     }}
                   >
-                    <SelectTrigger data-testid="select-customer" aria-label={t("billing.summary.customerFallback")} className="h-9 text-sm">
+                    <SelectTrigger data-testid="select-customer" aria-label={t("billing.summary.customerFallback")} className="h-11 text-sm">
                       <SelectValue placeholder={t("billing.summary.walkInOption")} />
                     </SelectTrigger>
                     <SelectContent>
@@ -503,7 +505,7 @@ export function BillingSummary({
                       ref={customerNameInputRef}
                       data-testid="input-customer-name"
                       aria-label={t("billing.summary.namePlaceholder", { credit: words.credit })}
-                      className="h-9 text-sm"
+                      className="h-11 text-sm"
                       placeholder={t("billing.summary.namePlaceholder", { credit: words.credit })}
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
@@ -511,7 +513,7 @@ export function BillingSummary({
                     <Input
                       data-testid="input-customer-mobile"
                       aria-label={t("billing.summary.mobilePlaceholder")}
-                      className="h-9 text-sm"
+                      className="h-11 text-sm"
                       inputMode="numeric"
                       placeholder={t("billing.summary.mobilePlaceholder")}
                       value={customerMobile}
@@ -728,6 +730,7 @@ export function BillingSummary({
           </> : null}
 
           {/* Payment panel */}
+          <div ref={paymentDetails} />
           <BillingPaymentPanel
             billType={billType}
             paymentMode={paymentMode}
@@ -796,6 +799,19 @@ export function BillingSummary({
             it unblocks, so the counter is not hunting for it after a refusal. */}
         {tradeSlots}
 
+        {cart.length > 0 && billType !== BillInputBillType.udhar_entry && (
+          <PrimaryTenders
+            paymentMode={paymentMode}
+            setPaymentMode={(mode) => {
+              setPaymentMode(mode);
+              const chooseCustomer = mode === BillPaymentMode.credit && !hasCreditCustomerIdentity;
+              if (chooseCustomer) setShowCustomerOptions(true);
+              // Show the missing choice without raising the phone keyboard over the saved customer list.
+              const target = chooseCustomer ? customerDetails : paymentDetails;
+              requestAnimationFrame(() => target.current?.scrollIntoView({ block: "start" }));
+            }}
+          />
+        )}
         {/* Save Bill button — 54px blue gradient */}
         <Button
           data-testid="button-confirm-bill"
@@ -824,7 +840,7 @@ export function BillingSummary({
         </Button>
 
         {cart.length > 0 ? (
-          <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <div className="@container mt-2 grid grid-cols-3 items-center gap-1">
             <SecBtn testId="button-save-as-estimate" onClick={onSaveEstimate} disabled={confirmBillPending} icon={<FileText size={13} />} label={t("billing.summary.saveEstimate")} />
             <SecBtn
               testId="button-hold-bill"
@@ -834,26 +850,22 @@ export function BillingSummary({
               label={holdBillPending ? t("billing.summary.holding") : t("billing.summary.hold")}
               shortcut="F9"
             />
+            <button
+              data-testid="button-clear-cart"
+              onClick={onClearCart}
+              className="mt-1 min-h-11 w-full self-center rounded-lg py-1.5 text-xs font-medium text-[#6B6455] hover:bg-red-50 hover:text-red-600"
+            >
+              {t("billing.summary.clearCart")}
+            </button>
           </div>
         ) : hasLastPrintableBill ? (
-          <div className="mt-2 grid grid-cols-2 gap-1.5" aria-label={t("chrome.savedBillActions")}>
+          <div className="@container mt-2 grid grid-cols-2 gap-1.5" aria-label={t("chrome.savedBillActions")}>
             <SecBtn onClick={onPrintBill} icon={<Printer size={13} />} label={t("billing.summary.print")} />
             <SecBtn primary onClick={onSharePdf} icon={<Smartphone size={13} />} label={t("billing.summary.whatsapp")} />
           </div>
         ) : null}
 
-        {cart.length > 0 && (
-          <button
-            data-testid="button-clear-cart"
-            onClick={onClearCart}
-            className="mt-1 min-h-11 w-full rounded-lg py-1.5 text-xs font-medium text-[#6B6455] hover:bg-red-50 hover:text-red-600"
-          >
-            {t("billing.summary.clearCart")}
-          </button>
-        )}
-
-        {/* Keyboard shortcuts — 5 buttons */}
-        <div className="mt-2 hidden grid-cols-5 gap-1.5 border-t border-[#edf1f6] pt-2.5 sm:grid">
+        {cart.length === 0 && <div className="mt-2 hidden grid-cols-5 gap-1.5 border-t border-[#edf1f6] pt-2.5 sm:grid">
           {[
             { key: "F2", label: t("billing.summary.shortcutSearch") },
             { key: "F4", label: t("billing.summary.shortcutDiscount") },
@@ -868,7 +880,7 @@ export function BillingSummary({
               <span className="text-[10px] font-bold text-[#5d6f8d]">{label}</span>
             </div>
           ))}
-        </div>
+        </div>}
       </div>
     </div>
   );
@@ -896,9 +908,9 @@ function SecBtn({
       data-testid={testId}
       onClick={onClick}
       disabled={disabled}
-      className={primary ? "flex min-h-11 flex-col items-center gap-1 rounded-[9px] border border-[#15803d] bg-[#16a34a] py-2 text-xs font-bold text-white transition-colors hover:bg-[#15803d] disabled:pointer-events-none disabled:opacity-40" : "flex min-h-11 flex-col items-center gap-1 rounded-[9px] border border-[#e2eaf5] bg-white py-2 text-xs font-bold text-[#3D4354] transition-colors hover:bg-[#FAF7F0] disabled:pointer-events-none disabled:opacity-40"}
+      className={primary ? "flex min-h-11 items-center justify-center gap-1 rounded-[9px] border border-[#15803d] bg-[#16a34a] py-2 text-xs font-bold text-white transition-colors hover:bg-[#15803d] disabled:pointer-events-none disabled:opacity-40" : "flex min-h-11 items-center justify-center gap-1 rounded-[9px] border border-[#e2eaf5] bg-white py-2 text-xs font-bold text-[#3D4354] transition-colors hover:bg-[#FAF7F0] disabled:pointer-events-none disabled:opacity-40"}
     >
-      {icon}
+      <span className="hidden @[24rem]:inline">{icon}</span>
       <span>{label}</span>
       {shortcut && <span className="hidden text-[9px] text-[#6B6455] sm:inline">{shortcut}</span>}
     </button>

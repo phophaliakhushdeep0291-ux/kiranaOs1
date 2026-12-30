@@ -9,12 +9,13 @@
 //
 // It exists for the tests and for tooling — the things that need to see the
 // whole catalogue at once and do not care what it costs to download.
+import { publicOrderEn } from "./public-order";
 import { EN_CRITICAL_MODULES, englishCriticalTranslations } from "./english-critical";
 import { EN_CLOUD_MODULES, englishCloudTranslations } from "./english-cloud";
 import { EN_DEFERRED_MODULES, englishDeferredTranslations } from "./english-deferred";
 
-/** Every English string, all three tiers. Not for shell code. */
-export const englishTranslations = { ...englishCriticalTranslations, ...englishDeferredTranslations, ...englishCloudTranslations };
+/** Every English string, including public order pages. Not for shell code. */
+export const englishTranslations = { ...englishCriticalTranslations, ...englishDeferredTranslations, ...englishCloudTranslations, ...publicOrderEn };
 
 /**
  * The same modules as HI_MODULES in hindi.ts, keyed identically. The completeness
@@ -25,4 +26,5 @@ export const EN_MODULES = {
   ...EN_CRITICAL_MODULES,
   ...EN_DEFERRED_MODULES,
   ...EN_CLOUD_MODULES,
+  publicOrder: publicOrderEn,
 } as const;

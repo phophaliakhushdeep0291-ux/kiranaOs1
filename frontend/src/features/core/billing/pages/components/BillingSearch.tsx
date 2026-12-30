@@ -48,39 +48,10 @@ export function productPlaceholderColor(name: string): string {
   return PLACEHOLDER_COLORS[hash % PLACEHOLDER_COLORS.length];
 }
 
-export function getProductEmoji(name: string, category?: string | null): string {
-  const t = ((category ?? "") + " " + name).toLowerCase();
-  if (t.match(/atta|flour|wheat|aashirvaad|pillsbury/)) return "🌾";
-  if (t.match(/rice|basmati|india gate/)) return "🍚";
-  if (t.match(/oil|ghee|dalda|vanaspati|sunlite|fortune/)) return "🫙";
-  if (t.match(/salt|namak|iodiz/)) return "🧂";
-  if (t.match(/sugar|chini/)) return "🍬";
-  if (t.match(/dal|pulse|lentil|chana|moong|toor|masoor/)) return "🫘";
-  if (t.match(/tea|chai|brooke|red label/)) return "🍵";
-  if (t.match(/coffee|nescafe|bru/)) return "☕";
-  if (t.match(/milk|doodh|butter|cream|curd|dahi|cheese|paneer|lassi|dairy/)) return "🥛";
-  if (t.match(/biscuit|parle|marie|bourbon|cookie|hide.seek/)) return "🍪";
-  if (t.match(/chips|lays|kurkure|namkeen|snack|bhuja|wafer|bingo/)) return "🍟";
-  if (t.match(/chocolate|cadbury|kitkat|five star|dairy milk/)) return "🍫";
-  if (t.match(/juice|frooti|maaza|slice|tropicana|real juice/)) return "🥤";
-  if (t.match(/water|bisleri|kinley|aquafina/)) return "💧";
-  if (t.match(/cola|pepsi|coke|sprite|7up|soda|soft drink/)) return "🥤";
-  if (t.match(/masala|spice|jeera|turmeric|haldi|chilli|mirch|garam|cardamom|coriander/)) return "🌶️";
-  if (t.match(/soap|dove|lux|lifebuoy|dettol|bath bar/)) return "🧼";
-  if (t.match(/shampoo|pantene|head.shoulders|sunsilk/)) return "🧴";
-  if (t.match(/toothpaste|colgate|pepsodent|closeup|oral/)) return "🪥";
-  if (t.match(/detergent|washing|surf|ariel|tide|rin powder|nirma/)) return "🫧";
-  if (t.match(/floor|phenyl|lizol|colin|wiper|mop/)) return "🧹";
-  if (t.match(/bread|roti|pav|bun|toast/)) return "🍞";
-  if (t.match(/egg|anda/)) return "🥚";
-  if (t.match(/noodle|maggi|yippee/)) return "🍜";
-  if (t.match(/sauce|ketchup/)) return "🍅";
-  if (t.match(/honey|jam|jelly|spread/)) return "🍯";
-  if (t.match(/horlicks|bournvita|complan|health drink/)) return "💪";
-  if (t.match(/sanitizer|handwash|hand wash/)) return "🤲";
-  if (t.match(/candle|agarbatti|incense/)) return "🕯️";
-  if (t.match(/match|lighter/)) return "🔥";
-  return "📦";
+// Never guess a product photo from a substring ("floral" matched "oral").
+export function productInitials(name: string): string {
+  const letters = name.match(/(?:^|\s)[\p{L}\p{N}]\p{M}*/gu);
+  return letters?.slice(0, 2).map(letter => letter.trim()).join("").toUpperCase() || "·";
 }
 
 const CATEGORY_LIMIT = 8;
@@ -608,7 +579,7 @@ export function BillingSearch({
                         className={`${RECENT_TILE_VISIBILITY[index]} min-w-[104px] items-center gap-2 rounded-lg border border-transparent bg-white px-2 py-1.5 shadow-[0_2px_6px_rgba(15,23,42,0.04)] transition-all hover:border-[var(--brand-border)]`}
                       >
                         <span className={`grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[7px] text-lg ${color}`}>
-                          {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-full w-full object-contain" /> : getProductEmoji(p.name, p.category)}
+                          {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-full w-full object-contain" /> : productInitials(p.name)}
                         </span>
                         <div className="min-w-0 text-left">
                           <p className="max-w-[120px] truncate text-[11px] font-extrabold leading-[1.15] text-[#3D4354]">
@@ -665,7 +636,7 @@ export function BillingSearch({
                     onClick={() => addProduct(p)}
                     className="flex items-center gap-1.5 rounded-full border border-[#dce6f6] bg-[var(--brand-softer)] px-3 py-1.5 text-[11px] font-bold text-[#3D4354] transition-colors hover:border-[var(--brand-border)] hover:bg-[var(--brand-soft)]"
                   >
-                    <span aria-hidden="true">{getProductEmoji(p.name, p.category)}</span>
+                    <span aria-hidden="true">{productInitials(p.name)}</span>
                     <span className="max-w-[140px] truncate">{p.name}</span>
                     <span className="text-[#6B6455]">+</span>
                   </button>
@@ -837,7 +808,7 @@ export function BillingSearch({
                       <span className={`grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-[8px] text-lg ${productPlaceholderColor(product.name)}`}>
                         {product.imageUrl
                           ? <img src={product.imageUrl} alt="" className="h-full w-full object-contain" />
-                          : getProductEmoji(product.name, product.category)}
+                          : productInitials(product.name)}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13px] font-extrabold text-[#3D4354]">{product.name}</span>
@@ -1058,7 +1029,7 @@ export function BillingSearch({
   );
 }
 
-/* ─── Product card — spec: 176px height, absolute price + add button ─── */
+/* ─── Product card — absolute price + add button ─── */
 // `t` arrives as a prop rather than from the context: this renders once per tile in the
 // product grid, and the page above it already holds the translator.
 export function ProductCard({ product, onAdd, trending = false, t }: { product: Product; onAdd: () => void; trending?: boolean; t: Translate }) {
@@ -1067,20 +1038,21 @@ export function ProductCard({ product, onAdd, trending = false, t }: { product: 
   const price = productTilePrice(product, defaultUnit, defaultUnit);
   const unit = defaultUnit?.name ?? product.rateUnit ?? product.displayUnit ?? "pc";
   const stock = product.stockBaseQty ?? 0;
-  const emoji = getProductEmoji(product.name, product.category);
+  const initials = productInitials(product.name);
 
-  const priceLabel = price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const priceLabel = price.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(price) ? 0 : 2, maximumFractionDigits: 2 });
   const subtitle = unit;
 
   return (
     <button
       data-testid={`product-card-${product.id}`}
       onClick={onAdd}
-      className="group relative h-[176px] overflow-hidden rounded-[10px] border border-[#e3e9f2] bg-white p-3 pb-[44px] text-left transition-all duration-150 hover:-translate-y-px hover:border-[#bcd0ff] hover:shadow-[0_9px_22px_rgba(15,23,42,0.065)]"
+      title={product.name}
+      className="group relative flex h-[158px] flex-col overflow-hidden rounded-[10px] border border-[#e3e9f2] bg-white p-2.5 pb-[36px] text-left transition-all duration-150 hover:-translate-y-px hover:border-[#bcd0ff] hover:shadow-[0_9px_22px_rgba(15,23,42,0.065)]"
     >
       {/* Image area — neutral photo placeholder */}
-      <div className="relative mb-2.5 flex h-[76px] items-center justify-center overflow-hidden rounded-[7px] bg-[#FAF8F2]">
-        {product.imageUrl ? <img src={product.imageUrl} alt="" className="h-full w-full object-contain p-1" /> : <span className="text-[40px] leading-none" aria-hidden="true">{emoji}</span>}
+      <div className={`relative mb-2 flex h-[50px] shrink-0 items-center justify-center overflow-hidden rounded-[7px] ${product.imageUrl ? "bg-white" : productPlaceholderColor(product.name)}`}>
+        {product.imageUrl ? <img src={product.imageUrl} alt="" className="h-full w-full object-contain p-1" /> : <span className="text-2xl font-extrabold tracking-tight leading-none" aria-hidden="true">{initials}</span>}
         {productTracksStock(product) && stock <= 0 ? (
           <span className="absolute bottom-1 right-1 rounded bg-red-600 px-1 py-0.5 text-[9px] font-bold text-white">{t("billing.search.stockOut")}</span>
         ) : productTracksStock(product) && stock <= 5 ? (
@@ -1100,12 +1072,12 @@ export function ProductCard({ product, onAdd, trending = false, t }: { product: 
       </div>
 
       {/* Name + size/category */}
-      <p className="line-clamp-1 text-[13px] font-extrabold leading-[1.2] text-[#3D4354]">
+      <p className="line-clamp-2 text-[13px] font-extrabold leading-[1.2] text-[#3D4354]">
         {product.name}
       </p>
-      <p className="mt-1 truncate text-[12px] font-medium text-[#687895]">{subtitle}</p>
+      <p className="mt-1 w-full truncate text-[12px] font-medium text-[#687895]">{subtitle}</p>
 
-      {/* Price — absolute bottom-left, ₹X.00 */}
+      {/* Price — absolute bottom-left */}
       <span className="absolute bottom-3 left-3 text-[15px] font-black text-[var(--brand-ink)]">
         ₹{priceLabel}
       </span>

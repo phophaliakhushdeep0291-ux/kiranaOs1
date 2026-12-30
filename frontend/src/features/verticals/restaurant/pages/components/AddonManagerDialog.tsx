@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2, Package, Plus, Settings2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { Input, useMoneyDraft, useQuantityDraft } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
@@ -37,6 +37,18 @@ function toDraft(group: MenuAddonGroup): MenuAddonGroupInput {
       sortOrder: option.sortOrder,
     })),
   };
+}
+
+// Drafts, not raw onChange: with the box showing 0, the "." of ".5" was read as an
+// empty box and redrawn as 0, so a 50 paise add-on was saved as ₹5.
+function AddonPriceInput({ value, onChange }: { value: number; onChange: (next: number) => void }) {
+  const props = useMoneyDraft(value, onChange);
+  return <Input className="mt-1" type="number" min="0" step="0.01" {...props} />;
+}
+
+function AddonQuantityInput({ value, onChange, disabled }: { value: number; onChange: (next: number) => void; disabled: boolean }) {
+  const props = useQuantityDraft(value, onChange);
+  return <Input className="mt-1" type="number" min="0.001" step="0.001" disabled={disabled} {...props} />;
 }
 
 export function AddonManagerDialog({
@@ -165,7 +177,7 @@ export function AddonManagerDialog({
               {draft.options.map((option, index) => (
                 <div key={option.id ?? `new-${index}`} className="grid gap-2 rounded-xl border bg-white p-3 sm:grid-cols-[minmax(120px,1fr)_100px_minmax(140px,1fr)_90px_auto] sm:items-end">
                   <div><Label className="text-[10px]">{t("restaurant.addons.choice")}</Label><Input className="mt-1" value={option.name} placeholder={t("restaurant.addons.choicePlaceholder")} onChange={(event) => patchOption(index, { name: event.target.value })} /></div>
-                  <div><Label className="text-[10px]">{t("restaurant.addons.addPrice")}</Label><Input className="mt-1" type="number" min="0" step="0.01" value={option.price} onChange={(event) => patchOption(index, { price: Number(event.target.value) })} /></div>
+                  <div><Label className="text-[10px]">{t("restaurant.addons.addPrice")}</Label><AddonPriceInput value={option.price} onChange={(price) => patchOption(index, { price })} /></div>
                   <div>
                     <Label className="text-[10px]">{t("restaurant.addons.usesStock")}</Label>
                     <select className="mt-1 h-11 w-full rounded-md border bg-white px-2 text-[12px]" value={option.linkedProductId ?? ""} onChange={(event) => patchOption(index, { linkedProductId: event.target.value || null })}>
@@ -173,7 +185,7 @@ export function AddonManagerDialog({
                       {sortedProducts.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
                     </select>
                   </div>
-                  <div><Label className="text-[10px]">{t("restaurant.addons.quantityUsed")}</Label><Input className="mt-1" type="number" min="0.001" step="0.001" disabled={!option.linkedProductId} value={option.linkedQtyBase ?? 1} onChange={(event) => patchOption(index, { linkedQtyBase: Number(event.target.value) })} /></div>
+                  <div><Label className="text-[10px]">{t("restaurant.addons.quantityUsed")}</Label><AddonQuantityInput disabled={!option.linkedProductId} value={option.linkedQtyBase ?? 1} onChange={(linkedQtyBase) => patchOption(index, { linkedQtyBase })} /></div>
                   <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={t("restaurant.addons.removeChoice", { choice: option.name || t("restaurant.addons.choice") })} disabled={draft.options.length === 1} onClick={() => setDraft((current) => ({ ...current, options: current.options.filter((_, row) => row !== index) }))}><Trash2 size={15} /></Button>
                 </div>
               ))}

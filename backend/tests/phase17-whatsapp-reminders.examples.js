@@ -315,7 +315,7 @@ const notificationUi = read("../frontend/src/features/core/settings/pages/Notifi
 for (const snippet of ["/reminders/status", "/reminders/templates", "/reminders/logs?limit=20", "settings.notify.historyTitle", "settings.notify.templatesFailed", "Accepted", "Delivered", "Read", "verified provider callback"]) {
   assert(notificationUi.includes(snippet), "notification UI missing real server flow: " + snippet);
 }
-const notificationCopy = read("../frontend/src/features/core/settings/translations/settings-pages.ts");
+const notificationCopy = read("../frontend/src/features/core/settings/translations/notifications.ts");
 for (const snippet of ["Actual Delivery History", "No local sample is being substituted"]) {
   assert(notificationCopy.includes(snippet), "notification translation missing truthful delivery copy: " + snippet);
 }

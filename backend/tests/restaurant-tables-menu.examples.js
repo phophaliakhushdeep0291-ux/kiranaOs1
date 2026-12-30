@@ -18,6 +18,7 @@ import { aggregateRecipeConsumption } from "../src/verticals/restaurant/recipes/
 import {
   buildPortionCodes,
   groupMenuByCourse,
+  isKitchenIngredient,
   parseTags,
   planPortionWrite,
   resolveDefaultIndex,
@@ -26,6 +27,7 @@ import {
 } from "../src/verticals/restaurant/menu/menu.service.js";
 import {
   dishIsOrderable,
+  guestDescription,
   MENU_THEMES,
   resolveMenuBranding,
 } from "../src/verticals/restaurant/storefront/dine-in.storefront.js";
@@ -219,6 +221,32 @@ assert.equal(
   false,
   "delisted is not the same as run out, and neither is orderable",
 );
+
+/* ── A guest reads a menu, not a store room ───────────────────────────────── */
+
+const ingredientIds = new Set(["paneer", "cola", "gravy"]);
+assert.equal(isKitchenIngredient({ id: "paneer" }, { ingredientIds }), true, "raw paneer is not something a table orders");
+assert.equal(isKitchenIngredient({ id: "tikka" }, { ingredientIds }), false, "a dish nobody cooks with is a dish");
+assert.equal(
+  isKitchenIngredient({ id: "gravy" }, { ingredientIds, hasRecipe: true }),
+  false,
+  "something cooked here is a dish even when another dish also uses it",
+);
+assert.equal(
+  isKitchenIngredient({ id: "cola", menuCourse: "Beverages" }, { ingredientIds }),
+  false,
+  "a course is the owner saying it is sold as well as cooked with",
+);
+assert.equal(isKitchenIngredient({ id: "cola", menuCourse: "  " }, { ingredientIds }), true, "a blank course is no course");
+
+assert.equal(
+  guestDescription("Starter item — review price, tax and stock before first sale."),
+  null,
+  "a note to the owner never reaches the table",
+);
+assert.equal(guestDescription("  Smoky, charred, served with mint chutney. "), "Smoky, charred, served with mint chutney.");
+assert.equal(guestDescription("Starter item for two to share"), "Starter item for two to share", "the owner's own words are kept");
+assert.equal(guestDescription(null), null);
 
 /* ── One restaurant must not look like the next ────────────────────────────── */
 

@@ -295,6 +295,8 @@ export const restaurantHi: { [K in keyof typeof restaurantEn]: string } = {
   "restaurant.menu.statWithRecipes": "रेसिपी वाले",
   "restaurant.menu.findDish": "पकवान खोजें",
   "restaurant.menu.portionsLeft": "{count} बचे",
+  "restaurant.menu.kitchenOnly": "सिर्फ़ किचन",
+  "restaurant.menu.kitchenOnlyHelp": "यह रेसिपी में लगता है, इसलिए मेहमान को मेन्यू पर नहीं दिखता। अगर इसे बेचते भी हैं तो एक कोर्स चुनें।",
   "restaurant.menu.ingredientsOut": "सामग्री खत्म हो गई है — चालू रहने पर भी मेहमान इसे ऑर्डर नहीं कर सकते।",
   "restaurant.menu.course": "कोर्स",
   "restaurant.menu.coursePlaceholder": "स्टार्टर / मेन कोर्स / ब्रेड",

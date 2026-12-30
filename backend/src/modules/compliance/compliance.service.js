@@ -19,6 +19,15 @@ async function writeRequiredComplianceAudit(client, entry) {
   return audit;
 }
 
+/**
+ * One category, however it was spelled when it was saved. "Main Course" from a
+ * starter item and "main_course" from the product form are the same shelf, and a
+ * shop that set the tax on one would not know the other half was left behind.
+ */
+function categoryIdentity(category) {
+  return String(category ?? "").toLowerCase().replace(/[\s_-]+/g, "");
+}
+
 export async function getHsnCategorySummary(shopId) {
   const products = await db.product.findMany({
     where: { shopId, deletedAt: null },
@@ -27,7 +36,7 @@ export async function getHsnCategorySummary(shopId) {
   });
   const groups = new Map();
   for (const product of products) {
-    const key = product.category?.trim() || "__uncategorised__";
+    const key = categoryIdentity(product.category) || "__uncategorised__";
     const group = groups.get(key) ?? { category: product.category?.trim() || null, productCount: 0, hsnCodes: new Set(), gstRates: new Set(), missingHsn: 0, invalidHsn: 0 };
     group.productCount += 1;
     if (!product.hsn) group.missingHsn += 1;
@@ -52,10 +61,14 @@ export async function getHsnCategorySummary(shopId) {
 
 export async function assignHsnToCategory(shopId, input, actor = {}, req = null) {
   if (!validateHsn(input.hsn).valid) throw new AppError("HSN must contain 4, 6 or 8 digits", 400, "INVALID_HSN");
-  const where = { shopId, deletedAt: null, category: input.category };
   const gstRate = Number(input.gstRate);
   const result = await serializableTransaction(async (tx) => {
-    const updated = await tx.product.updateMany({ where, data: { hsn: input.hsn, gstRate } });
+    const saved = await tx.product.groupBy({ by: ["category"], where: { shopId, deletedAt: null } });
+    const spellings = saved.map((row) => row.category).filter((category) => categoryIdentity(category) === categoryIdentity(input.category));
+    const updated = await tx.product.updateMany({
+      where: { shopId, deletedAt: null, category: { in: spellings } },
+      data: { hsn: input.hsn, gstRate },
+    });
     if (updated.count === 0) throw new AppError("No active products were found in that category", 404, "PRODUCT_CATEGORY_EMPTY");
     await writeRequiredComplianceAudit(tx, {
       shopId,

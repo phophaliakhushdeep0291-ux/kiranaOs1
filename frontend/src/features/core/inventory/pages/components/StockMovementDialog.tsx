@@ -9,7 +9,7 @@ import { Loader2, Search, X } from "lucide-react";
 import { getListProductsQueryKey, useListProducts, type Product } from "@/lib/api/client";
 import { useToast } from "@/hooks/use-toast";
 import { OwnerPinModal } from "@/components/security/OwnerPinModal";
-import { getProductEmoji } from "@/features/core/billing/pages/components/BillingSearch";
+import { productInitials } from "@/features/core/billing/pages/components/BillingSearch";
 import { isDeletedProduct, productDisplayUnit, toBaseQty } from "@/features/core/products/pages/product-pricing";
 import { activeInventorySellingUnits, findInventorySellingUnit, inventoryDisplayQuantity, inventoryStockLabel } from "@/features/core/inventory/stock-display";
 import { STOCK_OUT_REASON } from "@/features/core/inventory/stock-movement-reasons";
@@ -232,7 +232,7 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
           {selected ? (
             <div className="flex items-center gap-3 rounded-[10px] border border-[#e3eaf3] bg-[#f8fafd] px-3 py-2">
               <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-white text-lg">
-                {selected.imageUrl ? <img src={selected.imageUrl} alt="" className="h-full w-full object-contain" /> : getProductEmoji(selected.name, selected.category)}
+                {selected.imageUrl ? <img src={selected.imageUrl} alt="" className="h-full w-full object-contain" /> : productInitials(selected.name)}
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-extrabold text-[#14284e]">{selected.name}</p>
@@ -251,7 +251,7 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
                   {matches.map((p) => (
                     <button key={p.id} onClick={() => { setProductId(p.id); setSearch(""); }} className="flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors hover:bg-[#f7f9fd]">
                       <span className="grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-lg bg-[#f4f7fb] text-base">
-                        {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-full w-full object-contain" /> : getProductEmoji(p.name, p.category)}
+                        {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-full w-full object-contain" /> : productInitials(p.name)}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[12.5px] font-bold text-[#14284e]">{p.name}</span>

@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { AlertTriangle, Boxes, ChevronLeft, ChevronRight, IndianRupee, Layers, MinusCircle, MoreVertical, PackageX, Plus, PlusCircle, Search } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { usePanelResize } from "@/hooks/use-panel-resize";
-import { getProductEmoji } from "@/features/core/billing/pages/components/BillingSearch";
+import { productInitials } from "@/features/core/billing/pages/components/BillingSearch";
 import { isDeletedProduct } from "@/features/core/products/pages/product-pricing";
 import {
   inventoryStockRows,
@@ -16,7 +16,7 @@ import {
 import { createProductSearchIndex } from "@/features/core/products/product-search-index";
 import { StockMovementDialog } from "./StockMovementDialog";
 import { useAppLanguage } from "@/features/core/settings/i18n";
-import { translateCategory } from "@/features/core/settings/business-types";
+import { canonicalCategory, translateCategory } from "@/features/core/settings/business-types";
 
 const ROWS_PER_PAGE = 10;
 
@@ -103,7 +103,7 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
     const outOfStock = allRows.filter((row) => row.isOut);
     const totalQty = inStock.reduce((s, row) => s + row.quantity, 0);
     const totalValue = inStock.reduce((s, row) => s + row.value, 0);
-    const cats = new Set(outOfStock.map((row) => (row.item.category ?? "general").trim() || "general"));
+    const cats = new Set(outOfStock.map((row) => canonicalCategory(row.item.category) || "general"));
     const lowCount = allRows.filter((row) => row.isLow).length;
     return { inStockCount: inStock.length, outOfStockCount: outOfStock.length, totalQty: Math.round(totalQty), totalValue, cats: cats.size, lowCount, rowCount: allRows.length };
   }, [all]);
@@ -251,7 +251,7 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
                           <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-[#f4f7fb] text-lg">
-                            {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-full w-full object-contain" /> : getProductEmoji(p.name, p.category)}
+                            {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-full w-full object-contain" /> : productInitials(p.name)}
                           </span>
                           <div className="min-w-0">
                             <p className="truncate font-extrabold text-[#14284e]">{p.name}</p>

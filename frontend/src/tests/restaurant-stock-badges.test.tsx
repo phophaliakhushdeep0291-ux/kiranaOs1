@@ -22,3 +22,19 @@ describe("restaurant billing stock badges", () => {
     expect(render({ stockBaseQty: 2, stockTrackingEnabled: true })).toContain("billing.search.stockLow");
   });
 });
+
+describe("checkout product tiles", () => {
+  it.each([["Floral Dress", "FD"], ["Classic Jeans", "CJ"], ["Paneer Sandwich", "PS"]])(
+    "uses the name for %s when no photo exists", (name, initials) => {
+      const html = render({ name });
+      expect(html).toContain(`>${initials}</span>`);
+      expect(html).toContain("₹180</span>");
+    },
+  );
+  it("preserves the actual photo and paise", () => {
+    const html = render({ imageUrl: "/dish.png", defaultPricePerRateUnit: 149.5 });
+    expect(html).toContain('src="/dish.png"');
+    expect(html).not.toContain(">DF</span>");
+    expect(html).toContain("₹149.50");
+  });
+});

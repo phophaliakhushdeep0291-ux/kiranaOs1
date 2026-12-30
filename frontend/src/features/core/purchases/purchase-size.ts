@@ -1,3 +1,5 @@
+import { movementBaseQty } from "@/features/core/purchases/sync-guards";
+import { roundMoney } from "@/lib/money";
 import type { Product, ProductSellingUnit } from "@/types/api";
 
 /**
@@ -39,6 +41,22 @@ export function purchaseRowSize(row: Row): PurchaseRowSize {
     code: text(row.sellingUnitCode, row.selling_unit_code),
     id: text(row.sellingUnitId, row.selling_unit_id),
   };
+}
+
+/** The product's own size a stored movement was for, whichever name it carries. */
+export function purchaseMovementSize(product: Product | undefined | null, row: Row): ProductSellingUnit | undefined {
+  if (product?.packagingMode !== "per_pack") return undefined;
+  const { code, id } = purchaseRowSize(row);
+  // A size switched off since is still the size that arrived.
+  return product.sellingUnits?.find((unit) => (code && unit.unitCode.toLowerCase() === code) || (id && String(unit.id ?? "").toLowerCase() === id));
+}
+
+/** How many of its size a stored movement moved. */
+export function purchaseMovementSizeQty(size: ProductSellingUnit, row: Row): number {
+  const recorded = Math.abs(Number(row.sellingUnitQty ?? row.selling_unit_qty));
+  if (recorded > 0) return recorded;
+  const base = Math.abs(movementBaseQty(row));
+  return roundMoney(base / (Number(size.conversionToBase) || 1));
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { BusinessType } from "@/features/core/settings/business-type-store";
+import { canonicalCategory } from "@/features/core/settings/business-types";
 import type { StarterCatalogItem } from "./starter-catalog";
 
 type Seed = readonly [name: string, category: string, price: number, unit?: string];
@@ -37,9 +38,9 @@ const SEEDS: Record<Exclude<BusinessType, "kirana">, readonly Seed[]> = {
     ["School Uniform Shirt", "Uniforms", 399], ["School Uniform Trousers", "Uniforms", 499],
   ],
   footwear: [
-    ["Men's Formal Shoes", "Men", 1499, "pair"], ["Men's Sports Shoes", "Men", 1799, "pair"],
-    ["Men's Slippers", "Men", 399, "pair"], ["Women's Sandals", "Women", 999, "pair"],
-    ["Women's Flats", "Women", 699, "pair"], ["Women's Slippers", "Women", 349, "pair"],
+    ["Men's Formal Shoes", "mens", 1499, "pair"], ["Men's Sports Shoes", "mens", 1799, "pair"],
+    ["Men's Slippers", "mens", 399, "pair"], ["Women's Sandals", "womens", 999, "pair"],
+    ["Women's Flats", "womens", 699, "pair"], ["Women's Slippers", "womens", 349, "pair"],
     ["Kids School Shoes", "Kids", 799, "pair"], ["Kids Sandals", "Kids", 599, "pair"],
     ["Shoe Polish", "Care", 99], ["Insole Pair", "Accessories", 149, "pair"],
   ],
@@ -47,7 +48,7 @@ const SEEDS: Record<Exclude<BusinessType, "kirana">, readonly Seed[]> = {
     ["Face Wash 100 ml", "Skin Care", 199, "tube"], ["Moisturiser 100 ml", "Skin Care", 249, "bottle"],
     ["Sunscreen 50 g", "Skin Care", 349, "tube"], ["Shampoo 180 ml", "Hair Care", 199, "bottle"],
     ["Hair Oil 200 ml", "Hair Care", 149, "bottle"], ["Lipstick", "Makeup", 299],
-    ["Kajal", "Makeup", 149], ["Nail Polish", "Makeup", 99], ["Deodorant 150 ml", "Fragrance", 249, "bottle"],
+    ["Kajal", "Makeup", 149], ["Nail Polish", "Makeup", 99], ["Deodorant 150 ml", "fragrances", 249, "bottle"],
     ["Bath Soap", "Personal Care", 55],
   ],
   stationery: [
@@ -63,7 +64,7 @@ const SEEDS: Record<Exclude<BusinessType, "kirana">, readonly Seed[]> = {
     ["Three Seater Sofa", "Sofas", 17999],
   ],
   manufacturing: [
-    ["Raw Material", "Raw Materials", 1, "kg"], ["Packaging Material", "Packaging", 1],
+    ["Raw Material", "raw_material", 1, "kg"], ["Packaging Material", "packaging_material", 1],
     ["Finished Product", "Finished Goods", 1], ["Work in Progress", "Work in Progress", 1],
     ["Scrap Material", "Scrap", 1, "kg"], ["Labour Charge", "Services", 1, "custom"],
     ["Machine Hour", "Services", 1, "custom"], ["Freight Charge", "Services", 1, "custom"],
@@ -77,9 +78,13 @@ const SEEDS: Record<Exclude<BusinessType, "kirana">, readonly Seed[]> = {
 
 function item([name, category, price, unit = "piece"]: Seed): StarterCatalogItem {
   return {
-    name, category, unit, skuBarcode: "", mrp: price, costPrice: 0, sellingPrice: price,
+    // The key the product form saves, not the words: a starter shirt filed under
+    // "Men" and the owner's own under "men" were two categories on every screen.
+    name, category: canonicalCategory(category), unit, skuBarcode: "", mrp: price, costPrice: 0, sellingPrice: price,
     gstRate: 0, stockQuantity: 0, lowStockAlert: 0, reorderLevel: 0, hsn: "", brand: "",
-    aliases: [], description: "Starter item — review price, tax and stock before first sale.",
+    // Left empty on purpose: a description is printed on the guest menu and the
+    // online shop, so a note to the owner here is a note to their customers.
+    aliases: [], description: "",
     packSizeValue: 1, packSizeUnit: unit, isLooseItem: false, isActive: true,
   };
 }

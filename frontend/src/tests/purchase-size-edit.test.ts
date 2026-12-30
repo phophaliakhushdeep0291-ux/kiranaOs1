@@ -9,6 +9,9 @@ vi.mock("@/lib/offline/context", async (original) => ({
 
 import { offlineDB, dexieDB } from "@/lib/offline/db";
 import { updatePurchaseLocal } from "@/features/core/purchases/local-actions";
+import { purchaseRowLines } from "@/features/core/purchases/purchase-row-lines";
+import { acknowledgeCompletedPurchaseRows } from "@/features/core/sync/purchase-acknowledgement";
+import type { Product } from "@/types/api";
 import type { SupplierDueRow } from "@/features/core/finance/services/FinancialAggregationService";
 
 /**
@@ -30,7 +33,7 @@ async function dues() {
 }
 
 beforeEach(async () => {
-  await Promise.all([dexieDB.purchase_bills.clear(), dexieDB.inventory_movements.clear(), dexieDB.sync_outbox.clear()]);
+  await Promise.all([dexieDB.purchase_bills.clear(), dexieDB.inventory_movements.clear(), dexieDB.sync_outbox.clear(), dexieDB.sync_conflicts.clear(), dexieDB.products.clear()]);
 });
 
 describe("editing one size of an invoice", () => {
@@ -57,5 +60,78 @@ describe("editing one size of an invoice", () => {
     await offlineDB.putMany("inventory_movements", [movement("s", { sourceType: undefined, sourceId: undefined })]);
     await updatePurchaseLocal(shown("bill-s", "purchase_bill"), paid);
     expect(await dues()).toEqual({ "bill-s": 0, "move-s": 0 });
+  });
+});
+
+const unit = (code: string, onHandQty: number) => ({ id: `unit-${code}`, unitCode: code, name: code.toUpperCase(), conversionToBase: 1, onHandQty, isActive: true });
+const shirt = { ...scope, id: "shirt", name: "Oxford Shirt", baseUnit: "piece", packagingMode: "per_pack", stockBaseQty: 20, updated_at: at, sync_status: "synced", sellingUnits: [unit("s", 10), unit("m", 10)] };
+const stock = async () => {
+  const [product] = await offlineDB.getAll<Row>("products");
+  return { total: product.stockBaseQty, ...Object.fromEntries((product.sellingUnits as Row[]).map((size) => [size.unitCode, size.onHandQty])) };
+};
+const corrected = (quantity: number) => ({ ...paid, paid: 0, due: 4000, status: "due", quantity });
+
+describe("correcting how many of a size arrived", () => {
+  beforeEach(async () => {
+    await offlineDB.putMany("products", [shirt]);
+    await offlineDB.putMany("purchase_bills", [bill("s"), bill("m")]);
+    await offlineDB.putMany("inventory_movements", [movement("s"), movement("m", { sellingUnitQty: 10 })]);
+  });
+
+  it("moves that size's stock, and tells the server which size", async () => {
+    await updatePurchaseLocal(shown("bill-m", "purchase_bill"), corrected(7));
+    expect(await stock()).toEqual({ total: 17, s: 10, m: 7 });
+    const [event] = await dexieDB.sync_outbox.toArray();
+    expect(event.payload).toMatchObject({ stockLedgerId: "move-m", quantity: 7, enteredUnit: "piece", sellingUnitCode: "m", sellingUnitQty: 7 });
+    expect(await dexieDB.inventory_movements.get("move-m")).toMatchObject({ quantityDelta: 7, sellingUnitQty: 7 });
+
+    await updatePurchaseLocal(shown("bill-m", "purchase_bill"), corrected(9));
+    expect(await stock()).toEqual({ total: 19, s: 10, m: 9 });
+  });
+
+  it("puts that size back when the server refuses", async () => {
+    await updatePurchaseLocal(shown("bill-m", "purchase_bill"), corrected(7));
+    await updatePurchaseLocal(shown("bill-m", "purchase_bill"), corrected(4));
+    await dexieDB.sync_outbox.toCollection().modify({ status: "CONFLICT" });
+    await acknowledgeCompletedPurchaseRows();
+    expect(await stock()).toEqual({ total: 20, s: 10, m: 10 });
+    const row = await dexieDB.inventory_movements.get("move-m") as Row | undefined;
+    expect(row).toMatchObject({ quantityDelta: 10, sellingUnitQty: 10 });
+    expect(Object.keys(row ?? {}).filter((key) => key.startsWith("local_purchase"))).toEqual([]);
+  });
+
+  it("keeps a six-piece pack's own conversion", async () => {
+    await offlineDB.putMany("products", [{ ...shirt, stockBaseQty: 70, sellingUnits: [unit("s", 10), { ...unit("m", 10), conversionToBase: 6 }] }]);
+    await offlineDB.putMany("inventory_movements", [movement("m", { sellingUnitQty: 10, quantityDelta: 60 })]);
+    await updatePurchaseLocal(shown("bill-m", "purchase_bill"), corrected(8));
+    expect(await stock()).toEqual({ total: 58, s: 10, m: 8 });
+  });
+
+  it("asks for a stock count when the purchase never said which size arrived", async () => {
+    await offlineDB.putMany("inventory_movements", [movement("m", { sellingUnitId: undefined })]);
+    await expect(updatePurchaseLocal(shown("bill-m", "purchase_bill"), corrected(7))).rejects.toThrow(/which size arrived/);
+    expect(await stock()).toEqual({ total: 20, s: 10, m: 10 });
+  });
+});
+
+describe("what each purchase on the list received", () => {
+  const products = new Map([["shirt", shirt as unknown as Product]]);
+  const lines = (rows: SupplierDueRow[], movements: Row[]) => Object.fromEntries([...purchaseRowLines(rows, movements, products)]
+    .map(([id, found]) => [id, found.map((line) => [line.name, line.size, line.qty])]));
+
+  it("gives each size of one invoice its own quantity, not the invoice's total", () => {
+    expect(lines([shown("bill-s", "purchase_bill"), shown("bill-m", "purchase_bill")], [movement("s"), movement("m", { quantityDelta: 4 })]))
+      .toEqual({ "bill-s": [["Oxford Shirt", "S", 10]], "bill-m": [["Oxford Shirt", "M", 4]] });
+  });
+
+  it("counts a line once when its till copy and its synced copy are both stored", () => {
+    const tillCopy = movement("m", { id: "till-m", server_id: undefined, purchaseHistoryId: "bill-m", sellingUnitId: undefined, sellingUnitCode: "m" });
+    expect(lines([shown("bill-m", "purchase_bill")], [tillCopy, movement("m")])).toEqual({ "bill-m": [["Oxford Shirt", "M", 10]] });
+  });
+
+  it("falls back to the invoice only when no other purchase shares it", () => {
+    const unlinked = movement("s", { sourceType: undefined, sourceId: undefined });
+    expect(lines([shown("bill-s", "purchase_bill")], [unlinked])).toEqual({ "bill-s": [["Oxford Shirt", "S", 10]] });
+    expect(lines([shown("bill-s", "purchase_bill"), shown("bill-m", "purchase_bill")], [unlinked])).toEqual({ "bill-s": [], "bill-m": [] });
   });
 });

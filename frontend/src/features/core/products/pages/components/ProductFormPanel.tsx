@@ -3,13 +3,13 @@ import type { UseFormReturn } from "react-hook-form";
 import { PanelResizeHandle } from "@/hooks/use-panel-resize";
 import type { Product } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, useNumericDraft } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Loader2, Package, Plus, Scale, ScanLine, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
-import { translateCategory, useBusinessType } from "@/features/core/settings/business-types";
+import { canonicalCategory, translateCategory, useBusinessType } from "@/features/core/settings/business-types";
 import { getShopWorkflow } from "@/features/core/settings/shop-workflows";
 import { useFeature } from "@/features/core/subscription";
 import { getLocalProductAliasSuggestions, splitProductAliases, uniqueProductAliases } from "@/features/core/products/product-reliability";
@@ -283,7 +283,8 @@ export function ProductFormPanel({
   const categories = useMemo(() => {
     const builtIn = def.categories.filter((category) => category !== "all");
     const names = new Map(builtIn.map((category) => [category.toLocaleLowerCase(), category]));
-    for (const category of activeCategoryNames(mergeCategories(cloudCategories, savedCategories))) {
+    for (const saved of activeCategoryNames(mergeCategories(cloudCategories, savedCategories))) {
+      const category = canonicalCategory(saved);
       if (!names.has(category.toLocaleLowerCase())) names.set(category.toLocaleLowerCase(), category);
     }
     return [...names.values()];
@@ -647,7 +648,7 @@ export function ProductFormPanel({
       }
       // Only a category this shop actually files things under: a lookup's own
       // wording would otherwise invent one nobody browses by.
-      const match = categories.find((row) => row.toLowerCase() === String(known.category ?? "").trim().toLowerCase());
+      const match = categories.find((row) => row.toLowerCase() === canonicalCategory(known.category).toLowerCase());
       if (match) fillBlank("category", match);
       // Pack size only while it is still the untouched default, so a size the shop
       // has already described is never replaced by a general-purpose answer.
@@ -693,13 +694,12 @@ export function ProductFormPanel({
 
   // defaultPrice is required on a selling unit, so an emptied box means 0 here
   // rather than null (which would fail validation on save).
-  function updatePackPrice(unitCode: string, raw: string) {
-    const parsed = Number(raw);
+  function updatePackPrice(unitCode: string, price: number | null) {
     form.setValue(
       "sellingUnits",
       sellingUnits.map((row) =>
         row.unitCode === unitCode
-          ? { ...row, defaultPrice: Number.isFinite(parsed) ? parsed : 0 }
+          ? { ...row, defaultPrice: price ?? 0 }
           : row,
       ),
       { shouldDirty: true, shouldValidate: true },
@@ -1174,15 +1174,10 @@ export function ProductFormPanel({
                             so a bigger pack is never measured against a smaller one. */}
                         <div className="mt-2 grid grid-cols-3 items-end gap-2 border-t border-[#eef2f7] pt-2">
                           <Field label={t("products.form.sellingPriceRs")}>
-                            <Input
-                              className="h-11"
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={row.defaultPrice ?? ""}
-                              onChange={(event) => updatePackPrice(row.unitCode, event.target.value)}
-                              placeholder="0.00"
-                              aria-label={`${row.name} selling price`}
+                            <PackPriceInput
+                              value={row.defaultPrice ?? null}
+                              onChange={(price) => updatePackPrice(row.unitCode, price)}
+                              label={`${row.name} selling price`}
                             />
                           </Field>
                           {/* Blank is a real answer: it means "cost me the product cost
@@ -1548,6 +1543,13 @@ export function ProductFormPanel({
       </form>
     </aside>
   );
+}
+
+// A draft, not raw onChange: with the box showing 0, the "." of ".5" was redrawn
+// as 0 and a 50 paise pack was priced at ₹5.
+function PackPriceInput({ value, onChange, label }: { value: number | null; onChange: (next: number | null) => void; label: string }) {
+  const props = useNumericDraft(value, onChange, { decimals: 2, emptyCommitsNull: true });
+  return <Input className="h-11" type="number" min="0" step="0.01" placeholder="0.00" aria-label={label} {...props} />;
 }
 
 function TypeButton({ active, icon, label, onClick }: { active: boolean; icon: React.ReactNode; label: string; onClick: () => void }) {

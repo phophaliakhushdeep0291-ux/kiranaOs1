@@ -7,9 +7,11 @@ import { movementBaseQty, ownsPurchaseStock, purchaseMoneyFields, withLocalPurch
 import { buildOutboxOperation, createOutboxId } from "@/features/core/sync/outbox";
 import { getOfflineScope } from "@/lib/offline/context";
 import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
-import { purchaseRowSize, purchaseSizesDiffer } from "@/features/core/purchases/purchase-size";
+import { purchaseMovementSize, purchaseMovementSizeQty, purchaseRowSize, purchaseSizesDiffer } from "@/features/core/purchases/purchase-size";
+import { moveSizeStock } from "@/features/core/purchases/size-stock";
 import { withPurchaseFinancialLock } from "@/features/core/purchases/purchase-financial-lock";
 import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
+import type { Product } from "@/types/api";
 
 type MutableRow = Record<string, unknown>;
 type PurchaseTableName = "purchase_bills" | "inventory_movements";
@@ -22,7 +24,8 @@ interface PurchasePatchInput {
   due: number;
   paymentMode: string;
   status: string;
-  // Optional quantity correction (single-product purchases). In the unit the user entered.
+  // Optional quantity correction (single-product purchases). In the unit the user entered, or
+  // in pieces of the size that arrived when the product counts each size on its own.
   quantity?: number;
   enteredUnit?: string;
   reason?: string;
@@ -205,6 +208,7 @@ function buildPurchaseSyncPayload(
   displayRow: SupplierDueRow,
   input: PurchasePatchInput & { ownerPin?: string },
   matches: Awaited<ReturnType<typeof findMatchingPurchaseRows>>,
+  sizeFields: MutableRow = {},
 ) {
   const purchaseBill = matches.find((match) => match.tableName === "purchase_bills")?.row;
   const inventoryMovement = matches.find((match) => match.tableName === "inventory_movements")?.row;
@@ -230,6 +234,7 @@ function buildPurchaseSyncPayload(
     ...(input.quantity != null && Number.isFinite(input.quantity)
       ? { quantity: input.quantity, enteredUnit: input.enteredUnit ?? (readString(purchaseBill ?? inventoryMovement, ["unit"]) || undefined) }
       : {}),
+    ...sizeFields,
     match: {
       source: displayRow.source,
       displayId: displayRow.id,
@@ -291,6 +296,9 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
   // What this till added to the product's stock itself, and when. A refusal takes it
   // back out, unless the product has changed since: then the server's count is in it.
   let stockMoved: MutableRow = {};
+  // The same change counted in the size that arrived, where sizes are counted apart.
+  let sizeFields: MutableRow = {};
+  let sizeMoved: MutableRow = {};
   if (input.quantity != null && Number.isFinite(input.quantity)) {
     const movementMatch = matches.find((match) => match.tableName === "inventory_movements");
     const productId = readString(movementMatch?.row, ["productId", "product_id"]);
@@ -300,14 +308,23 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
         readString(p, ["id"]) === productId || readString(p, ["server_id", "serverId"]) === productId);
       if (product) {
         const packagingMode = readString(product, ["packagingMode", "packaging_mode"], "pooled");
-        if (packagingMode === "per_pack") {
-          throw new Error("Quantity edits for per-pack stock are not supported. Correct each pack size from Inventory instead.");
+        const size = purchaseMovementSize(product as unknown as Product, movementMatch.row);
+        if (packagingMode === "per_pack" && !size) {
+          throw new Error("This purchase does not say which size arrived. Correct the size in Stock counts instead.");
         }
         const baseUnit = readString(product, ["baseUnit", "base_unit"]) || undefined;
         const enteredUnit = input.enteredUnit || readString(movementMatch.row, ["unit"]) || baseUnit || "piece";
-        const newBase = toInventoryBaseQty(input.quantity, enteredUnit, baseUnit);
         const signedRaw = movementBaseQty(movementMatch.row);
         const oldBase = Math.abs(signedRaw);
+        const oldSizeQty = size ? purchaseMovementSizeQty(size, movementMatch.row) : 0;
+        const newBase = size
+          ? roundMoney(input.quantity * (oldSizeQty > 0 && oldBase > 0 ? oldBase / oldSizeQty : Number(size.conversionToBase) || 1))
+          : toInventoryBaseQty(input.quantity, enteredUnit, baseUnit);
+        const sizeDelta = size ? roundMoney(input.quantity - oldSizeQty) : 0;
+        if (size) {
+          sizeFields = { quantity: newBase, enteredUnit: baseUnit ?? "piece", sellingUnitId: size.id, sellingUnitCode: size.unitCode, sellingUnitQty: input.quantity };
+          sizeMoved = { sellingUnitQty: input.quantity, selling_unit_qty: input.quantity };
+        }
         const delta = roundMoney(newBase - oldBase);
         newBaseSigned = signedRaw < 0 ? -newBase : newBase;
         if (delta !== 0) {
@@ -315,11 +332,17 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
           productPatch = {
             ...product,
             stockBaseQty: roundMoney(readNumber(product, ["stockBaseQty"]) + delta),
+            ...(size ? { sellingUnits: moveSizeStock(product.sellingUnits, size.unitCode, sizeDelta) } : {}),
             updatedAt: now,
             updated_at: now,
           };
-          const earlier = ownsPurchaseStock(movementMatch.row, product) ? readNumber(movementMatch.row, ["local_purchase_stock_delta"]) : 0;
-          stockMoved = { local_purchase_stock_at: now, local_purchase_stock_delta: roundMoney(earlier + delta) };
+          const still = ownsPurchaseStock(movementMatch.row, product);
+          const earlier = (key: string) => (still ? readNumber(movementMatch.row, [key]) : 0);
+          stockMoved = {
+            local_purchase_stock_at: now,
+            local_purchase_stock_delta: roundMoney(earlier("local_purchase_stock_delta") + delta),
+            ...(size ? { local_purchase_stock_size: size.unitCode, local_purchase_stock_size_delta: roundMoney(earlier("local_purchase_stock_size_delta") + sizeDelta) } : {}),
+          };
         }
       }
     }
@@ -329,7 +352,7 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
     entity_type: "purchase_history",
     entity_id: displayRow.id,
     operation_type: "UPDATE_PURCHASE_BILL",
-    payload: buildPurchaseSyncPayload(displayRow, input, matches),
+    payload: buildPurchaseSyncPayload(displayRow, input, matches, sizeFields),
   });
   if (productPatch) {
     productPatch.local_purchase_stock_op = outbox.clientEventId;
@@ -339,7 +362,7 @@ async function updatePurchaseLocalUnlocked(displayRow: SupplierDueRow, input: Pu
     for (const match of matches) {
       let patched = withPurchasePatch(match.row, input, outbox.clientEventId);
       if (newBaseSigned != null && match.tableName === "inventory_movements") {
-        patched = { ...patched, quantityDelta: newBaseSigned, quantity_delta: newBaseSigned, ...stockMoved };
+        patched = { ...patched, quantityDelta: newBaseSigned, quantity_delta: newBaseSigned, ...sizeMoved, ...stockMoved };
       }
       await tx.put(match.tableName, patched);
     }

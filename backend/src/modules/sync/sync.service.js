@@ -51,6 +51,7 @@ import { postFinancialLedgerRows } from "../finance/general-ledger.service.js";
 import {
   decrementLocationInventory,
   getLocationQuantity,
+  incrementLocationInventory,
   resolveOperationalLocation,
   setLocationInventory,
 } from "../stores/location-context.service.js";
@@ -832,6 +833,9 @@ const purchaseBillLifecyclePayloadSchema = z.object({
   purchasePaymentMode: z.string().optional().nullable(),
   quantity: quantityAmount({ positive: true }).optional(),
   enteredUnit: z.string().trim().min(1).optional(),
+  // The same correction in the size's own pieces, for a product that counts each size apart.
+  sellingUnitQty: quantityAmount({ positive: true }).optional(),
+  sellingUnitCode: z.string().trim().min(1).optional().nullable(),
   locationId: z.string().trim().min(1).optional().nullable(),
   match: z.record(z.any()).optional(),
 }).passthrough();
@@ -3460,6 +3464,29 @@ async function purchaseEditHistory(tx, purchase) {
   }));
 }
 
+/**
+ * The size a purchase received, and how many of it the owner says there really were.
+ *
+ * The size is the one this movement recorded, never one the till picks: correcting a
+ * delivery of M must not move L. Its conversion is the one it was received at.
+ */
+async function purchaseSizeCorrection(tx, shopId, product, stockLedger, payload, review) {
+  const sellingUnit = stockLedger.sellingUnitId
+    ? await tx.productSellingUnit.findFirst({ where: { id: stockLedger.sellingUnitId, shopId, productId: product.id } })
+    : null;
+  if (!sellingUnit) throw review("This older purchase does not record which size it added, so its quantity cannot be changed here. Correct the size in Stock counts.", 409, "PURCHASE_SIZE_UNCLEAR");
+  const newQty = round2(Number(payload.sellingUnitQty ?? 0));
+  const named = pickString(payload.sellingUnitCode);
+  if (!(newQty > 0) || (named && named.toLowerCase() !== sellingUnit.unitCode.toLowerCase())) {
+    throw review("This change does not say how many of which size were bought.", 409, "PURCHASE_SIZE_UNCLEAR");
+  }
+  const oldBase = round2(Number(stockLedger.changeBaseQty ?? 0));
+  const recordedQty = Number(stockLedger.sellingUnitQty ?? 0);
+  const conversion = recordedQty > 0 ? oldBase / recordedQty : Number(sellingUnit.conversionToBase);
+  const oldQty = recordedQty > 0 ? recordedQty : round2(oldBase / conversion);
+  return { sellingUnit, newQty, qtyDelta: round2(newQty - oldQty), newBase: round2(newQty * conversion) };
+}
+
 async function applyPurchaseBillLifecycle(shopId, event, user, { deleted = false, supplierPaymentPending = false } = {}) {
   const payload = purchaseBillLifecyclePayloadSchema.parse(getEventPayload(event));
   // Optional quantity correction (editing a purchase's quantity). We SET the ledger to the new
@@ -3494,7 +3521,10 @@ async function applyPurchaseBillLifecycle(shopId, event, user, { deleted = false
       const product = await tx.product.findFirst({ where: { id: currentStockLedger.productId, shopId, deletedAt: null } });
       if (product) {
         const enteredUnit = pickString(payload.enteredUnit, payload.unit) ?? product.baseUnit;
-        const newBase = round2(toBaseQty(newQuantity, enteredUnit, product.baseUnit));
+        const size = product.packagingMode === "per_pack"
+          ? await purchaseSizeCorrection(tx, shopId, product, currentStockLedger, payload, review)
+          : null;
+        const newBase = size?.newBase ?? round2(toBaseQty(newQuantity, enteredUnit, product.baseUnit));
         const oldBase = round2(Number(currentStockLedger.changeBaseQty ?? 0));
         const delta = round2(newBase - oldBase);
         if (delta !== 0) {
@@ -3504,13 +3534,28 @@ async function applyPurchaseBillLifecycle(shopId, event, user, { deleted = false
             tx,
             { allowInactive: true },
           );
-          const currentLocationStock = await getLocationQuantity(tx, shopId, location, product);
-          moveStock = () => setLocationInventory(tx, {
-            shopId,
-            location,
-            product,
-            newStockBaseQty: round2(currentLocationStock + delta),
-          });
+          if (size) {
+            const move = {
+              shopId,
+              location,
+              product,
+              quantityBase: Math.abs(delta),
+              packs: new Map([[size.sellingUnit.id, { sellingUnit: size.sellingUnit, qty: Math.abs(size.qtyDelta) }]]),
+            };
+            // Some of the delivery may be sold already. The correction still says what
+            // really arrived, so a shortfall shows as one rather than refusing it.
+            moveStock = () => (delta > 0
+              ? incrementLocationInventory(tx, move)
+              : decrementLocationInventory(tx, { ...move, allowShortfall: true }));
+          } else {
+            const currentLocationStock = await getLocationQuantity(tx, shopId, location, product);
+            moveStock = () => setLocationInventory(tx, {
+              shopId,
+              location,
+              product,
+              newStockBaseQty: round2(currentLocationStock + delta),
+            });
+          }
           // A ledger row describes stock immediately before and after this historical
           // purchase. Later sales must not change that history, so preserve
           // old + corrected movement = new instead of writing today's on-hand value.
@@ -3518,6 +3563,7 @@ async function applyPurchaseBillLifecycle(shopId, event, user, { deleted = false
             ...stockLedgerData,
             changeBaseQty: newBase,
             newStockBaseQty: round2(Number(currentStockLedger.oldStockBaseQty ?? 0) + newBase),
+            ...(size ? { sellingUnitQty: size.newQty } : {}),
           };
         }
       }
@@ -3579,6 +3625,7 @@ async function applyPurchaseBillLifecycle(shopId, event, user, { deleted = false
         stockLedger: currentStockLedger ? {
           id: currentStockLedger.id,
           changeBaseQty: currentStockLedger.changeBaseQty,
+          sellingUnitQty: currentStockLedger.sellingUnitQty,
           purchaseBillAmount: currentStockLedger.purchaseBillAmount,
           purchasePaidAmount: currentStockLedger.purchasePaidAmount,
           purchaseDueAmount: currentStockLedger.purchaseDueAmount,

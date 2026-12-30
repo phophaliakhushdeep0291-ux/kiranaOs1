@@ -1,3 +1,4 @@
+import { publicOrderHi } from "@/features/core/settings/translations/public-order.hi";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { EN_MODULES } from "@/features/core/settings/translations/english";
@@ -48,12 +49,12 @@ describe("Hindi critical/deferred split", () => {
     const critical = Object.keys(HI_CRITICAL_MODULES);
     const deferred = Object.keys(HI_DEFERRED_MODULES);
     const cloud = Object.keys(HI_CLOUD_MODULES);
-    const tiers = [critical, deferred, cloud];
+    const tiers = [critical, deferred, cloud, ["publicOrder"]];
     for (const [at, tier] of tiers.entries()) {
       const others = tiers.filter((_, index) => index !== at).flat();
       expect(tier.filter((name) => others.includes(name))).toEqual([]);
     }
-    const all = [...critical, ...deferred, ...cloud].sort();
+    const all = tiers.flat().sort();
     expect(all).toEqual(Object.keys(HI_MODULES).sort());
     expect(all).toEqual(Object.keys(EN_MODULES).sort());
   });
@@ -66,7 +67,7 @@ describe("Hindi critical/deferred split", () => {
   });
 
   it("recombines into the same dictionary the app used to load in one chunk", () => {
-    expect(hindiTranslations).toEqual({ ...hindiCriticalTranslations, ...hindiDeferredTranslations, ...hindiCloudTranslations });
+    expect(hindiTranslations).toEqual({ ...hindiCriticalTranslations, ...hindiDeferredTranslations, ...hindiCloudTranslations, ...publicOrderHi });
   });
 
   it("keeps the deferred half off the critical path", () => {

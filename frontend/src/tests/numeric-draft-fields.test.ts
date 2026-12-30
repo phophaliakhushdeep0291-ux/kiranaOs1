@@ -83,6 +83,10 @@ const MONEY_BOXES = [
   "src/features/verticals/furniture-home/orders/components/OrderPanel.tsx",
   "src/features/verticals/clothing/rentals/components/RentalBookingPanel.tsx",
   "src/features/core/products/pages/components/VariantGridEditor.tsx",
+  "src/features/core/products/pages/components/ProductFormPanel.tsx",
+  "src/features/core/billing/pages/components/BillingPaymentPanel.tsx",
+  "src/features/verticals/restaurant/pages/components/AddonManagerDialog.tsx",
+  "src/features/verticals/furniture-home/orders/components/InvoiceDeliveryDialog.tsx",
 ];
 
 describe("parseNumericDraft at money precision", () => {
