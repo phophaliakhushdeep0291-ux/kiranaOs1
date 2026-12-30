@@ -2488,6 +2488,8 @@ model OfflineSyncEvent {
 
   @@unique([shopId, eventId])
   @@index([shopId, status, createdAt])
+  // Seek directly to recent synced sales during legacy duplicate detection.
+  @@index([shopId, type, status, updatedAt(sort: Desc)])
   @@index([shopId, updatedAt, id])
 }
 
