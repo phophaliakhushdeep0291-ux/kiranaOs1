@@ -1,19 +1,16 @@
+import { CounterEditor, actionLabels } from "./CounterEditor";
+import { counterGrid, unpinnedProducts, type Tile, type useCounterPrefs } from "../counter-favourites";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
+  Star,
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Clock,
   Mic,
-  PauseCircle,
   PackagePlus,
-  ReceiptText,
   ScanLine,
   Search,
-  Ticket,
-  Users,
   X,
-  Zap,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { resolveBillPaymentMode } from "@/features/core/bills/payment-mode";
@@ -83,6 +80,9 @@ interface BillingSearchProps {
   productsLoading: boolean;
   productsError?: string;
   onRetryProducts?: () => void;
+  counter: ReturnType<typeof useCounterPrefs>;
+  pins: Tile[];
+  catalogue: Map<string, Product>;
   filteredProducts: Product[];
   /** Whole catalogue — the bind sheet searches this, not the category-filtered grid. */
   allProducts: Product[];
@@ -120,11 +120,6 @@ interface BillingSearchProps {
    */
   railAction?: ReactNode;
   onHoldBill: () => void;
-  cartItemCount: number;
-  cartSubtotal: number;
-  cartTax: number;
-  cartDiscount: number;
-  cartGrandTotal: number;
   onApplyDiscount: () => void;
   onApplyCoupon: () => void;
   onChooseCustomer: () => void;
@@ -142,6 +137,7 @@ export function BillingSearch({
   productsLoading,
   productsError,
   onRetryProducts,
+  counter, pins, catalogue,
   filteredProducts,
   allProducts,
   onAddProduct,
@@ -151,8 +147,8 @@ export function BillingSearch({
   categories,
   selectedCategory,
   onSelectedCategoryChange,
-  recentProducts,
-  suggestedProducts = [],
+  recentProducts: recent,
+  suggestedProducts: suggestions = [],
   suggestionReason = null,
   searchSuggestions = [],
   trendingProductIds,
@@ -160,11 +156,6 @@ export function BillingSearch({
   onToggleVoice,
   railAction,
   onHoldBill,
-  cartItemCount,
-  cartSubtotal,
-  cartTax,
-  cartDiscount,
-  cartGrandTotal,
   onApplyDiscount,
   onApplyCoupon,
   onChooseCustomer,
@@ -189,11 +180,18 @@ export function BillingSearch({
   const streamRef = useRef<MediaStream | null>(null);
   // How many the grid shows before "View all products" is offered.
   const COLLAPSED_PRODUCT_COUNT = 10;
-  const displayedProducts = showAll ? filteredProducts : filteredProducts.slice(0, COLLAPSED_PRODUCT_COUNT);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  // Keep exact scans, categories and ranked search independent of tile order.
+  const home = selectedCategory === "all" && !search;
+  const grid = useMemo(() => counterGrid(filteredProducts, home ? pins : []), [filteredProducts, home, pins]);
+  const recentProducts = home ? unpinnedProducts(recent, pins) : recent;
+  const suggestedProducts = home ? unpinnedProducts(suggestions, pins) : suggestions;
+  const displayedProducts = showAll ? grid : grid.slice(0, COLLAPSED_PRODUCT_COUNT);
+  const shortcuts = { discount: onApplyDiscount, coupon: onApplyCoupon, customer: onChooseCustomer, hold: onHoldBill };
   // Offering it with nothing behind it is why it read as broken: the counter
   // taps "View all products", the same ten stay on screen, and the only thing
   // that ever changed anything was reloading the page.
-  const canExpandProducts = filteredProducts.length > COLLAPSED_PRODUCT_COUNT;
+  const canExpandProducts = grid.length > COLLAPSED_PRODUCT_COUNT;
 
   /* ── Capture-on-first-scan ──
      An unknown code opens a sheet asking which item it is. Every field below is set
@@ -656,6 +654,14 @@ export function BillingSearch({
                   into the 44px strip in some browsers.
               Anything with a popover or dialog belongs on this side of the line. */}
           <div className="mt-3 flex items-stretch gap-2 lg:mt-[18px]">
+            {counter.key && (
+              <button type="button" title={t("billing.pins.title")} aria-label={t("billing.pins.title")}
+                aria-haspopup="dialog" onClick={() => setEditingKey(counter.key)}
+                className="flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border bg-background px-3 text-xs font-semibold lg:mouse:h-9">
+                <Star size={18} className={pins.length ? "fill-amber-400 text-amber-700" : "text-amber-700"} />
+                <span className="hidden @min-[500px]:inline">{t("billing.pins.title")}</span>
+              </button>
+            )}
             <div className="scroll-rail flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto pb-3 [-ms-overflow-style:none] [scrollbar-width:none] lg:pb-4">
               <CategoryChip
                 label={t("billing.search.allCategories")}
@@ -682,6 +688,17 @@ export function BillingSearch({
           </div>
         </div>
 
+        {editingKey && editingKey === counter.key && (
+          <CounterEditor index={bindSearchIndex} catalogue={catalogue} prefs={counter.prefs}
+            close={() => setEditingKey(null)}
+            onSave={next => {
+              if (!counter.save(next)) return false;
+              onSelectedCategoryChange("all");
+              onSearchChange("");
+              setEditingKey(null);
+              return true;
+            }} />
+        )}
         {/* Product grid — scrollable */}
         {scannerOpen && (
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#06142c]/60 p-4 backdrop-blur-sm">
@@ -912,13 +929,25 @@ export function BillingSearch({
                 </div>
               )}
 
+              {!search && counter.prefs.actions.length > 0 && (
+                <div role="group" aria-label={t("billing.search.quickActions")} className="mb-3 flex gap-1">
+                  {counter.prefs.actions.map(key => (
+                    <button type="button" key={key} disabled={!cartLength} onClick={shortcuts[key]}
+                      className="min-h-11 min-w-0 flex-1 rounded-lg border disabled:opacity-50 border-[var(--brand-border)] bg-[var(--brand-soft)] text-xs font-semibold text-[var(--brand-ink)]">
+                      {t(actionLabels[key])}
+                    </button>
+                  ))}
+                </div>
+              )}
               {/* Keep cards comfortably scannable at counter-sized laptop widths. */}
               <div className="grid grid-cols-2 gap-3 min-[520px]:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-                {displayedProducts.map((product) => (
+                {displayedProducts.map(({ product, key, unit }, i) => (
                   <ProductCard
-                    key={product.id}
+                    key={key}
+                    pinned={home && i < pins.length}
+                    selectedUnit={unit}
                     product={product}
-                    onAdd={() => addProduct(product)}
+                    onAdd={() => addProduct(product, home && i < pins.length ? unit : undefined)}
                     trending={trendingProductIds?.has(product.id) ?? false}
                     t={t}
                   />
@@ -945,84 +974,9 @@ export function BillingSearch({
         </div>
       </div>
 
-      {/* Secondary context belongs below the selling workflow and only appears on
-          genuinely wide counters. At common 1280px laptop widths these panels
-          compressed into unreadable, overlapping columns. */}
       {!search && (
-        <div className="hidden shrink-0 grid-cols-[1.45fr_1fr_1.15fr] gap-3 2xl:grid" style={{ height: "236px" }}>
+        <div className="hidden max-h-48 shrink-0 gap-3 2xl:grid">
           <RecentBillsPanel />
-          <QuickActionsPanel onHoldBill={onHoldBill} onApplyDiscount={onApplyDiscount} onApplyCoupon={onApplyCoupon} onChooseCustomer={onChooseCustomer} />
-          <BillingTipsPanel />
-        </div>
-      )}
-
-      {/* ── 3. Order Summary Card ── */}
-      {cartItemCount > 0 && (
-        <div className="flex shrink-0 flex-col gap-3 rounded-[13px] border border-[#EAE4D8] bg-white p-3 shadow-[0_8px_24px_rgba(15,23,42,0.04)] sm:flex-row sm:items-center sm:px-[22px] lg:hidden">
-          <div className="min-w-0 flex-1">
-            <p className="mb-2 text-[12px] font-bold text-[#5b6b89]">{t("billing.search.orderSummary")}</p>
-            <div className="flex flex-wrap items-center gap-3 sm:gap-[30px]">
-              {/* Items */}
-              <div className="flex items-center gap-2.5">
-                <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[8px] bg-blue-50">
-                  <ReceiptText size={14} className="text-[var(--brand)]" />
-                </span>
-                <div>
-                  <p className="text-[13px] font-black text-[#3D4354]">
-                    {cartItemCount} {cartItemCount === 1 ? t("billing.search.itemSingular") : t("billing.search.items")}
-                  </p>
-                  <p className="text-[10px] text-[#7a89a3]">{t("billing.search.products")}</p>
-                </div>
-              </div>
-              {/* Subtotal */}
-              <div className="flex items-center gap-2.5">
-                <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[8px] bg-emerald-50 text-[13px] font-black text-emerald-600">
-                  ₹
-                </span>
-                <div>
-                  <p className="text-[13px] font-black text-[#3D4354]">
-                    ₹{cartSubtotal.toLocaleString("en-IN")}
-                  </p>
-                  <p className="text-[10px] text-[#7a89a3]">{t("billing.search.subtotal")}</p>
-                </div>
-              </div>
-              {/* Tax */}
-              {cartTax > 0 && (
-                <div className="flex items-center gap-2.5">
-                  <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[8px] bg-purple-50 text-xs font-black text-purple-600">
-                    %
-                  </span>
-                  <div>
-                    <p className="text-[13px] font-black text-[#3D4354]">
-                      ₹{(Math.round(cartTax * 100) / 100).toLocaleString("en-IN")}
-                    </p>
-                    <p className="text-[10px] text-[#7a89a3]">{t("billing.search.gst")}</p>
-                  </div>
-                </div>
-              )}
-              {/* Discount */}
-              {cartDiscount > 0 && (
-                <div className="flex items-center gap-2.5">
-                  <span className="grid h-[30px] w-[30px] shrink-0 place-items-center rounded-[8px] bg-amber-50 text-xs font-black text-amber-600">
-                    −
-                  </span>
-                  <div>
-                    <p className="text-[13px] font-black text-emerald-600">
-                      −₹{cartDiscount.toLocaleString("en-IN")}
-                    </p>
-                    <p className="text-[10px] text-[#7a89a3]">{t("billing.search.discount")}</p>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-          {/* Grand total — right aligned */}
-          <div className="shrink-0 text-left sm:ml-auto sm:text-right">
-            <p className="font-display text-[22px] font-black tracking-tight text-[var(--brand-ink)]">
-              ₹{cartGrandTotal.toLocaleString("en-IN")}
-            </p>
-            <p className="mt-1 text-[12px] font-semibold text-[#6B6455]">{t("billing.search.grandTotal")}</p>
-          </div>
         </div>
       )}
     </div>
@@ -1032,12 +986,12 @@ export function BillingSearch({
 /* ─── Product card — absolute price + add button ─── */
 // `t` arrives as a prop rather than from the context: this renders once per tile in the
 // product grid, and the page above it already holds the translator.
-export function ProductCard({ product, onAdd, trending = false, t }: { product: Product; onAdd: () => void; trending?: boolean; t: Translate }) {
+export function ProductCard({ product, selectedUnit, pinned, onAdd, trending = false, t }: { product: Product; selectedUnit?: ProductSellingUnit; pinned?: boolean; onAdd: () => void; trending?: boolean; t: Translate }) {
   const sellingUnits = (product.sellingUnits ?? []).filter((unit) => unit.isActive !== false);
   const defaultUnit = sellingUnits.find((unit) => unit.isDefault) ?? sellingUnits[0];
-  const price = productTilePrice(product, defaultUnit, defaultUnit);
-  const unit = defaultUnit?.name ?? product.rateUnit ?? product.displayUnit ?? "pc";
-  const stock = product.stockBaseQty ?? 0;
+  const price = productTilePrice(product, selectedUnit ?? defaultUnit, defaultUnit);
+  const unit = selectedUnit?.name ?? defaultUnit?.name ?? product.rateUnit ?? product.displayUnit ?? "pc";
+  const stock = (product.packagingMode === "per_pack" ? selectedUnit?.onHandQty : null) ?? product.stockBaseQty ?? 0;
   const initials = productInitials(product.name);
 
   const priceLabel = price.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(price) ? 0 : 2, maximumFractionDigits: 2 });
@@ -1045,9 +999,9 @@ export function ProductCard({ product, onAdd, trending = false, t }: { product: 
 
   return (
     <button
-      data-testid={`product-card-${product.id}`}
+      data-testid={`product-card-${product.id}${pinned && selectedUnit?.id ? "-" + selectedUnit.id : ""}`}
       onClick={onAdd}
-      title={product.name}
+      title={pinned ? product.name + " · " + unit : product.name}
       className="group relative flex h-[158px] flex-col overflow-hidden rounded-[10px] border border-[#e3e9f2] bg-white p-2.5 pb-[36px] text-left transition-all duration-150 hover:-translate-y-px hover:border-[#bcd0ff] hover:shadow-[0_9px_22px_rgba(15,23,42,0.065)]"
     >
       {/* Image area — neutral photo placeholder */}
@@ -1058,7 +1012,9 @@ export function ProductCard({ product, onAdd, trending = false, t }: { product: 
         ) : productTracksStock(product) && stock <= 5 ? (
           <span className="absolute bottom-1 right-1 rounded bg-amber-500 px-1 py-0.5 text-[9px] font-bold text-white">{t("billing.search.stockLow")}</span>
         ) : null}
-        {sellingUnits.length > 1 ? (
+        {pinned ? (
+          <Star aria-hidden="true" size={15} className="absolute left-1 top-1 fill-amber-400 text-amber-700" />
+        ) : sellingUnits.length > 1 ? (
           <span className="absolute left-1.5 top-1.5 rounded-md border border-[var(--brand-border)] bg-white/95 px-1.5 py-0.5 text-[8.5px] font-black text-[var(--brand)] shadow-sm">
             {t("billing.search.packSizes", { count: sellingUnits.length })}
           </span>
@@ -1140,7 +1096,7 @@ function RecentBillsPanel() {
   }
 
   return (
-    <div className="h-full overflow-hidden rounded-[13px] border border-[#EAE4D8] bg-white p-[18px] shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
+    <div className="min-h-0 overflow-y-auto rounded-[13px] border border-[#EAE4D8] bg-white p-[18px] shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
       <div className="mb-[14px] flex items-center justify-between">
         <h3 className="font-display text-[14px] font-black tracking-tight text-[#3D4354]">{t("billing.search.recentBills")}</h3>
         <Link
@@ -1192,113 +1148,6 @@ function RecentBillsPanel() {
           })}
         </div>
       )}
-    </div>
-  );
-}
-
-/* ─── Quick Actions panel ─── */
-function QuickActionsPanel({ onHoldBill, onApplyDiscount, onApplyCoupon, onChooseCustomer }: { onHoldBill: () => void; onApplyDiscount: () => void; onApplyCoupon: () => void; onChooseCustomer: () => void }) {
-  const { t } = useAppLanguage();
-  const actions = [
-    {
-      iconEl: <Zap size={15} />,
-      iconBg: "bg-[#e9fff0] text-[var(--success-ink)]",
-      title: t("billing.search.actionDiscount"),
-      description: t("billing.search.actionDiscountHint"),
-      hint: "F4",
-      onClick: onApplyDiscount,
-    },
-    {
-      iconEl: <Ticket size={15} />,
-      iconBg: "bg-[#f3e8ff] text-[#7c3aed]",
-      title: t("billing.search.actionCoupons"),
-      description: t("billing.search.actionCouponsHint"),
-      hint: null as string | null,
-      onClick: onApplyCoupon,
-    },
-    {
-      iconEl: <Users size={15} />,
-      iconBg: "bg-[#fff3e4] text-[#f97316]",
-      title: t("billing.search.actionCustomers"),
-      description: t("billing.search.actionCustomersHint"),
-      hint: null as string | null,
-      onClick: onChooseCustomer,
-    },
-    {
-      iconEl: <PauseCircle size={15} />,
-      iconBg: "bg-[#eef4ff] text-[var(--brand)]",
-      title: t("billing.search.actionHold"),
-      description: t("billing.search.actionHoldHint"),
-      hint: "F9",
-      onClick: onHoldBill,
-    },
-  ];
-
-  return (
-    <div className="h-full overflow-hidden rounded-[13px] border border-[#EAE4D8] bg-white p-[18px] shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
-      <h3 className="mb-[14px] font-display text-[14px] font-black tracking-tight text-[#3D4354]">{t("billing.search.quickActions")}</h3>
-      <div className="space-y-0">
-        {actions.map((action) => (
-          <button
-            key={action.title}
-            onClick={action.onClick}
-            className="flex h-[48px] w-full items-center gap-3 rounded-lg px-1 text-left transition-colors hover:bg-[#FAF7F0]"
-          >
-            <span className={`grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[9px] ${action.iconBg}`}>
-              {action.iconEl}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[12px] font-extrabold text-[#3D4354]">{action.title}</p>
-              <p className="text-[10.5px] text-[#837C6D]">{action.description}</p>
-            </div>
-            {action.hint && (
-              <kbd className="shrink-0 inline-flex h-[22px] min-w-[28px] items-center justify-center rounded-[7px] border border-[#E5DFD1] bg-[#f4f7fb] px-2 text-[10px] font-extrabold text-[#6B6455]">
-                {action.hint}
-              </kbd>
-            )}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/* ─── Billing Tips panel ─── */
-function BillingTipsPanel() {
-  const { t } = useAppLanguage();
-  const tips = [
-    { action: t("billing.search.tipScan"), key: "F2", detail: t("billing.search.tipScanDetail") },
-    { action: t("billing.search.tipUse"), key: "F4", detail: t("billing.search.tipDiscountDetail") },
-    { action: t("billing.search.tipUse"), key: "F6", detail: t("billing.search.tipCustomerDetail") },
-    { action: t("billing.search.tipUse"), key: "F9", detail: t("billing.search.tipHoldDetail") },
-    { action: t("billing.search.tipPress"), key: "Ctrl + S", detail: t("billing.search.tipSaveDetail") },
-  ];
-
-  return (
-    <div className="h-full overflow-hidden rounded-[13px] border border-[#EAE4D8] bg-white p-[18px] shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
-      <div className="mb-[14px] flex items-center gap-2">
-        <h3 className="font-display text-[14px] font-black tracking-tight text-[#3D4354]">{t("billing.search.tipsTitle")}</h3>
-        <Clock size={13} className="text-[#6B6455]" />
-      </div>
-      <div className="space-y-0">
-        {tips.map((tip) => (
-          <div key={tip.key} className="flex min-h-[32px] items-center gap-2 text-[11px] font-semibold text-[#5d6f8d]">
-            <span className="h-[13px] w-[13px] shrink-0 text-[var(--success-ink)]">✓</span>
-            <span>
-              {tip.action}{" "}
-              <span className="inline-flex h-5 min-w-[26px] items-center justify-center rounded-[5px] bg-[var(--brand-soft)] px-1.5 text-[10px] font-black text-[var(--brand)]">
-                {tip.key}
-              </span>{" "}
-              {tip.detail}
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className="mt-[18px] flex justify-center">
-        <button className="flex items-center gap-1.5 text-[12px] font-extrabold text-[var(--brand)] hover:underline">
-          {t("billing.search.viewAllShortcuts")} <ChevronRight size={12} />
-        </button>
-      </div>
     </div>
   );
 }
