@@ -27,7 +27,10 @@ describe("a typed quantity reaches the cart", () => {
   });
 
   it("passes the multiplier to the cart when an item is added", () => {
-    expect(billingPage).toContain("addToCart(product, sellingUnit, { quantity: typedQuantity.quantity ?? undefined })");
+    expect(billingPage).toContain("const searchSettled = search.trim() === deferredSearch");
+    expect(billingPage).toContain("searchSettled={searchSettled}");
+    expect(billingPage).toContain("const quantityToAdd = searchSettled ? typedQuantity.quantity : null");
+    expect(billingPage).toContain("addToCart(product, sellingUnit, { quantity: quantityToAdd ?? undefined })");
   });
 
   it("adds the typed quantity rather than one", () => {

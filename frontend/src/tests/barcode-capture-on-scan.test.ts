@@ -135,6 +135,20 @@ describe("recognising a scan", () => {
     expect(outcome).toEqual({ kind: "match", product: goodDay });
   });
 
+  it.each(["8909999999999", "12345670", "CASE-UNLISTED-12"])(
+    "never adds a lone result from the previous search for an unknown scan %s",
+    (code) => {
+      // A scanner can send Enter before the debounced product grid refreshes.
+      expect(resolveScanOutcome(code, [parleG], [parleG, goodDay])).toEqual({ kind: "unknown-code", code });
+    },
+  );
+
+  it("still adds an exact barcode when the displayed item is stale", () => {
+    expect(resolveScanOutcome("8901234567890", [parleG], [parleG, goodDay])).toEqual({
+      kind: "match", product: goodDay,
+    });
+  });
+
   it("still adds the only product left on screen when a name is typed", () => {
     const outcome = resolveScanOutcome("parle", [parleG], [parleG, goodDay]);
     expect(outcome).toEqual({ kind: "match", product: parleG });
@@ -196,7 +210,7 @@ describe("recognising a scan", () => {
       }],
     });
 
-    expect(resolveScanOutcome("RETIRED-CASE-12", [], [packed])).toEqual({
+    expect(resolveScanOutcome("RETIRED-CASE-12", [packed], [packed])).toEqual({
       kind: "unknown-code",
       code: "RETIRED-CASE-12",
     });

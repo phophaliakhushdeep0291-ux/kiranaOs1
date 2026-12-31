@@ -84,6 +84,7 @@ interface BillingSearchProps {
   pins: Tile[];
   catalogue: Map<string, Product>;
   filteredProducts: Product[];
+  searchSettled: boolean;
   /** Whole catalogue — the bind sheet searches this, not the category-filtered grid. */
   allProducts: Product[];
   onAddProduct: (product: Product, sellingUnit?: ProductSellingUnit) => void;
@@ -139,6 +140,7 @@ export function BillingSearch({
   onRetryProducts,
   counter, pins, catalogue,
   filteredProducts,
+  searchSettled,
   allProducts,
   onAddProduct,
   typedQuantity = null,
@@ -207,12 +209,6 @@ export function BillingSearch({
   // anything right now. Picking an item then adds it and binds nothing.
   const [skipBinding, setSkipBinding] = useState(false);
   const bindSearchRef = useRef<HTMLInputElement | null>(null);
-
-  // The camera loop is started once per scanner session; adding the product lists to its
-  // effect deps would tear the camera down every time the catalogue re-renders. A ref
-  // keeps the resolver reading today's products without restarting the stream.
-  const scanPoolRef = useRef({ filteredProducts, allProducts });
-  scanPoolRef.current = { filteredProducts, allProducts };
 
   // §13. One search event per settled query, attributed to whatever the user
   // picked — that pairing is what the search auto-complete learns from.
@@ -323,8 +319,8 @@ export function BillingSearch({
 
   /** Open the sheet if this code belongs to nothing. Returns true when it did. */
   function openBindSheetIfUnknown(code: string): boolean {
-    const { filteredProducts: onScreen, allProducts: catalogue } = scanPoolRef.current;
-    const outcome = resolveScanOutcome(code, onScreen, catalogue);
+    // A camera reading never comes from the typed search behind the camera.
+    const outcome = resolveScanOutcome(code, [], allProducts);
     if (outcome.kind !== "unknown-code") return false;
     openBindSheet(outcome.code);
     lookupSharedProduct(outcome.code);
@@ -337,8 +333,7 @@ export function BillingSearch({
 
   /** Enter in the search box, or a camera read. Returns true when it consumed the code. */
   function handleScannedTerm(term: string, source: "usb" | "camera"): boolean {
-    const { filteredProducts: onScreen, allProducts: catalogue } = scanPoolRef.current;
-    const outcome = resolveScanOutcome(term, onScreen, catalogue);
+    const outcome = resolveScanOutcome(term, searchSettled ? filteredProducts : [], allProducts);
     if (outcome.kind === "match") {
       trackEvent(ACTIVITY_EVENTS.BARCODE_SCANNED, {
         source,
