@@ -1740,14 +1740,19 @@ async function processOneSyncEvent(shopId, event, user, context) {
     const safeResult = removeSensitiveSyncFields(result);
     await rememberMappingsFromResult(shopId, event, safeResult, context);
 
-    await db.offlineSyncEvent.update({
+    const saved = await db.offlineSyncEvent.update({
       where: { shopId_eventId: { shopId, eventId } },
+      select: { id: true, updatedAt: true, requestJson: true },
       data: {
         status: SYNC_EVENT_STATUSES.SYNCED,
         resultJson: JSON.stringify(safeResult),
         error: null,
       },
     });
+
+    if (type === SYNC_EVENT_TYPES.CREATE_BILL) {
+      rememberBillIdentities(context.recentBillIdentities, saved, safeResult);
+    }
 
     return buildSyncResult({
       eventId,
@@ -1939,7 +1944,7 @@ async function applyRecordDrawerCount(shopId, event, user) {
 async function applyCreateBill(shopId, event, user, context) {
   const payload = getEventPayload(event);
   const billBody = payload.bill ?? payload;
-  const existingResult = await findExistingCreateBillResultByIdempotency(shopId, event, payload, billBody);
+  const existingResult = await findExistingCreateBillResultByIdempotency(shopId, event, payload, billBody, context.recentBillIdentities);
   if (existingResult) {
     assertAccountingMarketClaim(billBody, accountingMarketSnapshot(existingResult.bill ?? {}));
     return existingResult;
@@ -2017,36 +2022,63 @@ function getCreateBillCreditLedgerClientId(...sources) {
   return null;
 }
 
-async function findExistingCreateBillResultByIdempotency(shopId, event, payload, billBody) {
+// Retain only identifiers, never payment details or a reply to reuse.
+function rememberBillIdentities(seen, row, result) {
+  const request = safeJsonParse(row.requestJson);
+  const keys = collectCreateBillIdentityValues(
+    row, result, result?.bill, request, request?.payload, request?.payload?.bill,
+  );
+  seen.set(row.id, { version: row.updatedAt.getTime(), keys });
+  return keys;
+}
+
+// The same recent receipts recur throughout a batch. Keep only their identity
+// strings for this push. Always refresh membership and order so a second till
+// can insert a receipt, or push an old one outside the 100-event window.
+async function recentBillCandidates(shopId, identities, seen) {
+  const where = { shopId, type: SYNC_EVENT_TYPES.CREATE_BILL, status: SYNC_EVENT_STATUSES.SYNCED };
+  const window = { where, orderBy: { updatedAt: "desc" }, take: 100 };
+  if (!seen.size) return db.offlineSyncEvent.findMany(window);
+
+  const recent = await db.offlineSyncEvent.findMany({
+    ...window, select: { id: true, updatedAt: true },
+  });
+  const current = new Set(recent.map(row => row.id));
+  for (const id of seen.keys()) if (!current.has(id)) seen.delete(id);
+
+  // Only skip known non-matches. Read the persisted response for every
+  // possible match, including legacy aliases in nested request bodies.
+  const candidates = recent.filter(row => {
+    const known = seen.get(row.id);
+    return !known || known.version !== row.updatedAt.getTime()
+      || identities.some(key => known.keys.has(key));
+  });
+  if (!candidates.length) return [];
+
+  const rows = await db.offlineSyncEvent.findMany({
+    where: { ...where, id: { in: candidates.map(row => row.id) } },
+  });
+  const byId = new Map(rows.map(row => [row.id, row]));
+  // A cleanup or repair between the two reads needs the original full query.
+  if (candidates.some(row => byId.get(row.id)?.updatedAt.getTime() !== row.updatedAt.getTime())) {
+    return db.offlineSyncEvent.findMany(window);
+  }
+  return candidates.map(row => byId.get(row.id));
+}
+
+async function findExistingCreateBillResultByIdempotency(shopId, event, payload, billBody, seen) {
   const billIdentity = getCreateBillIdentity(event, payload, billBody);
   const existingBill = await findExistingBillByCreateIdentity(shopId, billIdentity);
   if (existingBill) return buildCreateBillSyncPayload(shopId, existingBill, payload, billBody);
 
-  const identities = collectCreateBillIdentityValues(event, payload, billBody);
-  if (identities.size === 0) return null;
+  const identities = [...collectCreateBillIdentityValues(event, payload, billBody)];
+  if (!identities.length) return null;
 
-  const events = await db.offlineSyncEvent.findMany({
-    where: {
-      shopId,
-      type: SYNC_EVENT_TYPES.CREATE_BILL,
-      status: SYNC_EVENT_STATUSES.SYNCED,
-    },
-    orderBy: { updatedAt: "desc" },
-    take: 100,
-  });
-
+  const events = await recentBillCandidates(shopId, identities, seen);
   for (const event of events) {
     const result = safeJsonParse(event.resultJson);
-    const request = safeJsonParse(event.requestJson);
-    const eventIdentities = collectCreateBillIdentityValues(
-      event,
-      result,
-      result?.bill,
-      request,
-      request?.payload,
-      request?.payload?.bill,
-    );
-    if ([...identities].some((identity) => eventIdentities.has(identity))) {
+    const eventIdentities = rememberBillIdentities(seen, event, result);
+    if (identities.some((identity) => eventIdentities.has(identity))) {
       return result;
     }
   }
@@ -4144,6 +4176,7 @@ function createPushContext(shopId, user) {
     mappings: new Map(),
     // One owner-PIN proof per distinct PIN in this push. See assertOwnerPermission.
     ownerPinProofs: new Map(),
+    recentBillIdentities: new Map(),
   };
 }
 
