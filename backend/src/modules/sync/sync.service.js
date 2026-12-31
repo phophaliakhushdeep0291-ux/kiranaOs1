@@ -10,6 +10,7 @@ import { env } from "../../config/env.js";
 import { AppError } from "../../middleware/error.js";
 import { verifyOwnerPinProof } from "../../middleware/permissions.js";
 import { isReadOnlyRole, roleHasPermission } from "../../core/permissions/rbac.js";
+import { assertSaleReplay, differentSaleError } from "../bills/sale-replay.js";
 import { confirmBillSchema } from "../bills/bills.schema.js";
 import { CREDIT_LIMIT_EXCEEDED, assertSensitiveBillReason, deriveSensitiveBillActions, splitUnaskedCreditLimit } from "../bills/bill-sensitive-approval.js";
 import { BILL_REPLICA_ITEM_COLUMNS, BILL_REPLICA_PAYMENT_SELECT, cancelBill, confirmBill, createSaleReturn, restoreCancelledBill, restoreDeletedBill, softDeleteBill } from "../bills/bills.service.js";
@@ -1686,6 +1687,32 @@ async function processOneSyncEvent(shopId, event, user, context) {
 
   if (claim.duplicate) {
     const existingResult = safeJsonParse(claim.existing.resultJson);
+    // A duplicate must not map a different sale to the posted receipt. Leave
+    // the successful event intact so the original till can still recover it.
+    if (type === SYNC_EVENT_TYPES.CREATE_BILL || claim.existing.type === SYNC_EVENT_TYPES.CREATE_BILL) {
+      try {
+        if (type !== claim.existing.type) throw differentSaleError();
+        const previous = safeJsonParse(claim.existing.requestJson);
+        const before = getEventPayload(previous);
+        const payload = getEventPayload(event);
+        const prior = getCreateBillIdentity(previous, before, before.bill ?? before);
+        const next = getCreateBillIdentity(event, payload, payload.bill ?? payload);
+        if ((prior.idempotencyKey && next.idempotencyKey && prior.idempotencyKey !== next.idempotencyKey)
+          || (prior.clientBillId && next.clientBillId && prior.clientBillId !== next.clientBillId)) throw differentSaleError();
+        if (!isDeepStrictEqual(before, removeSensitiveSyncFields(payload))) {
+          await verifyReplayedSale(shopId, existingResult?.bill, payload.bill ?? payload, context);
+        }
+      } catch (error) {
+        const classified = classifySyncError(error);
+        const conflict = classified.syncStatus === SYNC_EVENT_STATUSES.CONFLICT
+          ? await recordSyncEventConflict(shopId, event, classified, error, user) : null;
+        return buildSyncResult({
+          eventId, type, status: classified.resultStatus, success: false, code: classified.code,
+          error: classified.retryable ? "Could not verify this receipt. Retry later." : error.message,
+          result: { retryable: classified.retryable, ...(conflict && { conflict, conflict_id: conflict.id }) },
+        });
+      }
+    }
     await rememberMappingsFromResult(shopId, event, existingResult, context);
     return buildSyncResult({
       eventId,
@@ -1941,12 +1968,29 @@ async function applyRecordDrawerCount(shopId, event, user) {
   };
 }
 
+async function verifyReplayedSale(shopId, saved, body, context) {
+  if (!saved || !Array.isArray(body?.items) || body.items.length !== saved.items?.length) throw differentSaleError();
+  const snapshot = accountingMarketSnapshot(saved);
+  assertAccountingMarketClaim(body, snapshot);
+  // A rebuilt outbox can retain local IDs. Avoid one DB lookup per line when
+  // the incoming product and customer IDs already appear on the receipt.
+  const postedProducts = new Set(saved.items.map(item => item.productId));
+  const needsMapping = body.serverCustomerId || body.localCustomerId
+    || (body.customerId && body.customerId !== saved.customerId)
+    || body.items.some(item => item?.serverProductId || item?.localProductId || item?.productLocalId
+      || (item?.productId && !postedProducts.has(item.productId)));
+  const resolved = needsMapping ? await resolveBillBodyReferences(shopId, body, context) : body;
+  const parsed = confirmBillSchema.safeParse(resolved);
+  if (!parsed.success) throw differentSaleError();
+  assertSaleReplay(saved, parsed.data);
+}
+
 async function applyCreateBill(shopId, event, user, context) {
   const payload = getEventPayload(event);
   const billBody = payload.bill ?? payload;
   const existingResult = await findExistingCreateBillResultByIdempotency(shopId, event, payload, billBody, context.recentBillIdentities);
   if (existingResult) {
-    assertAccountingMarketClaim(billBody, accountingMarketSnapshot(existingResult.bill ?? {}));
+    await verifyReplayedSale(shopId, existingResult.bill, billBody, context);
     return existingResult;
   }
 
@@ -4526,19 +4570,9 @@ function getCreateBillIdentity(event, payload, billBody) {
 
 async function findExistingBillByCreateIdentity(shopId, identity) {
   if (!identity?.idempotencyKey && !(identity?.sourceDeviceId && identity?.clientBillId)) return null;
-  // Deliberately NOT PULL_BILL_CHILDREN, though this row is fed to the same
-  // buildCreateBillSyncPayload and reaches the same client.
-  //
-  // This is the answer to a REPLAYED create — a device pushing a sale the server
-  // already has. The first attempt was answered from confirmBill's own return,
-  // which includes whole BillItem and Payment rows, so narrowing only this one
-  // would make a retry reply in a different shape from the original. An idempotent
-  // operation answering two different ways is a worse bug than the bytes are a
-  // win: this path fires only on a duplicate, so there is no traffic in it.
-  //
-  // (The two already disagree about `addons`, which confirmBill includes and this
-  // does not. That is a latent inconsistency, not something to widen the gap on.)
-  const include = { items: true, payments: true };
+  // Keep the original confirmation shape, including café options, so a retry
+  // can be compared against the persisted order without re-pricing the menu.
+  const include = { items: { include: { addons: true } }, payments: true };
   if (identity.idempotencyKey) {
     const byKey = await db.bill.findFirst({
       where: { shopId, idempotencyKey: identity.idempotencyKey },

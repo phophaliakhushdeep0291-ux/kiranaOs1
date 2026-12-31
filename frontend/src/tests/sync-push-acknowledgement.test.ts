@@ -31,7 +31,7 @@ vi.mock("@/features/core/sync/api", () => ({ syncPush }));
 
 import { dexieDB, offlineDB, type PendingSyncEvent } from "@/lib/offline/db";
 import { pushPendingOutboxOperations } from "@/features/core/sync/sync-push";
-import { clearRetryBackoffAfterReconnect, readSyncQueueCounts } from "@/features/core/sync/sync-status-repair";
+import { clearRetryBackoffAfterReconnect, readSyncQueueCounts, repairStaleSyncedBillOutboxFailures } from "@/features/core/sync/sync-status-repair";
 
 type Json = Record<string, unknown>;
 type SentOperation = Json & { clientEventId: string; idempotency_key: string; payload: Json };
@@ -404,4 +404,40 @@ it("costs a few writes per item uploaded, not one per row the till holds", async
   expect(await dexieDB.table("products").get("srv_3")).toMatchObject({ server_id: "srv_3", sync_status: "synced" });
   expect(await dexieDB.bill_items.get("item_1")).toMatchObject({ product_id: "srv_3" });
   expect((await readSyncQueueCounts()).pending).toBe(0);
+});
+
+describe("a sale with a matching old server receipt", () => {
+  const refusal = {
+    status: "CONFLICT", sync_status: "conflict",
+    error_message: "This receipt ID already belongs to a different sale.",
+  } as const;
+
+  beforeEach(async () => {
+    await queue("sale", "CREATE_BILL", "bill", "local-sale", { items: [{ quantity: 2 }] });
+    await dexieDB.table("bills").put({ ...scope, ...stamps, id: "local-sale", server_id: "posted-sale", sync_status: "conflict" });
+  });
+
+  it("keeps a rejected sale visible after reload and queue repair", async () => {
+    await dexieDB.sync_outbox.update("sale", refusal);
+    await reload();
+    expect(await readSyncQueueCounts()).toMatchObject({ conflict: 1, totalBlocking: 1 });
+    expect(await row("sale")).toMatchObject(refusal);
+  });
+
+  it("does not overwrite a refusal received after the repair scan began", async () => {
+    const read = offlineDB.getAll.bind(offlineDB);
+    vi.spyOn(offlineDB, "getAll").mockImplementationOnce(async <T>(table: string) => {
+      const snapshot = await read<T>(table);
+      await dexieDB.sync_outbox.update("sale", refusal);
+      return snapshot;
+    });
+    expect(await repairStaleSyncedBillOutboxFailures()).toBe(0);
+    expect(await row("sale")).toMatchObject(refusal);
+  });
+
+  it("still recovers a failed local acknowledgement backed by a server ID", async () => {
+    await dexieDB.sync_outbox.update("sale", { status: "FAILED", sync_status: "failed" });
+    expect(await repairStaleSyncedBillOutboxFailures()).toBe(1);
+    expect(await statusOf("sale")).toBe("SYNCED");
+  });
 });

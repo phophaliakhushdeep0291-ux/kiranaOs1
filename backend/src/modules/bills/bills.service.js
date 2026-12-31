@@ -1,3 +1,4 @@
+import { assertSaleReplay } from "./sale-replay.js";
 import { accountingMarketSnapshot, assertAccountingMarketClaim, shopAccountingMarket } from "../shops/market-policy.js";
 import db from "../../db.js";
 import { serializableTransaction } from "../../lib/transactions.js";
@@ -494,6 +495,7 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
     const existingBill = await findExistingBillByIdentity(tx, shopId, billIdentity);
     if (existingBill) {
       assertAccountingMarketClaim(body, accountingMarketSnapshot(existingBill));
+      assertSaleReplay(existingBill, body, requestedLocationId);
       return { bill: existingBill, deliveries: [] };
     }
     const fulfilledStock = fulfilment ? await fulfilment.prepare(tx) : null;
@@ -1207,6 +1209,7 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
       const existingBill = await findExistingBillByIdentity(db, shopId, billIdentity);
       if (!existingBill) throw error;
       assertAccountingMarketClaim(body, accountingMarketSnapshot(existingBill));
+      assertSaleReplay(existingBill, body, requestedLocationId);
       bill = existingBill;
     } else {
       throw error;
