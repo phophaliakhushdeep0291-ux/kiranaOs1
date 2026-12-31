@@ -69,7 +69,10 @@ jobs:
           echo "Integration run including setup took $(( $(date +%s) - start )) seconds"
           # TAP test outcomes and independent SQL are authoritative. The final
           # diagnostic can be truncated by the test runner's forced exit.
-          grep -Eq '^ok [0-9]+ - two simultaneous tills recover 10,000 distinct sales with overlapping retries
+          grep -F ' - two simultaneous tills recover 10,000 distinct sales with overlapping retries' "$log"
+          grep -Fx '# pass 3' "$log"
+          grep -Fx '# fail 0' "$log"
+          grep -Fx '# skipped 0' "$log"
       - name: Reconcile sale IDs, cash, stock, sync events and journals
         shell: bash
         run: |
@@ -100,51 +103,6 @@ jobs:
               FROM "Bill"`)
             console.log('RECONCILIATION',JSON.stringify(facts))
             assert.deepEqual(facts, {bills:10000,receipts:10000,ids:10000,total:500000,paid:10000,paidbills:10000,cash:500000,movements:10000,moved:10000,remaining:100,synced:10000})
-            const [balance] = await rows(`
-              SELECT count(*)::int AS journals, count(*) FILTER (WHERE delta <> 0 OR entries = 0)::int AS broken
-              FROM (
-                SELECT e.id, SUM(l."debitPaise" - l."creditPaise") AS delta, count(l.id) AS entries
-                FROM "JournalEntry" e LEFT JOIN "JournalLine" l ON e.id=l."journalEntryId" GROUP BY e.id
-              ) balances`)
-            console.log('JOURNAL RECONCILIATION', JSON.stringify(balance))
-            assert.equal(balance.broken,0)
-            assert.ok(balance.journals >= 10000)
-          }
-          run().catch(err => { console.error(err); process.exitCode = 1 }).finally(() => db.end())
-          NODE
- "$log"
-          grep -Fx '# pass 3' "$log"
-          grep -Fx '# fail 0' "$log"
-          grep -Fx '# skipped 0' "$log"
-      - name: Reconcile sale IDs, cash, stock, sync events and journals
-        shell: bash
-        run: |
-          set -euo pipefail
-          node <<'NODE'
-          const {Client} = require(process.env.RUNNER_TEMP + '/probe/node_modules/pg')
-          const assert = require('node:assert/strict')
-          const url = new URL(process.env.DATABASE_URL)
-          assert.equal(url.hostname, '127.0.0.1')
-          assert.equal(url.pathname, '/artha_benchmark_ci')
-          const db = new Client({connectionString:url.href, statement_timeout:60000})
-          const run = async () => {
-            await db.connect()
-            const rows = async sql => (await db.query(sql)).rows
-            const [v] = await rows('SHOW server_version')
-            console.log(v)
-            assert.match(v.server_version, /^18\./)
-            const [facts] = await rows(`
-              SELECT count(*)::int AS bills, count(distinct "billNo")::int AS receipts,
-                count(distinct "clientBillId")::int AS ids, sum("grandTotal")::int AS total,
-                (SELECT count(*)::int FROM "Payment" WHERE status='confirmed' AND mode='cash') AS paid,
-                (SELECT sum(amount)::int FROM "Payment" WHERE status='confirmed' AND mode='cash') AS cash,
-                (SELECT count(*)::int FROM "StockLedger" WHERE action='sale') AS movements,
-                (SELECT count(distinct "billId")::int FROM "StockLedger" WHERE action='sale') AS moved,
-                (SELECT sum("stockBaseQty")::int FROM "Product") AS remaining,
-                (SELECT count(*)::int FROM "OfflineSyncEvent" WHERE status='synced' AND type='CREATE_BILL') AS synced
-              FROM "Bill"`)
-            console.log('RECONCILIATION',JSON.stringify(facts))
-            assert.deepEqual(facts, {bills:10000,receipts:10000,ids:10000,total:500000,paid:10000,cash:500000,movements:10000,moved:10000,remaining:100,synced:10000})
             const [balance] = await rows(`
               SELECT count(*)::int AS journals, count(*) FILTER (WHERE delta <> 0 OR entries = 0)::int AS broken
               FROM (
