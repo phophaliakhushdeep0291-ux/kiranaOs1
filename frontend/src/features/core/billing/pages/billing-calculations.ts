@@ -99,7 +99,7 @@ export function productSearchText(product: Product): string {
  *
  * A USB barcode scanner types the code and presses Enter, so the fast path is
  * an exact barcode (or SKU) match — that wins even when several products are
- * on screen. Failing that, if the current filter narrows to exactly one
+ * on screen. Only for a typed name, if the current filter narrows to exactly one
  * product, Enter adds it (type-a-few-letters-and-hit-enter). Anything else is
  * ambiguous and returns null so nothing is added by accident.
  */
@@ -113,6 +113,9 @@ export function resolveScanMatch(rawSearch: string, filtered: Product[]): Produc
       (product.sku && String(product.sku).trim().toLowerCase() === lower),
   );
   if (exact) return exact;
+  // A scanner can send Enter before the grid catches up. Never treat the
+  // previous search's sole item as a match for an unrecognised label.
+  if (looksLikeScannedBarcode(term)) return null;
   return filtered.length === 1 ? filtered[0] : null;
 }
 

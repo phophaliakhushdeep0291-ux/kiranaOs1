@@ -784,6 +784,10 @@ export default function Billing() {
    * frame — a badge that led the list it belongs to would flicker on every key.
    */
   const typedQuantity = useMemo(() => parseQuantityQuery(deferredSearch), [deferredSearch]);
+  // A new scan can arrive while the grid still shows the previous query.
+  // Neither that single result nor a previous multiplier belongs to this scan.
+  const searchSettled = search.trim() === deferredSearch;
+  const quantityToAdd = searchSettled ? typedQuantity.quantity : null;
 
   const filteredProducts = useMemo(() => {
     const q = normalizeSearchText(typedQuantity.term);
@@ -2392,9 +2396,10 @@ export default function Billing() {
           pins={pins}
           catalogue={productById}
           filteredProducts={filteredProducts}
+          searchSettled={searchSettled}
           allProducts={allProducts}
-          onAddProduct={(product, sellingUnit) => addToCart(product, sellingUnit, { quantity: typedQuantity.quantity ?? undefined })}
-          typedQuantity={typedQuantity.quantity}
+          onAddProduct={(product, sellingUnit) => addToCart(product, sellingUnit, { quantity: quantityToAdd ?? undefined })}
+          typedQuantity={quantityToAdd}
           onBindBarcode={bindScannedBarcode}
           onCreateProductWithBarcode={createProductForScannedBarcode}
           categories={categories}
