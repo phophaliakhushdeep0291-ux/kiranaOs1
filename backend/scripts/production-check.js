@@ -799,6 +799,7 @@ if (exists("prisma-postgres/schema.prisma") && migrationFiles.length) {
     ["Product_shopId_deletedAt_idx",          "Product soft-delete index"],
     ["Customer_shopId_deletedAt_idx",         "Customer soft-delete index"],
     ["Session_userId_revokedAt_idx",          "Session revocation index"],
+    ["OfflineSyncEvent_shopId_type_status_updatedAt_idx", "Recent synced bill lookup during offline recovery"],
     ["OfflineSyncEvent_shopId_eventId_key",   "OfflineSyncEvent idempotency unique index"],
     ["UdharLedger_shopId_customerId_createdAt_idx", "Udhar ledger customer lookup index"],
     ["AuditLog_shopId_createdAt_idx",         "Audit log time-range query index"],

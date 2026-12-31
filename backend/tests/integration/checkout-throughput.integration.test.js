@@ -1,7 +1,7 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { createIntegrationContext, resetDatabase, assertSuccess } from "./setup.js";
+import { createIntegrationContext, resetDatabase, assertSuccess, TEST_DATABASE_URL } from "./setup.js";
 import { createTenant, createProduct, login, billPayload } from "./factories.js";
 import { pushSaleBatch } from "./push-sale-batch.js";
 
@@ -9,6 +9,36 @@ const ctx = await createIntegrationContext();
 if (ctx.skip) test("sequential checkout", { skip: ctx.reason }, () => {});
 else {
   after(() => ctx.close());
+
+  // Guard the access paths without imposing a machine-dependent latency threshold.
+  // A shop-only index can still look like a SEARCH while reading the entire ledger.
+  if (TEST_DATABASE_URL.startsWith("file:")) {
+    test("SQLite offline replay seeks recent sale events and a single bill's movements in order", async () => {
+      const events = await ctx.db.$queryRaw`
+        EXPLAIN QUERY PLAN SELECT * FROM "OfflineSyncEvent"
+        WHERE "shopId" = ${"shop"} AND "type" = ${"CREATE_BILL"} AND "status" = ${"synced"}
+        ORDER BY "updatedAt" DESC LIMIT 100`;
+      const movements = await ctx.db.$queryRaw`
+        EXPLAIN QUERY PLAN SELECT * FROM "StockLedger"
+        WHERE "shopId" = ${"shop"} AND "billId" = ${"bill"} AND "action" = ${"sale"}
+        ORDER BY "createdAt" ASC`;
+      const plan = rows => rows.map(row => row.detail).join("\n");
+      assert.match(plan(events), /SEARCH .*shopId=\? AND type=\? AND status=\?/);
+      assert.match(plan(movements), /SEARCH .*shopId=\? AND billId=\? AND action=\?/);
+      assert.doesNotMatch(plan([...events, ...movements]), /TEMP B-TREE/i);
+    });
+  } else {
+    // Small fixtures may legitimately use a sequential scan in PostgreSQL.
+    // Check the migrated access path instead of forcing a planner decision.
+    test("PostgreSQL has the ordered offline replay index after migration", async () => {
+      const rows = await ctx.db.$queryRaw`
+        SELECT indexdef FROM pg_indexes
+        WHERE schemaname = current_schema() AND tablename = 'OfflineSyncEvent'
+          AND indexname = 'OfflineSyncEvent_shopId_type_status_updatedAt_idx'`;
+      assert.equal(rows.length, 1);
+      assert.ok(rows[0].indexdef.replaceAll('"', '').includes('(shopId, type, status, updatedAt DESC)'));
+    });
+  }
 
   test("100 consecutive cash checkouts and a lost response preserve receipts, cash and stock", async t => {
     await resetDatabase(ctx.db);
