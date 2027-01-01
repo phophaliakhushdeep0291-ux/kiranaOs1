@@ -23,6 +23,7 @@ if (ctx.skip) {
   test("sync worker fence tests skipped", { skip: ctx.reason }, () => {});
 } else {
   const { db } = ctx;
+  const { PrismaClient } = await import("../../src/db.js");
   const onSqlite = isSqliteTestDatabaseUrl(TEST_DATABASE_URL);
   const { PIN, envelope, localId, openShop, sale, queued, everything } = createBillCopies(ctx);
 
@@ -421,10 +422,28 @@ if (ctx.skip) {
   });
 
   describe("at the same moment, on PostgreSQL", { skip: onSqlite && "needs PostgreSQL: SQLite runs one writer at a time" }, () => {
+    /**
+     * A client with one connection of its own, so the lock and the watcher take none from the server.
+     * Its pool is sized by the machine's processors. GitHub's has five, and four sends queue here.
+     */
+    function connect(name) {
+      const url = new URL(TEST_DATABASE_URL);
+      url.searchParams.set("connection_limit", "1");
+      url.searchParams.set("application_name", name);
+      return new PrismaClient({ datasources: { db: { url: url.toString() } }, log: [] });
+    }
+    // Both connect on first use, so the SQLite run opens neither.
+    const locker = onSqlite ? null : connect("worker_fence_locker");
+    const observer = onSqlite ? null : connect("worker_fence_observer");
+    after(async () => {
+      await locker?.$disconnect();
+      await observer?.$disconnect();
+    });
+
     /** Locks the event's row, starts the work, waits until `count` sessions queue for that row, then does `change` and lets go. */
     async function whileLocked(shop, event, start, count, change = async () => {}) {
       let work;
-      await db.$transaction(async (tx) => {
+      await locker.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT "id" FROM "OfflineSyncEvent" WHERE "shopId" = ${shop.id} AND "eventId" = ${event.eventId} FOR UPDATE`;
         work = start();
         work.catch(() => {});
@@ -432,7 +451,7 @@ if (ctx.skip) {
         for (let waiting = []; waiting.length < count;) {
           assert.ok(Date.now() < deadline, `${waiting.length} of ${count} are waiting for the event`);
           // Not through `tx`: PostgreSQL shows one transaction the same activity throughout.
-          waiting = await db.$queryRaw`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%UPDATE "public"."OfflineSyncEvent"%'`;
+          waiting = await observer.$queryRaw`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%UPDATE "public"."OfflineSyncEvent"%'`;
         }
         await change(tx);
       }, { timeout: 20_000 });
