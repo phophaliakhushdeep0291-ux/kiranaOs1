@@ -30,7 +30,7 @@ export function LanguageToggle({ className }: { className?: string }) {
             // 44px min target: this sits on a phone at a counter, often one-handed.
             className={cn(
               "min-h-[44px] rounded-[7px] px-4 text-[13px] font-bold transition-colors",
-              language === option.value ? "bg-white text-[var(--brand)] shadow-sm" : "text-[#64748b]",
+              language === option.value ? "bg-white text-[var(--brand)] shadow-sm" : "text-ink-muted",
             )}
             aria-pressed={language === option.value}
             data-testid={`language-toggle-${option.value}`}

@@ -117,7 +117,7 @@ export function TableQrDialog({ open, onClose, shopId, shopName, table, tables, 
             <p className="text-[12px] leading-relaxed text-[#5b6b85]">
               {t("restaurant.tableQr.stickOn", { table: table?.name ?? "" })}
             </p>
-            <p className="break-all text-[11px] text-[#94a3b8]">{single.url}</p>
+            <p className="break-all text-[11px] text-ink-muted">{single.url}</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -130,7 +130,7 @@ export function TableQrDialog({ open, onClose, shopId, shopName, table, tables, 
               ))}
             </div>
             {printable.length === 0 ? (
-              <p className="text-center text-[12px] text-[#64748b]">{t("restaurant.tableQr.addTableFirst")}</p>
+              <p className="text-center text-[12px] text-ink-muted">{t("restaurant.tableQr.addTableFirst")}</p>
             ) : null}
           </div>
         )}

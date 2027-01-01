@@ -232,7 +232,7 @@ export function EditBillDialog({ open, mode, bill, itemRows, onClose, onDone }: 
               <Input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder={t("billing.bills.edit.searchProduct")}
+                aria-label={t("billing.bills.edit.searchProduct")} placeholder={t("billing.bills.edit.searchProduct")}
                 className="pl-9"
               />
               {matches.length > 0 && (
@@ -263,7 +263,7 @@ export function EditBillDialog({ open, mode, bill, itemRows, onClose, onDone }: 
                     <Input
                       value={line.name}
                       onChange={(event) => updateLine(line.key, { name: event.target.value })}
-                      placeholder={t("billing.bills.edit.itemName")}
+                      aria-label={t("billing.bills.edit.itemName")} placeholder={t("billing.bills.edit.itemName")}
                       className="h-9"
                     />
                     <BillLineQuantity

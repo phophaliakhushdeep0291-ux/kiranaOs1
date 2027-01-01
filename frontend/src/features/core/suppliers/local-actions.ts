@@ -6,6 +6,7 @@ import { buildOutboxOperation, type EnqueueOutboxOperationInput } from "@/featur
 import { makeLocalEntity, parseOrThrow, touchLocalEntity } from "@/lib/offline/actions/utils";
 import type { Supplier } from "@/types/api";
 import { buildAuditLogOutboxInput, buildAuditLogRow, type WriteAuditLogInput } from "@/features/core/audit-logs/local-actions";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 
 const CACHE_KEY = "suppliers";
 async function commitSupplierMutation(supplier: Supplier, auditInput: WriteAuditLogInput, outboxInput: EnqueueOutboxOperationInput, receiptKey?: string) {
@@ -83,6 +84,7 @@ export interface DeleteSupplierLocalFirstInput {
 
 export async function deleteSupplierLocalFirst(input: DeleteSupplierLocalFirstInput): Promise<{ success: true; pendingSync: true }> {
   parseOrThrow(ownerPinRequiredActionSchema, { action: "delete_supplier", ownerPin: input.ownerPin, reason: input.reason, entityId: input.id });
+  await assertOwnerPinBeforeLocalChange(input.ownerPin);
   const id = input.id;
   const now = new Date().toISOString();
   const existing = await offlineDB.getAll<Supplier>("suppliers").then((rows) => rows.find((row) => row.id === id)).catch(() => undefined);

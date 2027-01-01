@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,7 @@ import { CHIP_TONES } from "@/lib/chip-tones";
 import { useOfflineStatus } from "@/features/core/sync";
 import { findBySize, listSizeRuns, getSizeRunSummary, setSizeProfile } from "@/features/verticals/footwear/sizes/api";
 import type { ShoeSizeGender, ShoeSizeSystem, SizeLookup, SizeProfileInput, SizeRun } from "@/types/api";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 const SYSTEMS: Array<{ key: ShoeSizeSystem; label: string }> = [
   { key: "uk", label: "UK / India" },
@@ -32,6 +33,7 @@ const SYSTEM_LABEL = new Map(SYSTEMS.map((s) => [s.key, s.label]));
 const GENDER_LABEL = new Map(GENDERS.map((g) => [g.key, g.label]));
 
 export default function SizeRunsPage() {
+  const { t } = useAppLanguage();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { isOnline } = useOfflineStatus();
@@ -94,7 +96,7 @@ export default function SizeRunsPage() {
             <span className="grid h-11 w-11 place-items-center lg:mouse:h-8 lg:mouse:w-8 rounded-[9px] bg-[var(--brand-soft)] text-[var(--brand)]"><Ruler size={16} /></span>
             <div>
               <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">"Have you got this in an 8?"</h3>
-              <p className="text-[11.5px] text-[#64748b]">Ask in whatever number the customer knows — the racks are searched in their own.</p>
+              <p className="text-[11.5px] text-ink-muted">Ask in whatever number the customer knows — the racks are searched in their own.</p>
             </div>
           </div>
 
@@ -161,7 +163,7 @@ export default function SizeRunsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef2f8] px-5 py-3.5">
             <div>
               <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">Size runs</h3>
-              <p className="mt-0.5 text-[11.5px] text-[#64748b]">
+              <p className="mt-0.5 text-[11.5px] text-ink-muted">
                 {summary && summary.missingSizes > 0
                   ? `${summary.missingSizes} size${summary.missingSizes === 1 ? "" : "s"} you cannot sell today.`
                   : "Every style with a size grid, and what is left of each run."}
@@ -178,14 +180,14 @@ export default function SizeRunsPage() {
                 Needs attention
               </button>
               <div className="relative min-w-[180px]">
-                <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
-                <Input className="h-11 lg:mouse:h-9 pl-8" placeholder="Style or brand" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
+                <Input className="h-11 lg:mouse:h-9 pl-8" aria-label={t("billing.summary.shortcutSearch")} placeholder="Style or brand" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
             </div>
           </div>
 
           {runsQ.isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[#64748b]"><Loader2 size={16} className="animate-spin" /> Loading…</div>
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-muted"><Loader2 size={16} className="animate-spin" /> Loading…</div>
           ) : runsQ.isError ? (
             <div className="py-12 text-center text-[13px] text-rose-600">Couldn't load size runs. Check your connection.</div>
           ) : runs.length === 0 ? (
@@ -194,7 +196,7 @@ export default function SizeRunsPage() {
               <p className="text-[13px] font-bold text-[var(--brand-ink)]">
                 {(runsQ.data ?? []).length === 0 ? "No styles with a size grid yet" : "Nothing matches this filter"}
               </p>
-              <p className="max-w-[440px] text-[12px] text-[#64748b]">
+              <p className="max-w-[440px] text-[12px] text-ink-muted">
                 {(runsQ.data ?? []).length === 0
                   ? "Give a style a \"Size\" variant axis on the product screen — one row per size, each holding its own pairs — and its run appears here."
                   : "Try another search, or turn off \"Needs attention\"."}
@@ -224,7 +226,7 @@ function LookupResult({ lookup }: { lookup: SizeLookup }) {
     <div className="mt-3 rounded-[12px] border border-[#e7edf7] bg-[#f7f9fd] px-4 py-3.5">
       {equivalents ? (
         <div className="flex flex-wrap items-center gap-2 lg:mouse:gap-1.5">
-          <span className="text-[11.5px] font-semibold text-[#64748b]">Same shoe:</span>
+          <span className="text-[11.5px] font-semibold text-ink-muted">Same shoe:</span>
           {SYSTEMS.map((system) => (
             <span
               key={system.key}
@@ -236,10 +238,10 @@ function LookupResult({ lookup }: { lookup: SizeLookup }) {
               {system.label} {equivalents[system.key]}
             </span>
           ))}
-          <span className="text-[11px] text-[#8492ac]">· indicative, varies by brand</span>
+          <span className="text-[11px] text-ink-muted">· indicative, varies by brand</span>
         </div>
       ) : (
-        <p className="text-[12px] text-[#64748b]">
+        <p className="text-[12px] text-ink-muted">
           {asked.value} is not on the {SYSTEM_LABEL.get(asked.system)} chart for {GENDER_LABEL.get(asked.gender)?.toLowerCase()},
           so styles are matched on that exact number rather than converted.
         </p>
@@ -254,7 +256,7 @@ function LookupResult({ lookup }: { lookup: SizeLookup }) {
               <li key={match.productId} className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{match.productName}</span>
                 {match.colours.length > 0 && (
-                  <span className="text-[11px] text-[#8492ac]">{match.colours.join(", ")}</span>
+                  <span className="text-[11px] text-ink-muted">{match.colours.join(", ")}</span>
                 )}
                 <span className="rounded-[6px] bg-white px-1.5 py-0.5 text-[10.5px] font-bold text-[#52627e]">
                   {SYSTEM_LABEL.get(match.sizeSystem)} {match.sizeInStyleSystem}
@@ -286,7 +288,7 @@ function RunRow({ run, onProfile }: { run: SizeRun; onProfile: () => void }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-bold text-[var(--brand-ink)]">{run.productName}</p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#8492ac]">
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
             {run.brand && <span>{run.brand}</span>}
             <span className="rounded-[6px] bg-[#f1f5fa] px-1.5 py-0.5 font-bold text-[#52627e]">
               {SYSTEM_LABEL.get(run.sizeSystem)} · {GENDER_LABEL.get(run.gender)}
@@ -315,7 +317,7 @@ function RunRow({ run, onProfile }: { run: SizeRun; onProfile: () => void }) {
       <div className="mt-2.5 space-y-1.5">
         {byColour.map(([colour, cells]) => (
           <div key={colour || "default"} className="flex flex-wrap items-center gap-2 lg:mouse:gap-1.5">
-            {colour && <span className="w-[70px] shrink-0 truncate text-[11px] font-semibold text-[#64748b]">{colour}</span>}
+            {colour && <span className="w-[70px] shrink-0 truncate text-[11px] font-semibold text-ink-muted">{colour}</span>}
             <div className="flex flex-wrap gap-1">
               {cells.map((cell) => (
                 <span
@@ -325,11 +327,11 @@ function RunRow({ run, onProfile }: { run: SizeRun; onProfile: () => void }) {
                     : `${cell.size} — not on the chart`}
                   className={cn(
                     "min-w-[42px] rounded-[7px] px-1.5 py-1 text-center text-[11px] font-bold",
-                    cell.inStock ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-400",
+                    cell.inStock ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-danger-ink",
                   )}
                 >
                   <span className="block">{cell.size}</span>
-                  <span className="block text-[10px] font-semibold opacity-80">{cell.inStock ? cell.pairs : "—"}</span>
+                  <span className="block text-[10px] font-semibold">{cell.inStock ? cell.pairs : "—"}</span>
                 </span>
               ))}
             </div>
@@ -367,12 +369,12 @@ function ProfileDialog({ run, saving, onClose, onSubmit }: {
               <p className="font-bold text-[var(--brand-ink)]">{run.productName}</p>
               <p className="mt-0.5">Sizes on this style: {run.sizes.join(", ")}</p>
             </div>
-            <p className="text-[11.5px] text-[#8492ac]">
+            <p className="text-[11.5px] text-ink-muted">
               The numbers on a shoe mean nothing without the scale — a UK 8 and an EU 8 are different shoes. Setting this is what lets a customer's own number find your stock.
             </p>
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Size system</Label>
+              <label className="block">
+                <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Size system</span>
                 <select
                   className="h-11 lg:mouse:h-10 w-full rounded-[8px] border border-[#e2e8f0] bg-white px-2.5 text-[13px] text-[#344668] outline-none focus:border-[var(--brand)]"
                   value={sizeSystem}
@@ -380,9 +382,9 @@ function ProfileDialog({ run, saving, onClose, onSubmit }: {
                 >
                   {SYSTEMS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
                 </select>
-              </div>
-              <div>
-                <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Worn by</Label>
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Worn by</span>
                 <select
                   className="h-11 lg:mouse:h-10 w-full rounded-[8px] border border-[#e2e8f0] bg-white px-2.5 text-[13px] text-[#344668] outline-none focus:border-[var(--brand)]"
                   value={gender}
@@ -390,12 +392,12 @@ function ProfileDialog({ run, saving, onClose, onSubmit }: {
                 >
                   {GENDERS.map((g) => <option key={g.key} value={g.key}>{g.label}</option>)}
                 </select>
-              </div>
+              </label>
             </div>
-            <div>
+            <Field>
               <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Width fitting (optional)</Label>
               <Input className="h-10" placeholder="D, 2E, Narrow…" value={widthFit} onChange={(e) => setWidthFit(e.target.value)} />
-            </div>
+            </Field>
             {gender === "kids" && (
               <p className="rounded-[10px] bg-amber-50 px-3 py-2 text-[11.5px] font-semibold text-amber-900">
                 Kids sizes will not be converted between systems — the charts vary too much between brands to be trusted.
@@ -427,13 +429,13 @@ function Kpi({ icon, label, value, tone }: {
 }) {
   const ring =
     tone === "blue" ? "bg-[var(--brand-soft)] text-[var(--brand)]"
-      : tone === "amber" ? "bg-amber-50 text-amber-600"
-        : tone === "rose" ? "bg-rose-50 text-rose-600"
-          : "bg-emerald-50 text-emerald-600";
+      : tone === "amber" ? "bg-amber-50 text-warning-ink"
+        : tone === "rose" ? "bg-rose-50 text-danger-ink"
+          : "bg-emerald-50 text-success-ink";
   return (
     <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold text-[#64748b]">{label}</p>
+        <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
         <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-[9px] ${ring}`}>{icon}</span>
       </div>
       <p className="mt-1.5 truncate font-display text-[24px] font-black leading-none text-[var(--brand-ink)]">{value}</p>

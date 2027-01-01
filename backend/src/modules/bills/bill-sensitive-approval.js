@@ -5,6 +5,7 @@ import { sellingUnitCostPrice } from "../products/selling-unit-pricing.js";
 const MONEY_EPSILON = 0.005;
 export const LARGE_DISCOUNT_MIN_AMOUNT = 100;
 export const LARGE_DISCOUNT_MIN_PERCENT = 10;
+export const CREDIT_LIMIT_EXCEEDED = "credit_limit_exceeded";
 
 function number(value) {
   const parsed = Number(value);
@@ -70,6 +71,37 @@ function resolveRulePrice(rule, defaultRate, productCost, minimumRate) {
   return roundMoney(Math.max(minimumRate, price));
 }
 
+/** Whether this bill's credit takes the customer past the limit the owner set. */
+function exceedsCreditLimit(customer, body) {
+  const limit = number(customer?.udharLimit);
+  // Same reading of the body as confirmBill: the modern field, else legacy credit tenders.
+  const credit = body?.creditAmount !== undefined
+    ? number(body.creditAmount)
+    : (body?.payments ?? []).filter((payment) => payment.mode === "credit").reduce((sum, payment) => sum + number(payment.amount), 0);
+  if (limit <= 0 || credit <= 0) return false;
+  return roundMoney(number(customer.udharAmount) + credit) > limit + MONEY_EPSILON;
+}
+
+/** A resent bill is already inside the balance; counting its credit again would ask for a PIN nobody needs. */
+async function isAlreadySaved(shopId, body, client) {
+  const clientBillId = body.clientBillId ?? body.client_bill_id;
+  if (!clientBillId) return false;
+  return Boolean(await client.bill.findFirst({ where: { shopId, clientBillId }, select: { id: true } }));
+}
+
+/**
+ * Separates a credit limit nobody was asked about from what still needs a PIN.
+ *
+ * A till checks the limit against the balance it can see. Offline, that can be
+ * older than another till's sale, so a bill can arrive over the limit without the
+ * cashier ever having been asked. The goods have left the shop and refusing the
+ * bill would only lose the debt: it is recorded, and the audit log says so.
+ */
+export function splitUnaskedCreditLimit(actions, asked) {
+  if (asked || !actions.includes(CREDIT_LIMIT_EXCEEDED)) return { actions, creditLimitUnasked: false };
+  return { actions: actions.filter((action) => action !== CREDIT_LIMIT_EXCEEDED), creditLimitUnasked: true };
+}
+
 /**
  * Derive the approval decision from server-owned catalogue/rule records. The
  * client may describe the UI state, but it never gets to decide whether a PIN
@@ -111,7 +143,7 @@ export async function deriveSensitiveBillActions(shopId, body, client = db) {
       ? client.pricingRule.findMany({ where: { shopId, id: { in: claimedRuleIds }, status: "ACTIVE" } })
       : [],
     body?.customerId
-      ? client.customer.findFirst({ where: { shopId, id: body.customerId, deletedAt: null }, select: { customerGroup: true } })
+      ? client.customer.findFirst({ where: { shopId, id: body.customerId, deletedAt: null }, select: { customerGroup: true, udharAmount: true, udharLimit: true } })
       : null,
   ]);
 
@@ -173,6 +205,7 @@ export async function deriveSensitiveBillActions(shopId, body, client = db) {
   }
   if (sellsBelowMinimum || approvalRuleApplied) actions.push("selling_below_minimum_price");
   if (number(body?.loyaltyPointsToRedeem) > 0) actions.push("loyalty_redemption");
+  if (exceedsCreditLimit(customer, body) && !(await isAlreadySaved(shopId, body, client))) actions.push(CREDIT_LIMIT_EXCEEDED);
   return unique(actions);
 }
 

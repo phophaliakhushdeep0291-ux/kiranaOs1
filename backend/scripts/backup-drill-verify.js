@@ -7,11 +7,13 @@
  * wrong on that run; it does not show that anything WOULD have been caught. A drill whose
  * reconciliation silently compared nothing would look exactly as green.
  *
- * So this runs the drill three times against a deliberately small dataset:
+ * So this runs the drill four times against a deliberately small dataset:
  *
  *   1. clean            — must exit 0
  *   2. one paise added  — must exit 1 and name totalSalesPaise
  *   3. one unit added   — must exit 1 and name stockByProduct
+ *
+ *   4. payment swap     — must fail despite the same tender totals and counts
  *
  * A paise is the smallest amount the system can represent, and a unit the smallest stock
  * movement, so passing 2 and 3 means the reconciliation has no tolerance hiding in it.
@@ -69,11 +71,15 @@ expect(stock.status === 1, "a 1-unit stock drift must exit 1", stock);
 expect(/DRILL FAILED/.test(stock.stderr || ""), "a 1-unit stock drift must report DRILL FAILED", stock);
 expect(/stockByProduct/.test(stock.stderr || ""), "a 1-unit stock drift must name stockByProduct", stock);
 
+const swapped = runDrill("payments on the wrong bills must fail", { DRILL_INJECT_DRIFT: "payment" });
+expect(swapped.status === 1, "misassigned payments must exit 1", swapped);
+expect(/DRILL FAILED.*paymentsById\.[^.]+\.billId/.test(swapped.stderr || ""), "name the misassigned payment link", swapped);
+
 if (failures.length) {
   console.error(JSON.stringify({ type: "backup_drill_verify", status: "failed", failures }));
   process.exit(1);
 }
 
 console.log("");
-console.log("✔ the drill detects a 1-paise and a 1-unit variance, and passes when there is none");
-console.log(JSON.stringify({ type: "backup_drill_verify", status: "passed", checks: 8 }));
+console.log("✔ the drill detects a 1-paise change, a 1-unit change and swapped payments, and passes with no drift");
+console.log(JSON.stringify({ type: "backup_drill_verify", status: "passed", checks: 10 }));

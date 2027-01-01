@@ -29,7 +29,7 @@ describe("mobile product form touch contract", () => {
   });
 
   it("gives small text actions an invisible 44px hit area", () => {
-    expect(source).toContain('className="tap-target text-[var(--brand)]/60');
+    expect(source).toContain('className="tap-target text-[var(--brand)]');
     expect(source).toContain('className="tap-target inline-flex items-center');
     expect(source).toContain('className="tap-target mt-1 text-[11px]');
     expect(source).toContain('className="mb-3 flex min-h-11 cursor-pointer');

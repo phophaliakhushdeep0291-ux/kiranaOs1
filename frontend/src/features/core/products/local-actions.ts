@@ -14,6 +14,7 @@ import { makeLocalEntity, parseOrThrow, touchLocalEntity } from "@/lib/offline/a
 import type { Product, ProductInput } from "@/types/api";
 import { buildAuditLogOutboxInput, buildAuditLogRow, type AuditLogRow } from "@/features/core/audit-logs/local-actions";
 import { uniqueProductAliases } from "@/features/core/products/product-reliability";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 // The value helpers only, never the catalogue: this module is reachable from the
 // app entry, so importing product-attributes.ts here puts all twelve trades'
 // field labels in front of every shop's first paint. See the note in
@@ -516,6 +517,7 @@ export async function createProductLocalFirst(data: ProductInput, options?: { as
   const validated = parseOrThrow(productCreationSchema, data) as unknown as ProductInput;
   await assertNoLocalProductNameConflict(validated.name);
   await assertNoLocalProductCodeConflict(validated);
+  if (validated.ownerPin) await assertOwnerPinBeforeLocalChange(validated.ownerPin);
   const product = makeLocalEntity(toProduct(validated), "product", "pending_sync");
   const auditLogs = [
     buildAuditLogRow({
@@ -556,6 +558,7 @@ export async function updateProductLocalFirst(id: string, data: ProductInput): P
   await assertNoLocalProductCodeConflict(validated, id);
   const existing = await offlineDB.getMany<Product>("products", [id]).then(([row]) => row).catch(() => undefined);
   assertPackagingModeChangeIsSafe(existing, validated);
+  if (validated.ownerPin) await assertOwnerPinBeforeLocalChange(validated.ownerPin);
   const product = touchLocalEntity(toProduct(validated, id, existing), "pending_sync");
   const auditLogs = [
     buildAuditLogRow({
@@ -627,6 +630,7 @@ export async function importProductsLocalFirst(
   approval?: { ownerPin: string; reason?: string },
   options: ImportProductsOptions = {},
 ): Promise<ProductImportSession> {
+  if (approval?.ownerPin) await assertOwnerPinBeforeLocalChange(approval.ownerPin);
   const startedAt = new Date().toISOString();
   /*
    * Read the products table only when a row in this batch actually targets an
@@ -793,6 +797,7 @@ export async function importProductsLocalFirst(
 
 export async function deleteProductLocalFirst(id: string, ownerPin: string, reason?: string): Promise<Product> {
   parseOrThrow(ownerPinRequiredActionSchema, { action: "delete_product", ownerPin, reason, entityId: id });
+  await assertOwnerPinBeforeLocalChange(ownerPin);
   const existing = await offlineDB.getMany<Product>("products", [id]).then(([row]) => row).catch(() => undefined);
   const now = new Date().toISOString();
   const deleted: Product = {
@@ -879,6 +884,7 @@ export async function patchProductLocalFirst(id: string, data: Partial<ProductIn
   // silently discarded and the queued protected update can never sync.
   const approvedOwnerPin = validated.ownerPin;
   const approvalReason = validated.ownerPinReason;
+  if (approvedOwnerPin) await assertOwnerPinBeforeLocalChange(approvedOwnerPin);
   const product = touchLocalEntity(toProduct(validated, id, existing), "pending_sync");
   const auditLogs = [
     buildAuditLogRow({

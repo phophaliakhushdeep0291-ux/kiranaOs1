@@ -10,7 +10,7 @@ const parsed = registerSchema.parse({
   city: " Jodhpur ",
   address: " Main Market Jodhpur ",
   mobile: "+91 98765 43210",
-  password: "123456",
+  password: "blue-kettle-river-47",
   ownerPin: "1234",
 });
 
@@ -28,7 +28,7 @@ assert.equal(registerSchema.safeParse({
   city: "Jodhpur",
   address: "Main Market Jodhpur",
   mobile: "12345",
-  password: "123456",
+  password: "blue-kettle-river-47",
   ownerPin: "1234",
 }).success, false);
 

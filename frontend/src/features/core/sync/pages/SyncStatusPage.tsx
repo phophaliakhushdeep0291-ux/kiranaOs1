@@ -144,6 +144,7 @@ const OPERATION_NAME_KEYS: Record<string, TranslationKey> = {
   DELETE_PRODUCT_PENDING: "sync.op.DELETE_PRODUCT_PENDING",
   CREATE_BILL: "sync.op.CREATE_BILL",
   CREATE_SALE_RETURN: "sync.op.CREATE_SALE_RETURN",
+  CREATE_EXCHANGE: "sync.op.CREATE_EXCHANGE",
   CANCEL_BILL_PENDING: "sync.op.CANCEL_BILL_PENDING",
   SOFT_DELETE_BILL_PENDING: "sync.op.SOFT_DELETE_BILL_PENDING",
   RESTORE_BILL_PENDING: "sync.op.RESTORE_BILL_PENDING",
@@ -875,6 +876,7 @@ function ServerUrlEditor({ currentUrl, onSaved }: { currentUrl: string; onSaved:
             className="flex-1 rounded-lg border bg-background px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring"
             value={value}
             onChange={(e) => setValue(e.target.value)}
+            aria-label={t("sync.settings.serverUrl")}
             placeholder="https://your-backend.example.com/api"
             onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(false); }}
             autoFocus

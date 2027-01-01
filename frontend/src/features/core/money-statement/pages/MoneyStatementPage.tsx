@@ -178,7 +178,7 @@ export default function MoneyStatementPage() {
       icon: <ArrowUpRight size={18} />,
       href: "/money-statement",
       color: "#f39a0b",
-      bg: "border-[#ffdca8] bg-[#fff2df] text-[#f39a0b] shadow-[0_0_0_4px_rgba(255,133,0,0.035),0_10px_26px_rgba(255,133,0,0.20)]",
+      bg: "border-[#ffdca8] bg-[#fff2df] text-warning-ink shadow-[0_0_0_4px_rgba(255,133,0,0.035),0_10px_26px_rgba(255,133,0,0.20)]",
     },
   ];
 
@@ -213,7 +213,7 @@ export default function MoneyStatementPage() {
               </div>
               <p className="mt-2 text-[12px] font-bold text-[#62708a]">{card.label}</p>
               <p className="mt-1 break-words font-display text-[22px] font-black tracking-tight text-[#071333] sm:text-[25px]">{money(card.value)}</p>
-              <p className="mt-2 text-[11px] font-semibold text-[#718096]">{card.sub}</p>
+              <p className="mt-2 text-[11px] font-semibold text-ink-muted">{card.sub}</p>
             </Link>
           ))}
         </section>
@@ -226,7 +226,7 @@ export default function MoneyStatementPage() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search name, mobile or bill no"
-                className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold text-[var(--brand-ink)] outline-none placeholder:text-[#7a879b]"
+                className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold text-[var(--brand-ink)] outline-none placeholder:text-ink-muted"
               />
             </label>
             <div className="flex flex-wrap gap-2">
@@ -282,7 +282,7 @@ export default function MoneyStatementPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e7edf5] px-4 py-4">
             <div>
               <h2 className="font-display text-[19px] font-black text-[#071333]">Cash, UPI & Bank Statement</h2>
-              <p className="mt-1 text-[12px] font-semibold text-[#718096]">Every received and paid entry with date, time, party, and payment mode.</p>
+              <p className="mt-1 text-[12px] font-semibold text-ink-muted">Every received and paid entry with date, time, party, and payment mode.</p>
             </div>
             <span className="inline-flex items-center gap-2 rounded-full bg-[#f3f7fc] px-3 py-1.5 text-[11px] font-black text-[#405273]">
               <CalendarDays size={14} /> {statement.totals.rows} rows
@@ -319,19 +319,19 @@ export default function MoneyStatementPage() {
                   >
                     <td className="px-4 py-3">
                       <p className="font-black text-[var(--brand-ink)]">{row.dateLabel}</p>
-                      <p className="text-[11px] text-[#718096]">{row.timeLabel}</p>
+                      <p className="text-[11px] text-ink-muted">{row.timeLabel}</p>
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-black text-[var(--brand-ink)]">{row.partyName}</p>
-                      {row.partyMobile && <p className="text-[11px] text-[#718096]">{row.partyMobile}</p>}
+                      {row.partyMobile && <p className="text-[11px] text-ink-muted">{row.partyMobile}</p>}
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-black text-[var(--brand-ink)]">{statementSourceLabel(row, t)}</p>
-                      <p className="text-[11px] text-[#718096]">{row.reference}</p>
+                      <p className="text-[11px] text-ink-muted">{row.reference}</p>
                     </td>
                     <td className="px-4 py-3"><ModeBadge mode={row.mode} /></td>
                     <td className="px-4 py-3 text-right font-black text-[var(--success-ink)]">{row.direction === "in" ? money(row.amount) : "-"}</td>
-                    <td className="px-4 py-3 text-right font-black text-[#ef3340]">{row.direction === "out" ? money(row.amount) : "-"}</td>
+                    <td className="px-4 py-3 text-right font-black text-danger-ink">{row.direction === "out" ? money(row.amount) : "-"}</td>
                     <td className="px-4 py-3"><span className="rounded-full bg-[#f3f7fc] px-2 py-1 text-[10px] font-black uppercase text-[#62708a]">{row.status || "posted"}</span></td>
                   </tr>
                 ))}
@@ -345,16 +345,16 @@ export default function MoneyStatementPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate text-[14px] font-black text-[var(--brand-ink)]">{row.partyName}</p>
-                    <p className="mt-1 text-[11px] font-semibold text-[#718096]">{row.dateLabel} · {row.timeLabel}</p>
+                    <p className="mt-1 text-[11px] font-semibold text-ink-muted">{row.dateLabel} · {row.timeLabel}</p>
                   </div>
-                  <p className={cn("text-[17px] font-black", row.direction === "in" ? "text-[var(--success-ink)]" : "text-[#ef3340]")}>
+                  <p className={cn("text-[17px] font-black", row.direction === "in" ? "text-[var(--success-ink)]" : "text-danger-ink")}>
                     {row.direction === "in" ? "+" : "-"}{money(row.amount)}
                   </p>
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <ModeBadge mode={row.mode} />
                   <span className="rounded-full bg-[#f3f7fc] px-2 py-1 text-[10px] font-black text-[#62708a]">{statementSourceLabel(row, t)}</span>
-                  <span className="text-[11px] font-semibold text-[#718096]">{row.reference}</span>
+                  <span className="text-[11px] font-semibold text-ink-muted">{row.reference}</span>
                 </div>
               </button>
             ))}
@@ -365,7 +365,7 @@ export default function MoneyStatementPage() {
               <div>
                 <div className="mx-auto grid h-14 w-14 place-items-center rounded-[16px] bg-[var(--brand-soft)] text-[var(--brand)]"><Landmark size={24} /></div>
                 <p className="mt-4 text-[17px] font-black text-[var(--brand-ink)]">No money movement found</p>
-                <p className="mt-1 text-[12px] font-semibold text-[#718096]">Try a different date, mode, or search term.</p>
+                <p className="mt-1 text-[12px] font-semibold text-ink-muted">Try a different date, mode, or search term.</p>
               </div>
             </div>
           )}
@@ -388,8 +388,8 @@ function ModeBadge({ mode }: { mode: MoneyStatementMode }) {
 function DetailMetric({ label, value, tone = "default" }: { label: string; value?: number; tone?: "default" | "in" | "out" }) {
   return (
     <div className="rounded-[14px] border border-[#e3eaf4] bg-[#fbfdff] p-3">
-      <p className="text-[10px] font-black uppercase tracking-[0.04em] text-[#75839d]">{label}</p>
-      <p className={cn("mt-1 font-display text-[18px] font-black", tone === "in" ? "text-[var(--success-ink)]" : tone === "out" ? "text-[#ef3340]" : "text-[#071333]")}>
+      <p className="text-[10px] font-black uppercase tracking-[0.04em] text-ink-muted">{label}</p>
+      <p className={cn("mt-1 font-display text-[18px] font-black", tone === "in" ? "text-[var(--success-ink)]" : tone === "out" ? "text-danger-ink" : "text-[#071333]")}>
         {typeof value === "number" ? money(value) : "-"}
       </p>
     </div>
@@ -418,7 +418,7 @@ function MoneyStatementDetailPanel({ row, onClose }: { row: MoneyStatementRow; o
               </span>
               <div>
                 <h3 className="font-display text-[20px] font-black text-[#071333]">{detail?.title ?? statementSourceLabel(row, t)}</h3>
-                <p className="text-[12px] font-semibold text-[#718096]">{row.dateLabel} at {row.timeLabel}</p>
+                <p className="text-[12px] font-semibold text-ink-muted">{row.dateLabel} at {row.timeLabel}</p>
               </div>
             </div>
           </div>
@@ -430,23 +430,23 @@ function MoneyStatementDetailPanel({ row, onClose }: { row: MoneyStatementRow; o
         <div className="max-h-[calc(92vh-76px)] overflow-y-auto p-5">
           <div className="grid gap-3 sm:grid-cols-[1.2fr_0.8fr]">
             <div className="rounded-[16px] border border-[#e3eaf4] bg-white p-4">
-              <p className="text-[10px] font-black uppercase tracking-[0.04em] text-[#75839d]">Party</p>
+              <p className="text-[10px] font-black uppercase tracking-[0.04em] text-ink-muted">Party</p>
               <p className="mt-1 font-display text-[19px] font-black text-[#071333]">{row.partyName}</p>
-              {row.partyMobile && <p className="mt-1 text-[12px] font-semibold text-[#718096]">{row.partyMobile}</p>}
+              {row.partyMobile && <p className="mt-1 text-[12px] font-semibold text-ink-muted">{row.partyMobile}</p>}
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <ModeBadge mode={row.mode} />
                 <span className="rounded-full bg-[#f3f7fc] px-2.5 py-1 text-[10px] font-black uppercase text-[#62708a]">{row.status || "posted"}</span>
-                <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-black uppercase", row.direction === "in" ? "bg-[#e8f9ee] text-[var(--success-ink)]" : "bg-[#ffecef] text-[#ef3340]")}>
+                <span className={cn("rounded-full px-2.5 py-1 text-[10px] font-black uppercase", row.direction === "in" ? "bg-[#e8f9ee] text-[var(--success-ink)]" : "bg-[#ffecef] text-danger-ink")}>
                   {row.direction === "in" ? "Received" : "Paid"}
                 </span>
               </div>
             </div>
 
             <div className="rounded-[16px] border border-[#e3eaf4] bg-white p-4">
-              <p className="text-[10px] font-black uppercase tracking-[0.04em] text-[#75839d]">Reference</p>
+              <p className="text-[10px] font-black uppercase tracking-[0.04em] text-ink-muted">Reference</p>
               <p className="mt-1 font-display text-[18px] font-black text-[#071333]">{detail?.billNo || row.reference}</p>
-              <p className="mt-1 text-[12px] font-semibold text-[#718096]">{statementSourceLabel(row, t)}</p>
-              {detail?.paymentId && <p className="mt-2 break-all text-[11px] font-semibold text-[#8a96aa]">Payment ID: {detail.paymentId}</p>}
+              <p className="mt-1 text-[12px] font-semibold text-ink-muted">{statementSourceLabel(row, t)}</p>
+              {detail?.paymentId && <p className="mt-2 break-all text-[11px] font-semibold text-ink-muted">Payment ID: {detail.paymentId}</p>}
             </div>
           </div>
 
@@ -467,7 +467,7 @@ function MoneyStatementDetailPanel({ row, onClose }: { row: MoneyStatementRow; o
             <div className="flex items-center justify-between gap-3 border-b border-[#e7edf5] px-4 py-3">
               <div>
                 <h4 className="font-display text-[16px] font-black text-[#071333]">Items / purpose</h4>
-                <p className="text-[11px] font-semibold text-[#718096]">What this payment belongs to.</p>
+                <p className="text-[11px] font-semibold text-ink-muted">What this payment belongs to.</p>
               </div>
               <span className="rounded-full bg-[#f3f7fc] px-2.5 py-1 text-[10px] font-black text-[#62708a]">{items.length} items</span>
             </div>
@@ -504,7 +504,7 @@ function MoneyStatementDetailPanel({ row, onClose }: { row: MoneyStatementRow; o
                   <p className="mt-3 text-[13px] font-black text-[var(--brand-ink)]">
                     {detail?.kind === "udhar-payment" ? "Payment against outstanding udhar" : "No item rows found"}
                   </p>
-                  <p className="mt-1 text-[11px] font-semibold text-[#718096]">{detail?.note || row.note || "This entry has no item-level details saved locally."}</p>
+                  <p className="mt-1 text-[11px] font-semibold text-ink-muted">{detail?.note || row.note || "This entry has no item-level details saved locally."}</p>
                 </div>
               </div>
             )}
@@ -512,7 +512,7 @@ function MoneyStatementDetailPanel({ row, onClose }: { row: MoneyStatementRow; o
 
           {(detail?.note || row.note) && items.length > 0 && (
             <div className="mt-3 rounded-[14px] border border-[#e3eaf4] bg-[#fbfdff] px-4 py-3">
-              <p className="text-[10px] font-black uppercase tracking-[0.04em] text-[#75839d]">Note</p>
+              <p className="text-[10px] font-black uppercase tracking-[0.04em] text-ink-muted">Note</p>
               <p className="mt-1 text-[12px] font-semibold text-[#405273]">{detail?.note || row.note}</p>
             </div>
           )}

@@ -43,10 +43,10 @@ assert.equal(ASSIGNABLE_STAFF_ROLES.includes("owner"), false, "owner transfer is
 
 // Staff management accepts exactly the assignable roles.
 for (const role of ASSIGNABLE_STAFF_ROLES) {
-  assert.equal(inviteStaffSchema.safeParse({ name: "Asha", mobile: "9876543210", password: "secret1", role }).success, true, `invite as ${role}`);
+  assert.equal(inviteStaffSchema.safeParse({ name: "Asha", mobile: "9876543210", password: "blue-kettle-river-47", role }).success, true, `invite as ${role}`);
   assert.equal(updateStaffSchema.safeParse({ role }).success, true, `change to ${role}`);
 }
-assert.equal(inviteStaffSchema.safeParse({ name: "Asha", mobile: "9876543210", password: "secret1", role: "owner" }).success, false);
+assert.equal(inviteStaffSchema.safeParse({ name: "Asha", mobile: "9876543210", password: "blue-kettle-river-47", role: "owner" }).success, false);
 
 // ── The read-only gate ──────────────────────────────────────────────────────
 

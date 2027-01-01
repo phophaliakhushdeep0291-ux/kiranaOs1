@@ -3,7 +3,7 @@ import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useAppLanguage } from "@/features/core/settings/i18n";
@@ -148,10 +148,9 @@ export function BulkDeleteDialog({ open, onOpenChange, products, onDone }: BulkD
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="bulk-delete-pin">Owner PIN *</Label>
+          <Field className="space-y-1.5">
+            <Label>Owner PIN *</Label>
             <Input
-              id="bulk-delete-pin"
               data-testid="bulk-delete-pin"
               type="password"
               inputMode="numeric"
@@ -161,19 +160,18 @@ export function BulkDeleteDialog({ open, onOpenChange, products, onDone }: BulkD
               disabled={busy}
               onChange={(event) => setOwnerPin(event.target.value)}
             />
-          </div>
+          </Field>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="bulk-delete-reason">Reason for audit trail *</Label>
+          <Field className="space-y-1.5">
+            <Label>Reason for audit trail *</Label>
             <Textarea
-              id="bulk-delete-reason"
               data-testid="bulk-delete-reason"
               placeholder="For example: starter catalog items this shop does not sell"
               value={reason}
               disabled={busy}
               onChange={(event) => setReason(event.target.value)}
             />
-          </div>
+          </Field>
 
           {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
 

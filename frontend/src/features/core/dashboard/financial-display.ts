@@ -1,5 +1,6 @@
 import { roundMoney } from "@/lib/money";
 import { aggregateFinancialRows, type FinancialAggregationSnapshot } from "@/features/core/finance/services/FinancialAggregationService";
+import { knownMarginPct } from "@/features/core/finance/profit-confidence";
 import type { LocalDashboardSnapshot } from "@/features/core/reports/queries";
 import type { LocalReportSnapshot, ReportHourlySalesRow } from "@/features/core/reports/local-reporting";
 import type { Bill, PaymentSummary, PnLReport, UdharSummary } from "@/types/api";
@@ -13,7 +14,12 @@ export interface DashboardStats {
   date: string;
   revenue: number;
   grossProfit: number;
-  grossMarginPct: number;
+  /** Margin on the sales whose cost is known; null when no sale has one. */
+  grossMarginPct: number | null;
+  /** Every sale is missing its cost, so `grossProfit` is not a profit. */
+  profitUnknown: boolean;
+  uncostedRevenue: number;
+  uncostedProducts: number;
   billCount: number;
   totalOutstanding: number;
   outstandingCustomers: { customerId: string; customerName: string; mobile?: string | null; outstanding: number; }[];
@@ -76,16 +82,17 @@ export function buildDashboardStats({ date, financialSnapshot, previousFinancial
   const cashCollected = roundMoney(money(finance?.totalCashCollectedToday ?? reportPayments?.cashIn ?? cashIn));
   const upiCollected = roundMoney(money(finance?.totalUpiCollectedToday ?? reportPayments?.upiIn ?? upiIn));
   const bankCollected = roundMoney(money(finance?.totalBankCollectedToday ?? reportPayments?.bankIn ?? bankIn));
-  const grossMarginPct = revenue > 0
-    ? Math.round((grossProfit / revenue) * 100)
-    : 0;
+  const uncostedRevenue = roundMoney(money(finance?.uncostedRevenueToday ?? reportToday?.uncostedRevenue));
+  const uncostedProducts = finance?.uncostedProductsToday ?? reportToday?.uncostedProducts ?? 0;
+  const knownMargin = knownMarginPct({ sales: revenue, profit: grossProfit, uncostedRevenue });
+  const grossMarginPct = knownMargin === null ? null : Math.round(knownMargin);
   const totalOutstanding = roundMoney(money(finance?.totalOutstandingUdhar ?? ownerReport?.pendingUdhar ?? cached?.totalOutstanding ?? udharSummary?.totalOutstanding));
   // An empty result from IndexedDB is authoritative after the last debt is paid.
   const outstandingCustomers = finance?.outstandingCustomers
     ?? (ownerReport?.pendingUdhar === 0 ? [] : cached?.outstandingCustomers ?? udharSummary?.customers ?? []);
   const useLocal = Boolean(finance || ownerReport || cached);
   return {
-    date, revenue, grossProfit, grossMarginPct,
+    date, revenue, grossProfit, grossMarginPct, profitUnknown: knownMargin === null, uncostedRevenue, uncostedProducts,
     billCount: finance?.totalBillsToday ?? reportToday?.bills ?? cached?.billCount ?? billsToday?.total ?? 0,
     totalOutstanding, outstandingCustomers,
     cash: cashIn, upi: upiIn, bank: bankIn, credit: todayUdhar,

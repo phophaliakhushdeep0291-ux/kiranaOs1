@@ -25,7 +25,7 @@ const tok = (b) => b?.data?.accessToken || b?.accessToken || b?.data?.token || n
 async function freshShop(tag) {
   const mobile = `9${String(Date.now()).slice(-6)}${Math.floor(Math.random() * 900 + 100)}`.slice(0, 10);
   const r = await api("/api/auth/register", { method: "POST", device: null, body: {
-    shopName: `Adv ${tag}`, ownerName: "Tester", city: "Jaipur", address: "Probe lane 42", mobile, password: "adv-pass-123", ownerPin: "1234",
+    shopName: `Adv ${tag}`, ownerName: "Tester", city: "Jaipur", address: "Probe lane 42", mobile, password: "blue-kettle-river-47", ownerPin: "1234",
   }});
   return { token: tok(r.body), mobile, ownerPin: "1234", status: r.status };
 }

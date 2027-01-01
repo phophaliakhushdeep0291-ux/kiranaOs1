@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarClock, CheckCircle2, Loader2, Plus, RefreshCw, UserX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { useToast } from "@/hooks/use-toast";
@@ -247,29 +247,29 @@ export default function ReservationsPage() {
         <DialogContent>
           <DialogHeader><DialogTitle>{t("restaurant.reservations.newBooking")}</DialogTitle></DialogHeader>
           <div className="space-y-3">
-            <div>
-              <Label htmlFor="reservation-name">{t("restaurant.reservations.guestName")}</Label>
-              <Input id="reservation-name" className="mt-1" value={form.guestName} onChange={(event) => setForm({ ...form, guestName: event.target.value })} />
+            <Field>
+              <Label>{t("restaurant.reservations.guestName")}</Label>
+              <Input className="mt-1" value={form.guestName} onChange={(event) => setForm({ ...form, guestName: event.target.value })} />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field>
+                <Label>{t("restaurant.reservations.phone")}</Label>
+                <Input className="mt-1" value={form.guestPhone} onChange={(event) => setForm({ ...form, guestPhone: event.target.value })} />
+              </Field>
+              <Field>
+                <Label>{t("restaurant.reservations.partySize")}</Label>
+                <Input className="mt-1" inputMode="numeric" value={form.partySize} onChange={(event) => setForm({ ...form, partySize: event.target.value })} />
+              </Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label htmlFor="reservation-phone">{t("restaurant.reservations.phone")}</Label>
-                <Input id="reservation-phone" className="mt-1" value={form.guestPhone} onChange={(event) => setForm({ ...form, guestPhone: event.target.value })} />
-              </div>
-              <div>
-                <Label htmlFor="reservation-party">{t("restaurant.reservations.partySize")}</Label>
-                <Input id="reservation-party" className="mt-1" inputMode="numeric" value={form.partySize} onChange={(event) => setForm({ ...form, partySize: event.target.value })} />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label htmlFor="reservation-time">{t("restaurant.reservations.when")}</Label>
-                <Input id="reservation-time" type="datetime-local" className="mt-1" value={form.reservedFor} onChange={(event) => setForm({ ...form, reservedFor: event.target.value })} />
-              </div>
-              <div>
-                <Label htmlFor="reservation-duration">{t("restaurant.reservations.duration")}</Label>
-                <Input id="reservation-duration" className="mt-1" inputMode="numeric" value={form.durationMinutes} onChange={(event) => setForm({ ...form, durationMinutes: event.target.value })} />
-              </div>
+              <Field>
+                <Label>{t("restaurant.reservations.when")}</Label>
+                <Input type="datetime-local" className="mt-1" value={form.reservedFor} onChange={(event) => setForm({ ...form, reservedFor: event.target.value })} />
+              </Field>
+              <Field>
+                <Label>{t("restaurant.reservations.duration")}</Label>
+                <Input className="mt-1" inputMode="numeric" value={form.durationMinutes} onChange={(event) => setForm({ ...form, durationMinutes: event.target.value })} />
+              </Field>
             </div>
             <div>
               <Label htmlFor="reservation-table">{t("restaurant.reservations.table")}</Label>
@@ -285,7 +285,7 @@ export default function ReservationsPage() {
                 ))}
               </select>
             </div>
-            {error && <p className="text-[12px] font-bold text-rose-600">{error}</p>}
+            {error && <p className="text-[12px] font-bold text-danger-ink">{error}</p>}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>{t("restaurant.reservations.close")}</Button>

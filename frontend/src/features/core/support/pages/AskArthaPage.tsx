@@ -21,6 +21,7 @@ import {
   type AssistantAnswer,
 } from "@/lib/diagnostics";
 import { ACTIVITY_EVENTS, trackEvent } from "@/lib/activity";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 /**
  * AskArthaPage — the dedicated home for the AI assistant (Diagnostics §5, §8, §9).
@@ -69,8 +70,8 @@ const EXAMPLES: Array<{ icon: typeof Wrench; group: string; questions: string[] 
 ];
 
 function confidenceTone(confidence: number) {
-  if (confidence >= 0.7) return "text-emerald-600";
-  if (confidence >= 0.4) return "text-amber-600";
+  if (confidence >= 0.7) return "text-success-ink";
+  if (confidence >= 0.4) return "text-warning-ink";
   return "text-muted-foreground";
 }
 
@@ -106,6 +107,7 @@ function GroundingBadge({ answer }: { answer: AssistantAnswer }) {
 }
 
 export default function AskArthaPage() {
+  const { t } = useAppLanguage();
   const { user } = useAuth();
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -278,7 +280,7 @@ export default function AskArthaPage() {
                   )}
 
                   {escalatedIds.includes(turn.id) && (
-                    <p className="flex items-center gap-1.5 border-t pt-3 text-xs font-medium text-emerald-600">
+                    <p className="flex items-center gap-1.5 border-t pt-3 text-xs font-medium text-success-ink">
                       <CheckCircle2 size={14} aria-hidden="true" />
                       Sent to support with the full diagnostic report.
                     </p>
@@ -308,7 +310,8 @@ export default function AskArthaPage() {
               ask(question);
             }
           }}
-          placeholder="Ask anything about your shop…"
+          aria-label={t("assistant.inputPlaceholder")}
+          placeholder={t("assistant.inputPlaceholder")}
           rows={2}
           maxLength={2000}
           className="min-h-[52px] resize-none"

@@ -96,7 +96,7 @@ export default function FindingsPage({
           <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="h-9 w-56 pl-8"
-            placeholder={t("assurance.filter.ruleCode")}
+            aria-label={t("assurance.filter.ruleCode")} placeholder={t("assurance.filter.ruleCode")}
             value={ruleCode}
             onChange={(event) => { setRuleCode(event.target.value.toUpperCase()); setPage(1); }}
           />

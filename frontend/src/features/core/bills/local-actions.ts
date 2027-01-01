@@ -1,14 +1,15 @@
+import { recordedUnit } from "@/features/core/products/selected-unit";
 import { dedupeBillsForDisplay } from "@/features/core/sync/bill-reconciliation";
-import { verifyOwnerPin } from "@/features/core/settings/api";
-import { apiRequest, isRecoverableNetworkError } from "@/lib/api/http";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
+import { apiRequest } from "@/lib/api/http";
 import { offlineDB } from "@/lib/offline/db";
 import { emitLocalDataChanged, readInstantCache, upsertCachedListItem, writeInstantCache } from "@/lib/offline/instant-cache";
 import { buildOutboxOperation } from "@/features/core/sync/outbox";
 import { makeLocalEntity, parseOrThrow, readNumber, roundMoney } from "@/lib/offline/actions/utils";
 import { ownerPinRequiredActionSchema } from "@/lib/validation";
-import type { Bill, Customer, Product } from "@/types/api";
+import type { Bill, Customer, Product, ProductSellingUnit } from "@/types/api";
 import { buildAuditLogOutboxInput, buildAuditLogRow } from "@/features/core/audit-logs/local-actions";
-import { productTracksStock } from "@/features/core/inventory/stock-display";
+import { hasStockShortfall, productTracksStock } from "@/features/core/inventory/stock-display";
 
 const BILL_CACHE_KEY = "bills";
 const CUSTOMER_CACHE_KEY = "customers";
@@ -90,6 +91,8 @@ interface CancellationItem extends Record<string, unknown> {
   product_id?: string;
   sellingUnitId?: string;
   selling_unit_id?: string;
+  sellingUnitCode?: string;
+  selling_unit_code?: string;
   quantity?: number;
   quantityInBaseUnit?: number;
   quantity_in_base_unit?: number;
@@ -133,7 +136,7 @@ async function buildCancellationStockChanges(bill: Bill & Record<string, unknown
   }
 
   const runningBaseStock = new Map<string, number>();
-  const runningPackStock = new Map<string, number>();
+  const runningPackStock = new Map<ProductSellingUnit, number>();
   const movements: Array<Record<string, unknown>> = [];
   for (const [itemIndex, item] of items.entries()) {
     const productId = item.productId ?? item.product_id;
@@ -149,14 +152,11 @@ async function buildCancellationStockChanges(bill: Bill & Record<string, unknown
     runningBaseStock.set(productId, after);
 
     const sellingUnitId = item.sellingUnitId ?? item.selling_unit_id;
-    if (product.packagingMode === "per_pack" && sellingUnitId) {
-      const sellingUnit = product.sellingUnits?.find((unit) => unit.id === sellingUnitId);
-      if (sellingUnit) {
-        const key = `${productId}:${sellingUnitId}`;
-        const packBefore = runningPackStock.has(key)
-          ? runningPackStock.get(key)!
-          : readNumber(sellingUnit.onHandQty, 0);
-        runningPackStock.set(key, roundMoney(packBefore + Math.abs(readNumber(item.quantity, 0))));
+    if (product.packagingMode === "per_pack") {
+      const unit = recordedUnit(product, { sellingUnitId, sellingUnitCode: item.sellingUnitCode ?? item.selling_unit_code });
+      if (unit) {
+        const beforePack = runningPackStock.get(unit) ?? readNumber(unit.onHandQty, 0);
+        runningPackStock.set(unit, roundMoney(beforePack + Math.abs(readNumber(item.quantity, 0))));
       }
     }
 
@@ -189,11 +189,11 @@ async function buildCancellationStockChanges(bill: Bill & Record<string, unknown
       const nextStock = runningBaseStock.get(product.id)!;
       const sellingUnits = product.packagingMode === "per_pack"
         ? product.sellingUnits?.map((unit) => {
-            if (!unit.id) return unit;
-            const nextPackStock = runningPackStock.get(`${product.id}:${unit.id}`);
+            const nextPackStock = runningPackStock.get(unit);
             return nextPackStock === undefined ? unit : { ...unit, onHandQty: nextPackStock };
           })
         : product.sellingUnits;
+      const stockNeedsReview = hasStockShortfall({ ...product, stockBaseQty: nextStock, sellingUnits });
       return {
         ...product,
         sellingUnits,
@@ -204,8 +204,8 @@ async function buildCancellationStockChanges(bill: Bill & Record<string, unknown
         // The bill cancellation owns this stock projection. Preserve an actual
         // product edit's status; do not invent an independently queued edit.
         sync_status: String(product.sync_status ?? "synced"),
-        negativeStockWarning: nextStock < 0 ? `Stock remains negative after cancelling ${billNumberOf(bill)}.` : undefined,
-        stockNeedsReview: nextStock < 0,
+        negativeStockWarning: stockNeedsReview ? `Stock remains negative after cancelling ${billNumberOf(bill)}.` : undefined,
+        stockNeedsReview,
       } as Product & Record<string, unknown>;
     });
 
@@ -263,12 +263,7 @@ export async function cancelBillWithOwnerPinLocalFirst(id: string, ownerPin: str
 
   // Refuse an explicitly wrong PIN before projecting stock/money changes. An
   // actual outage can still queue the action for authoritative server approval.
-  if (typeof navigator !== "undefined" && navigator.onLine === true) {
-    let verified: { valid: boolean } | undefined;
-    try { verified = await verifyOwnerPin(ownerPin); }
-    catch (error) { if (!isRecoverableNetworkError(error)) throw error; }
-    if (verified && verified.valid !== true) throw new Error("Owner PIN verification failed");
-  }
+  await assertOwnerPinBeforeLocalChange(ownerPin);
 
   const now = new Date().toISOString();
   const updated = {
@@ -362,6 +357,7 @@ export async function softDeleteBillWithOwnerPinLocalFirst(id: string, ownerPin:
   parseOrThrow(ownerPinRequiredActionSchema, { action: "delete_bill", ownerPin, entityId: id, reason });
   const existing = await findBill(id);
   if (!existing) throw new Error("Bill not found in local records");
+  await assertOwnerPinBeforeLocalChange(ownerPin);
   const now = new Date().toISOString();
   const updated = {
     ...existing,
@@ -398,6 +394,7 @@ export async function restoreBillWithOwnerPinLocalFirst(id: string, ownerPin: st
   parseOrThrow(ownerPinRequiredActionSchema, { action: "restore_from_recycle_bin", ownerPin, entityId: id, reason });
   const existing = await findBill(id);
   if (!existing) throw new Error("Bill not found in local records");
+  await assertOwnerPinBeforeLocalChange(ownerPin);
   const now = new Date().toISOString();
   const updated = {
     ...existing,

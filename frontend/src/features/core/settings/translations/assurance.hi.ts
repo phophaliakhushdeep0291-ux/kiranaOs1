@@ -302,6 +302,7 @@ export const assuranceHi: Record<keyof typeof assuranceEn, string> = {
     "बिलों पर UPI {expected} बनता है, पर उस दिन की क्लोज़िंग में {recorded} लिखा है।",
   "assurance.rule.CLOSING_UPI_FIGURE_STALE.do": "UPI ऐप की स्टेटमेंट से दिन मिलाएँ, फिर क्लोज़िंग दोबारा बनाएँ।",
 
+  "assurance.rule.STOCK_NEGATIVE_BALANCE.packs": "इन साइज़ या पैक में कमी जाँचें — {packs}।",
   "assurance.rule.STOCK_NEGATIVE_BALANCE.head": "{name} का स्टॉक माइनस में है",
   "assurance.rule.STOCK_NEGATIVE_BALANCE.body":
     "जितना आया उससे {qty} ज़्यादा बिक गया। ज़्यादातर कोई खरीद बिल चढ़ाना छूट जाता है।",

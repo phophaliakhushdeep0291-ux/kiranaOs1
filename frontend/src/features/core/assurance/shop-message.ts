@@ -144,16 +144,23 @@ export function shopMessage(finding: Finding, rule: TriggeredRule | undefined, i
         rewritten: true,
       };
 
-    case "STOCK_NEGATIVE_BALANCE":
+    case "STOCK_NEGATIVE_BALANCE": {
+      const packs = Array.isArray(d.packShortfalls) ? d.packShortfalls
+        .filter(pack => pack && (pack.name || pack.unitCode) && num(pack.missingQty) > 0)
+        .map(pack => `${pack.name || pack.unitCode} × ${trim(num(pack.missingQty))}`).join(", ") : "";
       return {
         head: { key: "assurance.rule.STOCK_NEGATIVE_BALANCE.head", vars: { name: name ?? itemLabel } },
-        body: {
+        body: packs ? {
+          key: "assurance.rule.STOCK_NEGATIVE_BALANCE.packs",
+          vars: { packs },
+        } : {
           key: "assurance.rule.STOCK_NEGATIVE_BALANCE.body",
           vars: { qty: baseQty(d.shortfallBaseQty, d.baseUnit) },
         },
         doKey: "assurance.rule.STOCK_NEGATIVE_BALANCE.do",
         rewritten: true,
       };
+    }
 
     case "STOCK_DECREASE_WITHOUT_SOURCE":
       return {

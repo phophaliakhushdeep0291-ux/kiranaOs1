@@ -178,7 +178,7 @@ export function InventoryRegisterView({ mode }: { mode: RegisterMode }) {
       <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
           <h2 className="font-display text-[22px] font-black tracking-tight text-[var(--brand-ink)]">{title}</h2>
-          <p className="mt-1 text-[13px] text-[#64748b]">{description}</p>
+          <p className="mt-1 text-[13px] text-ink-muted">{description}</p>
         </div>
         <Button
           variant="outline"
@@ -199,10 +199,10 @@ export function InventoryRegisterView({ mode }: { mode: RegisterMode }) {
 
       <div className="mt-4 rounded-[14px] border border-[#e6ecf4] bg-white p-3 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
         <div className="relative">
-          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-icon" />
           <Input
             className="h-11 rounded-[10px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
-            placeholder={`Search ${title.toLowerCase()}...`}
+            aria-label={t("billing.summary.shortcutSearch")} placeholder={`Search ${title.toLowerCase()}...`}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -211,12 +211,12 @@ export function InventoryRegisterView({ mode }: { mode: RegisterMode }) {
 
       <div className="mt-4 overflow-hidden rounded-[14px] border border-[#e6ecf4] bg-white shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
         {ledger.isLoading && localMovements.isLoading ? (
-          <div className="py-14 text-center text-[13px] text-[#64748b]">{t("inventory.register.loading")}</div>
+          <div className="py-14 text-center text-[13px] text-ink-muted">{t("inventory.register.loading")}</div>
         ) : scopedRows.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-16 text-center">
             <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]">{icon}</span>
             <p className="text-[13px] font-black text-[var(--brand-ink)]">{emptyTitle}</p>
-            <p className="max-w-sm text-[12px] leading-5 text-[#64748b]">{emptyText}</p>
+            <p className="max-w-sm text-[12px] leading-5 text-ink-muted">{emptyText}</p>
           </div>
         ) : (<>
           <div className="divide-y divide-[#e9eef5] md:hidden">
@@ -229,13 +229,13 @@ export function InventoryRegisterView({ mode }: { mode: RegisterMode }) {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-[13px] font-black text-[var(--brand-ink)]">{String(row.productName ?? row.product_name ?? "-")}</p>
-                      <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.1em] text-[#7a89a2]">{sourceName(row)} · {rowDate(row)}</p>
+                      <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.1em] text-ink-muted">{sourceName(row)} · {rowDate(row)}</p>
                     </div>
-                    <p className={cn("whitespace-nowrap text-[15px] font-black", delta >= 0 ? "text-emerald-600" : "text-rose-600")}>{delta >= 0 ? "+" : ""}{delta.toLocaleString("en-IN")} <span className="text-[10px]">{String(row.unit ?? "")}</span></p>
+                    <p className={cn("whitespace-nowrap text-[15px] font-black", delta >= 0 ? "text-success-ink" : "text-rose-600")}>{delta >= 0 ? "+" : ""}{delta.toLocaleString("en-IN")} <span className="text-[10px]">{String(row.unit ?? "")}</span></p>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-2 rounded-[12px] border border-[#e5ebf3] bg-[#f8fafd] p-3">
-                    <div><p className="text-[9px] font-bold uppercase tracking-wider text-[#8795ac]">{t("inventory.page.balance")}</p><p className="mt-1 text-[12px] font-black text-[#2c3e5f]">{flow.before.toLocaleString("en-IN")} → {flow.after.toLocaleString("en-IN")}</p></div>
-                    <div className="border-l border-[#dfe6ef] pl-3"><p className="text-[9px] font-bold uppercase tracking-wider text-[#8795ac]">{t("inventory.page.actor")}</p><p className="mt-1 truncate text-[12px] font-black text-[#2c3e5f]">{actorName(row)}</p></div>
+                    <div><p className="text-[9px] font-bold uppercase tracking-wider text-ink-muted">{t("inventory.page.balance")}</p><p className="mt-1 text-[12px] font-black text-[#2c3e5f]">{flow.before.toLocaleString("en-IN")} → {flow.after.toLocaleString("en-IN")}</p></div>
+                    <div className="border-l border-[#dfe6ef] pl-3"><p className="text-[9px] font-bold uppercase tracking-wider text-ink-muted">{t("inventory.page.actor")}</p><p className="mt-1 truncate text-[12px] font-black text-[#2c3e5f]">{actorName(row)}</p></div>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-3"><p className="min-w-0 truncate text-[11px] text-[#52627e]">{String(row.reason ?? row.note ?? row.sourceId ?? row.source_id ?? "-")}</p><span className="shrink-0 rounded-full bg-[#eef3fb] px-2.5 py-1 text-[9px] font-black capitalize text-[#5f708d]">{sync.replaceAll("_", " ")}</span></div>
                 </article>
@@ -244,7 +244,7 @@ export function InventoryRegisterView({ mode }: { mode: RegisterMode }) {
           </div>
           <div className="app-table-scroll hidden overflow-x-auto md:block">
             <table className="w-full min-w-[1100px] text-[12.5px]">
-              <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+              <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                 <tr>
                   <th className="px-4 py-3 text-left font-bold">{t("inventory.col.date")}</th>
                   <th className="px-4 py-3 text-left font-bold">{t("inventory.col.reference")}</th>
@@ -267,11 +267,11 @@ export function InventoryRegisterView({ mode }: { mode: RegisterMode }) {
                       <td className="whitespace-nowrap px-4 py-3 text-[#52627e]">{rowDate(row)}</td>
                       <td className="px-4 py-3 font-mono text-[12px] uppercase text-[#52627e]" title={String(row.id ?? "-")}>{String(row.id ?? "-").slice(-8)}</td>
                       <td className="px-4 py-3 font-bold text-[var(--brand-ink)]">{String(row.productName ?? row.product_name ?? "-")}</td>
-                      <td className={cn("px-4 py-3 text-right font-black", delta >= 0 ? "text-emerald-600" : "text-rose-600")}>
+                      <td className={cn("px-4 py-3 text-right font-black", delta >= 0 ? "text-success-ink" : "text-rose-600")}>
                         {delta >= 0 ? "+" : ""}{delta.toLocaleString("en-IN")}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 font-bold text-[#344668]">{balance(row).before.toLocaleString("en-IN")} → {balance(row).after.toLocaleString("en-IN")}</td>
-                      <td className="px-4 py-3"><p className="font-bold text-[#344668]">{sourceName(row)}</p><p className="max-w-[140px] truncate text-[10px] text-[#7b8aa4]">{String(row.sourceId ?? row.source_id ?? "-")}</p></td>
+                      <td className="px-4 py-3"><p className="font-bold text-[#344668]">{sourceName(row)}</p><p className="max-w-[140px] truncate text-[10px] text-ink-muted">{String(row.sourceId ?? row.source_id ?? "-")}</p></td>
                       <td className="max-w-[180px] truncate px-4 py-3 font-bold text-[#344668]">{actorName(row)}</td>
                       <td className="max-w-[260px] truncate px-4 py-3 text-[#344668]">{String(row.reason ?? row.note ?? "-")}</td>
                       <td className="px-4 py-3"><span className={cn("rounded-[7px] px-2 py-[3px] text-[11px] font-bold capitalize", syncTone)}>{sync.replaceAll("_", " ")}</span></td>
@@ -290,15 +290,15 @@ export function InventoryRegisterView({ mode }: { mode: RegisterMode }) {
 function Kpi({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: "blue" | "green" | "violet" | "amber" }) {
   const toneClass = {
     blue: "bg-[var(--brand-soft)] text-[var(--brand)]",
-    green: "bg-emerald-50 text-emerald-600",
+    green: "bg-emerald-50 text-success-ink",
     violet: "bg-violet-50 text-violet-600",
-    amber: "bg-amber-50 text-amber-600",
+    amber: "bg-amber-50 text-warning-ink",
   }[tone];
 
   return (
     <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] font-semibold text-[#64748b]">{label}</p>
+        <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
         <span className={cn("grid h-9 w-9 place-items-center rounded-[10px]", toneClass)}>{icon}</span>
       </div>
       <p className="mt-2 font-display text-[24px] font-black leading-none text-[var(--brand-ink)]">{value}</p>

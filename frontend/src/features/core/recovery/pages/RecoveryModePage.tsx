@@ -14,7 +14,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import {
   Card,
   CardContent,
@@ -304,10 +304,9 @@ export default function RecoveryModePage() {
             status="Works offline"
           >
             <div className="space-y-4">
-              <div className="rounded-xl border bg-muted/30 p-3">
-                <Label htmlFor="local-backup-passphrase">New backup passphrase</Label>
+              <Field className="rounded-xl border bg-muted/30 p-3">
+                <Label>New backup passphrase</Label>
                 <Input
-                  id="local-backup-passphrase"
                   className="mt-1"
                   type="password"
                   autoComplete="new-password"
@@ -319,13 +318,12 @@ export default function RecoveryModePage() {
                 <Button className="mt-3" onClick={() => void exportLocalBackup()} disabled={backupBusy !== null}>
                   <Download className="h-4 w-4" /> {backupBusy === "export" ? "Encrypting…" : "Export local backup"}
                 </Button>
-              </div>
+              </Field>
 
               <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-900/60 dark:bg-amber-950/20">
-                <div>
-                  <Label htmlFor="local-backup-file">Restore a .kalb file</Label>
+                <Field>
+                  <Label>Restore a .kalb file</Label>
                   <Input
-                    id="local-backup-file"
                     className="mt-1"
                     type="file"
                     accept=".kalb,application/vnd.artha.local-backup+json"
@@ -336,11 +334,11 @@ export default function RecoveryModePage() {
                       setReplaceExisting(false);
                     }}
                   />
-                </div>
-                <div>
-                  <Label htmlFor="local-restore-passphrase">Backup passphrase</Label>
-                  <Input id="local-restore-passphrase" className="mt-1" type="password" value={restorePassphrase} onChange={(event) => setRestorePassphrase(event.target.value)} />
-                </div>
+                </Field>
+                <Field>
+                  <Label>Backup passphrase</Label>
+                  <Input className="mt-1" type="password" value={restorePassphrase} onChange={(event) => setRestorePassphrase(event.target.value)} />
+                </Field>
                 <Button variant="outline" onClick={() => void inspectLocalBackup()} disabled={!restoreFile || backupBusy !== null}>
                   {backupBusy === "preview" ? "Checking…" : "Decrypt and preview"}
                 </Button>
@@ -356,10 +354,10 @@ export default function RecoveryModePage() {
                         <span>I reviewed the preview and want to replace this shop's current local rows.</span>
                       </label>
                     )}
-                    <div>
-                      <Label htmlFor="local-restore-confirmation">Type {LOCAL_BACKUP_CONFIRMATION}</Label>
-                      <Input id="local-restore-confirmation" className="mt-1 font-mono" value={restoreConfirmation} onChange={(event) => setRestoreConfirmation(event.target.value)} />
-                    </div>
+                    <Field>
+                      <Label>Type {LOCAL_BACKUP_CONFIRMATION}</Label>
+                      <Input className="mt-1 font-mono" value={restoreConfirmation} onChange={(event) => setRestoreConfirmation(event.target.value)} />
+                    </Field>
                     <Button
                       variant="destructive"
                       onClick={() => void restoreLocalBackup()}

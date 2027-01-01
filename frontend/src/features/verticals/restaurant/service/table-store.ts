@@ -218,7 +218,7 @@ function cartLineLabel(item: CartItem): string {
  * Quantities already covered by this table's tickets are therefore subtracted
  * line by line.
  */
-export function pendingKotLines(cart: CartItem[] | undefined, tickets: KotTicket[]): KotLine[] {
+export function pendingKotLines(cart: CartItem[] | undefined, tickets: KotTicket[], splitQuantities?: unknown): KotLine[] {
   const fired = new Map<string, number>();
   for (const ticket of tickets) {
     for (const line of ticket.lines) {
@@ -228,7 +228,9 @@ export function pendingKotLines(cart: CartItem[] | undefined, tickets: KotTicket
   const pending: KotLine[] = [];
   for (const item of cart ?? []) {
     const key = cartItemKey(item);
-    const outstanding = (Number(item.quantity) || 0) - (fired.get(key) ?? 0);
+    // A split check has already consumed part of this sitting's kitchen tickets.
+    const moved = Number((splitQuantities as Record<string, number> | undefined)?.[key]) || 0;
+    const outstanding = (Number(item.quantity) || 0) - Math.max(0, (fired.get(key) ?? 0) - moved);
     if (outstanding <= 0.0001) continue;
     pending.push({
       guestOrderId: item.guestOrderId,
@@ -263,7 +265,7 @@ export function buildOccupancy(
       runningTotal: cartRunningTotal(bill?.cart),
       openedAt: bill?.createdAt ?? null,
       // A settled table starts clean: its old tickets describe a finished meal.
-      pendingKotLines: bill ? pendingKotLines(bill.cart, tableTickets) : [],
+      pendingKotLines: bill ? pendingKotLines(bill.cart, tableTickets, bill.billingSlotValues?.splitQuantities) : [],
       tickets: tableTickets,
     };
   });

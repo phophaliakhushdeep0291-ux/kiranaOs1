@@ -1,5 +1,7 @@
+import { canonicalCategory } from "@/features/core/settings/business-types";
 import { inventoryBaseQuantity, inventoryStockValue } from "@/features/core/inventory/stock-display";
 import { deleteProductLocalFirst } from "@/features/core/products/local-actions";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import { isDeletedProduct } from "@/features/core/products/pages/product-pricing";
 import type { Product } from "@/types/api";
 
@@ -42,7 +44,7 @@ export function summariseBulkDelete(products: SelectedProduct[]): BulkDeleteSumm
   let stockValue = 0;
 
   for (const product of products) {
-    const category = String(product.category ?? "").trim() || "general";
+    const category = canonicalCategory(product.category) || "general";
     counts.set(category, (counts.get(category) ?? 0) + 1);
     if (inventoryBaseQuantity(product) > 0) {
       withStock += 1;
@@ -114,6 +116,8 @@ export async function runBulkProductDelete(
   let deleted = 0;
   let skipped = 0;
 
+  // A wrong PIN is one mistake to correct in the dialog, not a failure per product.
+  await assertOwnerPinBeforeLocalChange(ownerPin);
   onProgress?.({ done: 0, total });
 
   for (const product of products) {

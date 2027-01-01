@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FileText, Loader2, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { getAssuranceReport } from "../api";
 import { Chip, EmptyState, RiskChip, SectionCard, StatCard, fmtDate, fmtDateTime, humanize, inr, useAssuranceWords } from "../ui";
 import { useAppLanguage } from "@/features/core/settings/i18n";
@@ -50,14 +50,14 @@ export default function AssuranceReportPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2 print:hidden">
-          <div>
-            <Label htmlFor="report-from" className="text-xs">{t("assurance.from")}</Label>
-            <Input id="report-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="h-9 w-36" />
-          </div>
-          <div>
-            <Label htmlFor="report-to" className="text-xs">{t("assurance.to")}</Label>
-            <Input id="report-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} className="h-9 w-36" />
-          </div>
+          <Field>
+            <Label className="text-xs">{t("assurance.from")}</Label>
+            <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="h-9 w-36" />
+          </Field>
+          <Field>
+            <Label className="text-xs">{t("assurance.to")}</Label>
+            <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="h-9 w-36" />
+          </Field>
           <Button variant="outline" onClick={() => setRange({ from, to })}>{t("assurance.report.generate")}</Button>
           <Button variant="outline" onClick={() => window.print()}>
             <Printer className="mr-2 h-4 w-4" /> Print
@@ -90,7 +90,7 @@ export default function AssuranceReportPage() {
             <StatCard
               label={t("assurance.report.criticalOpen")}
               value={report.findings.openCritical}
-              tone={report.findings.openCritical > 0 ? "text-[#ef4444]" : undefined}
+              tone={report.findings.openCritical > 0 ? "text-danger-ink" : undefined}
             />
             <StatCard
               label={t("assurance.stat.toCheck")}

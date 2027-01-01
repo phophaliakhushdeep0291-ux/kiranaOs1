@@ -1,3 +1,4 @@
+import { CustomerInvite } from "./components/CustomerInvite";
 import { useDataExport } from "@/features/core/reports/DataExportProvider";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useSearch } from "wouter";
@@ -41,7 +42,7 @@ import {
 import { Area, AreaChart, ResponsiveContainer } from "recharts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -256,7 +257,7 @@ function riskInfo(customer: CustomerWithLedger): { labelKey: TranslationKey; cls
   // With a limit: risk scales by utilisation. Without one: by absolute exposure.
   const ratio = limit > 0 ? balance / limit : balance / 10_000;
   if (customer.ledgerMetrics.isBadCustomer || ratio > 0.8) {
-    return { labelKey: "customers.risk.high", cls: "bg-rose-50 text-rose-600 ring-rose-100", dot: "bg-rose-500" };
+    return { labelKey: "customers.risk.high", cls: "bg-rose-50 text-danger-ink ring-rose-100", dot: "bg-rose-500" };
   }
   if (ratio > 0.35) return { labelKey: "customers.risk.medium", cls: "bg-amber-50 text-amber-700 ring-amber-100", dot: "bg-amber-500" };
   return { labelKey: "customers.risk.low", cls: "bg-emerald-50 text-emerald-700 ring-emerald-100", dot: "bg-emerald-500" };
@@ -447,6 +448,7 @@ export default function CustomersPage() {
   const [deleteTarget, setDeleteTarget] = useState<CustomerWithLedger | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"ledger" | "transactions" | "payments" | "notes">("ledger");
+  const [showAccountSummary, setShowAccountSummary] = useState(false);
   const [showKpiCharts, setShowKpiCharts] = useState(() =>
     typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches,
   );
@@ -996,7 +998,7 @@ export default function CustomersPage() {
     <div className="app-docked-page space-y-4 bg-transparent lg:space-y-5">
       <section className="rounded-[18px] border border-[#e2e8f2] bg-white p-4 shadow-[0_10px_30px_rgba(15,35,80,0.05)] lg:flex lg:items-center lg:justify-between lg:gap-6 lg:p-5">
         <div className="min-w-0">
-          <div className="hidden items-center gap-3 lg:flex"><span className="grid h-10 w-10 place-items-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand)]"><Users size={19} /></span><div><h2 className="text-[17px] font-black tracking-tight text-[var(--brand-ink)]">{t(tradeProfile.headingKey)}</h2><p className="mt-0.5 text-[11px] font-medium text-[#718099]">{t(tradeProfile.subtitleKey)}</p></div></div>
+          <div className="hidden items-center gap-3 lg:flex"><span className="grid h-10 w-10 place-items-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand)]"><Users size={19} /></span><div><h2 className="text-[17px] font-black tracking-tight text-[var(--brand-ink)]">{t(tradeProfile.headingKey)}</h2><p className="mt-0.5 text-[11px] font-medium text-ink-muted">{t(tradeProfile.subtitleKey)}</p></div></div>
           <SyncBadge className="hidden lg:mt-3 lg:inline-flex" status={queueStatus !== "ready" ? "failed" : failedCount + conflictCount > 0 ? "failed" : pendingCount > 0 ? "pending" : "synced"} label={queueStatus !== "ready" ? t(queueStatus === "error" ? "sync.local.unavailable" : "sync.local.checking") : failedCount + conflictCount > 0 ? t("customers.detail.reviewSync") : pendingCount > 0 ? `${pendingCount} pending` : t("customers.detail.syncedJustNow")} />
         </div>
         <div className="grid grid-cols-2 items-center gap-2 lg:flex lg:flex-wrap">
@@ -1011,6 +1013,7 @@ export default function CustomersPage() {
             <DropdownMenuContent align="end" className="w-44"><DropdownMenuItem onClick={() => setFilter("all")}>{t("customers.filter.all")}</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("udhar")}>{t("customers.filter.withBalance")}</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("due")}>{t("customers.list.overdue")}</DropdownMenuItem><DropdownMenuItem onClick={() => setFilter("cleared")}>{t("customers.list.cleared")}</DropdownMenuItem></DropdownMenuContent>
           </DropdownMenu>
           <Button variant="outline" onClick={() => requestExport({ reportType: "customers", format: "csv" }, exportCustomers)} className="hidden h-11 gap-2 rounded-[10px] border-[#dfe7f2] px-3.5 text-[11px] font-bold lg:inline-flex"><Download size={16} />{t("customers.export")}</Button>
+          <CustomerInvite customers={dedupedCustomers} className="col-span-2 w-full lg:w-auto" />
           <Button variant="outline" onClick={() => openPayment()} className="h-12 w-full gap-2 rounded-[14px] border-[var(--brand-border)] bg-[var(--brand-softer)] px-3 text-[11px] font-bold text-[var(--brand)] hover:bg-[var(--brand-soft)] lg:h-11 lg:w-auto lg:rounded-[10px]"><Wallet size={16} />{t("customers.collectPayment")}</Button>
           <Button onClick={openCreate} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-[#174ea6] px-3 text-[11px] font-bold text-white shadow-[0_8px_18px_rgba(23,78,166,0.2)] hover:bg-[#123f86] lg:h-11 lg:w-auto lg:rounded-[10px] lg:px-[18px]"><Plus size={16} className="shrink-0" /><span>{t("customers.list.addCustomer")}</span></Button>
         </div>
@@ -1028,10 +1031,21 @@ export default function CustomersPage() {
 
       <TradeFocusStrip titleKey="customers.trade.title" focusKey={tradeProfile.focusKey} links={tradeProfile.links} />
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4" aria-label={t("customers.accountSummary")}>
+      <button
+        type="button"
+        aria-expanded={showAccountSummary}
+        aria-controls="customer-summary"
+        className="flex min-h-11 w-full items-center gap-2 rounded-xl border bg-card px-3 text-left text-xs font-semibold lg:hidden"
+        onClick={() => setShowAccountSummary((open) => !open)}
+      >
+        {t("customers.accountSummary")}
+        <span className="ml-auto text-right">{t("customers.trade.outstanding", { credit: creditWord })} {fmtMoney(totals.totalUdhar)}</span>
+        <ChevronRight size={16} className={cn("shrink-0", showAccountSummary && "rotate-90")} />
+      </button>
+      <section id="customer-summary" className={cn("grid-cols-2 gap-3 lg:grid lg:grid-cols-4 lg:gap-4", showAccountSummary ? "grid" : "hidden")} aria-label={t("customers.accountSummary")}>
         <CustomerMetricCard showChart={showKpiCharts} label={t("customers.stat.total")} value={String(totals.customers)} change={metricChanges.customers} color="var(--brand)" icon={<Users size={18} />} iconClass="bg-[var(--brand-soft)] text-[var(--brand)]" spark={metricSparks.customers} />
-        <CustomerMetricCard showChart={showKpiCharts} label={t("customers.trade.outstanding", { credit: creditWord })} value={fmtMoney(totals.totalUdhar)} change={metricChanges.outstanding} color="#20b75a" icon={<Wallet size={18} />} iconClass="bg-[#eaf9ef] text-[#20a951]" spark={metricSparks.outstanding} />
-        <CustomerMetricCard showChart={showKpiCharts} label={t("customers.stat.overdueAmount")} value={fmtMoney(overdueAmount)} change={metricChanges.overdue} color="#f59b0b" icon={<CalendarDays size={18} />} iconClass="bg-[#fff3e5] text-[#f08b00]" spark={metricSparks.overdue} />
+        <CustomerMetricCard showChart={showKpiCharts} label={t("customers.trade.outstanding", { credit: creditWord })} value={fmtMoney(totals.totalUdhar)} change={metricChanges.outstanding} color="#20b75a" icon={<Wallet size={18} />} iconClass="bg-[#eaf9ef] text-success-ink" spark={metricSparks.outstanding} />
+        <CustomerMetricCard showChart={showKpiCharts} label={t("customers.stat.overdueAmount")} value={fmtMoney(overdueAmount)} change={metricChanges.overdue} color="#f59b0b" icon={<CalendarDays size={18} />} iconClass="bg-[#fff3e5] text-warning-ink" spark={metricSparks.overdue} />
         <CustomerMetricCard showChart={showKpiCharts} label={t("customers.stat.udharCollected")} value={fmtMoney(receivedInRange)} change={metricChanges.received} color="#7c4df1" icon={<CircleDollarSign size={18} />} iconClass="bg-[#f4efff] text-[#7c4df1]" spark={metricSparks.received} />
       </section>
 
@@ -1049,8 +1063,8 @@ export default function CustomersPage() {
             <div className="relative">
               <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6b7a9a]" />
               <Input
-                className="h-11 rounded-[12px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] placeholder:text-[#6b7a9a] focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
-                placeholder={t("customers.search")}
+                className="h-11 rounded-[12px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] placeholder:text-ink-muted focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
+                aria-label={t("customers.search")} placeholder={t("customers.search")}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -1079,7 +1093,7 @@ export default function CustomersPage() {
           </div>
 
           <div className="flex items-center justify-between px-4 py-3">
-            <p className="text-[12px] font-bold text-[#64748b]">{t("customers.list.sort")} <span className="text-[var(--brand-ink)]">{t("customers.sort.highestBalance")}</span></p>
+            <p className="text-[12px] font-bold text-ink-muted">{t("customers.list.sort")} <span className="text-[var(--brand-ink)]">{t("customers.sort.highestBalance")}</span></p>
             <Button onClick={openCreate} variant="outline" className="h-8 rounded-[9px] px-3 text-[12px] font-bold">
               <Plus size={14} className="mr-1" /> {t("customers.action.add")}
             </Button>
@@ -1087,12 +1101,12 @@ export default function CustomersPage() {
 
           <div className="max-h-[calc(100vh-245px)] overflow-y-auto px-3 pb-3">
             {isLoading ? (
-              <div className="py-10 text-center text-[13px] text-[#64748b]">{t("customers.list.loadingCustomers")}</div>
+              <div className="py-10 text-center text-[13px] text-ink-muted">{t("customers.list.loadingCustomers")}</div>
             ) : filteredCustomers.length === 0 ? (
               <div className="rounded-[14px] border border-dashed border-[#d8e2f1] px-4 py-10 text-center">
-                <Users size={26} className="mx-auto text-[#94a3b8]" />
+                <Users size={26} className="mx-auto text-ink-icon" />
                 <p className="mt-2 text-[13px] font-bold text-[var(--brand-ink)]">{t("customers.list.none")}</p>
-                <p className="mt-1 text-[12px] text-[#64748b]">{t("customers.list.emptyHint")}</p>
+                <p className="mt-1 text-[12px] text-ink-muted">{t("customers.list.emptyHint")}</p>
               </div>
             ) : (
               filteredCustomers.map((customer) => {
@@ -1113,7 +1127,7 @@ export default function CustomersPage() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-black text-[var(--brand-ink)]">{customer.name}</span>
                       <span className="mt-0.5 block truncate text-[12px] text-[#52627e]">{customer.mobile || t("customers.noMobile")}</span>
-                      <span className="mt-1 block text-[11px] text-[#64748b]">{customer.ledgerMetrics.lastBillAt ? t("customers.detail.lastBill") + formatShortDate(customer.ledgerMetrics.lastBillAt) : t("customers.list.noRecentBillShort")}</span>
+                      <span className="mt-1 block text-[11px] text-ink-muted">{customer.ledgerMetrics.lastBillAt ? t("customers.detail.lastBill") + formatShortDate(customer.ledgerMetrics.lastBillAt) : t("customers.list.noRecentBillShort")}</span>
                     </span>
                     <span className="shrink-0 text-right">
                       <span className={cn("block text-[13px] font-black", customer.ledgerBalance > 0 ? "text-rose-600" : "text-[var(--brand-ink)]")}>{fmtMoney(customer.ledgerBalance)}</span>
@@ -1132,9 +1146,9 @@ export default function CustomersPage() {
         <section className="min-w-0 space-y-4">
           {!selectedCustomer || !selectedRisk || !selectedTrust ? (
             <div className="rounded-[16px] border border-dashed border-[#d8e2f1] bg-white px-5 py-16 text-center shadow-[0_12px_34px_rgba(15,35,80,0.055)]">
-              <Users size={30} className="mx-auto text-[#94a3b8]" />
+              <Users size={30} className="mx-auto text-ink-icon" />
               <p className="mt-3 font-display text-[18px] font-black text-[var(--brand-ink)]">{t("customers.detail.select")}</p>
-              <p className="mt-1 text-[13px] text-[#64748b]">{t("customers.list.selectPromptHint")}</p>
+              <p className="mt-1 text-[13px] text-ink-muted">{t("customers.list.selectPromptHint")}</p>
             </div>
           ) : (
             <>
@@ -1153,8 +1167,8 @@ export default function CustomersPage() {
                         </span>
                       </div>
                       <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-[#344668]">
-                        <span><Phone size={13} className="mr-1 inline text-[#64748b]" />{selectedCustomer.mobile || t("customers.noMobile")}</span>
-                        <span><MapPin size={13} className="mr-1 inline text-[#64748b]" />{selectedCustomer.address || t("customers.noAddress")}</span>
+                        <span><Phone size={13} className="mr-1 inline text-ink-muted" />{selectedCustomer.mobile || t("customers.noMobile")}</span>
+                        <span><MapPin size={13} className="mr-1 inline text-ink-muted" />{selectedCustomer.address || t("customers.noAddress")}</span>
                       </div>
                     </div>
                   </div>
@@ -1165,30 +1179,30 @@ export default function CustomersPage() {
                 </div>
 
                 <div className="mt-5 grid gap-3 rounded-[14px] border border-[#e8eef7] bg-[#fbfdff] p-4 md:grid-cols-3">
-                  <SummaryCell label={t("customers.trade.outstanding", { credit: creditWord })} value={fmtMoney(selectedCustomer.ledgerBalance)} valueClass={selectedCustomer.ledgerBalance > 0 ? "text-rose-600" : "text-emerald-600"} />
+                  <SummaryCell label={t("customers.trade.outstanding", { credit: creditWord })} value={fmtMoney(selectedCustomer.ledgerBalance)} valueClass={selectedCustomer.ledgerBalance > 0 ? "text-danger-ink" : "text-success-ink"} />
                   <SummaryCell label={t("customers.profile.creditLimit")} value={creditLimit > 0 ? fmtMoney(creditLimit) : t("products.import.notSet")} />
                   <SummaryCell
                     label={t("customers.profile.availableCredit")}
                     value={creditLimit > 0
                       ? (money(selectedCustomer.ledgerBalance) > creditLimit ? `Over by ${fmtMoney(money(selectedCustomer.ledgerBalance) - creditLimit)}` : fmtMoney(availableCredit))
                       : t("customers.noLimit")}
-                    valueClass={creditLimit > 0 && money(selectedCustomer.ledgerBalance) > creditLimit ? "text-rose-600" : "text-emerald-600"}
+                    valueClass={creditLimit > 0 && money(selectedCustomer.ledgerBalance) > creditLimit ? "text-danger-ink" : "text-success-ink"}
                   />
                 </div>
 
                 <div className="mt-4 grid gap-3 md:grid-cols-[1fr_180px]">
                   <div className="rounded-[14px] border border-[#e8eef7] bg-white p-4">
-                    <p className="text-[12px] font-bold text-[#64748b]">{t("customers.profile.riskLevel")}</p>
+                    <p className="text-[12px] font-bold text-ink-muted">{t("customers.profile.riskLevel")}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <span className={cn("inline-flex items-center gap-1 rounded-[9px] px-2.5 py-1.5 text-[12px] font-black ring-1 ring-inset", selectedRisk!.cls)}>
                         <span className={cn("h-1.5 w-1.5 rounded-full", selectedRisk!.dot)} />
                         {t(selectedRisk!.labelKey)}
                       </span>
-                      <span className="text-[12px] text-[#64748b]">{selectedCustomer.ledgerMetrics.warning ?? t("customers.risk.trackable")}</span>
+                      <span className="text-[12px] text-ink-muted">{selectedCustomer.ledgerMetrics.warning ?? t("customers.risk.trackable")}</span>
                     </div>
                   </div>
                   <div className="rounded-[14px] border border-[#e8eef7] bg-white p-4 text-center">
-                    <p className="text-[12px] font-bold text-[#64748b]">{t("customers.profile.paymentScore")}</p>
+                    <p className="text-[12px] font-bold text-ink-muted">{t("customers.profile.paymentScore")}</p>
                     {(() => {
                       const scoreColor = trustScore >= 75 ? "#16a34a" : trustScore >= 45 ? "#f59e0b" : "#ef4444";
                       return (
@@ -1197,7 +1211,7 @@ export default function CustomersPage() {
                           style={{ background: `conic-gradient(${scoreColor} 0 ${Math.min(100, Math.max(0, trustScore))}%, #eef2f8 ${Math.min(100, Math.max(0, trustScore))}% 100%)` }}
                         >
                           <span className="grid h-[52px] w-[52px] place-items-center rounded-full bg-white font-display text-[12px] font-black" style={{ color: scoreColor }}>
-                            {trustScore}<span className="text-[8px] text-[#94a3b8]">/100</span>
+                            {trustScore}<span className="text-[8px] text-ink-muted">/100</span>
                           </span>
                         </div>
                       );
@@ -1216,7 +1230,7 @@ export default function CustomersPage() {
                   <>
                     <div className="overflow-x-auto p-3">
                       <table className="w-full min-w-[650px] text-[12.5px]">
-                        <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+                        <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                           <tr>
                             <th className="px-3 py-2.5 text-left font-bold">{t("customers.ledger.date")}</th>
                             <th className="px-3 py-2.5 text-left font-bold">{t("customers.ledger.particulars")}</th>
@@ -1228,9 +1242,9 @@ export default function CustomersPage() {
                         </thead>
                         <tbody>
                           {selectedDetail.isLoading ? (
-                            <tr><td colSpan={6} className="px-3 py-10 text-center text-[#64748b]">{t("customers.ledger.loading")}</td></tr>
+                            <tr><td colSpan={6} className="px-3 py-10 text-center text-ink-muted">{t("customers.ledger.loading")}</td></tr>
                           ) : ledgerRows.length === 0 ? (
-                            <tr><td colSpan={6} className="px-3 py-10 text-center text-[#64748b]">{t("customers.ledger.emptyYet")}</td></tr>
+                            <tr><td colSpan={6} className="px-3 py-10 text-center text-ink-muted">{t("customers.ledger.emptyYet")}</td></tr>
                           ) : (
                             ledgerRows.slice(0, 7).map((row) => {
                               const signed = Number(row.signed_amount ?? 0);
@@ -1240,7 +1254,7 @@ export default function CustomersPage() {
                                   <td className="max-w-[220px] truncate px-3 py-3 font-semibold text-[var(--brand-ink)]">{row.note || row.source_id || row.display_type}</td>
                                   <td className="px-3 py-3"><span className={cn("rounded-[7px] px-2 py-[3px] text-[11px] font-bold", row.display_type === "PAYMENT" ? CHIP_TONES.green : CHIP_TONES.blue)}>{row.display_type}</span></td>
                                   <td className="px-3 py-3 text-right font-bold text-[var(--brand-ink)]">{signed > 0 ? fmtMoney(signed) : "-"}</td>
-                                  <td className="px-3 py-3 text-right font-bold text-emerald-600">{signed < 0 ? fmtMoney(Math.abs(signed)) : "-"}</td>
+                                  <td className="px-3 py-3 text-right font-bold text-success-ink">{signed < 0 ? fmtMoney(Math.abs(signed)) : "-"}</td>
                                   <td className="px-3 py-3 text-right font-black text-[var(--brand-ink)]">{fmtMoney(row.running_balance)}</td>
                                 </tr>
                               );
@@ -1259,14 +1273,14 @@ export default function CustomersPage() {
                 {activeTab === "transactions" && (
                   <div className="p-4">
                     {billRows.length === 0 ? (
-                      <p className="py-8 text-center text-[12.5px] text-[#64748b]">{t("customers.bills.empty")}</p>
+                      <p className="py-8 text-center text-[12.5px] text-ink-muted">{t("customers.bills.empty")}</p>
                     ) : (
                       billRows.slice(0, 8).map((bill, index) => (
                         <div key={String(bill.id ?? index)} className={cn("flex items-center gap-3 py-2.5", index < Math.min(billRows.length, 8) - 1 && "border-b border-[#eef2f8]")}>
                           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-[var(--brand-soft)] text-[var(--brand)]"><FileText size={15} /></span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[12.5px] font-black text-[var(--brand-ink)]">{String(bill.billNumber ?? bill.billNo ?? t("customers.ledger.billFallback"))}</p>
-                            <p className="text-[11px] text-[#94a3b8]">{formatShortDate(getDate(bill, ["businessDate", "business_date", "createdAt", "created_at"]))}</p>
+                            <p className="text-[11px] text-ink-muted">{formatShortDate(getDate(bill, ["businessDate", "business_date", "createdAt", "created_at"]))}</p>
                           </div>
                           <span className="text-[13px] font-black text-[var(--brand-ink)]">{fmtMoney(getAmount(bill, ["grandTotal", "grand_total", "totalAmount", "total_amount"]))}</span>
                           <span className={cn("rounded-[7px] px-2 py-[3px] text-[10.5px] font-black", money(bill.creditAmount) > 0 ? CHIP_TONES.red : CHIP_TONES.green)}>{money(bill.creditAmount) > 0 ? "Due" : "Paid"}</span>
@@ -1278,14 +1292,14 @@ export default function CustomersPage() {
                 {activeTab === "payments" && (
                   <div className="p-4">
                     {paymentRows.length === 0 ? (
-                      <p className="py-8 text-center text-[12.5px] text-[#64748b]">{t("customers.detail.noPayments")}</p>
+                      <p className="py-8 text-center text-[12.5px] text-ink-muted">{t("customers.detail.noPayments")}</p>
                     ) : (
                       paymentRows.slice(0, 8).map((payment, index) => (
                         <div key={String(payment.id ?? index)} className={cn("flex items-center gap-3 py-2.5", index < Math.min(paymentRows.length, 8) - 1 && "border-b border-[#eef2f8]")}>
                           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-emerald-50 text-emerald-600"><Wallet size={15} /></span>
                           <div className="min-w-0 flex-1">
                             <p className="text-[13px] font-black text-[var(--brand-ink)]">{fmtMoney(getAmount(payment, ["amount", "paidAmount", "paid_amount"]))}</p>
-                            <p className="text-[11px] text-[#94a3b8]">{formatShortDate(getDate(payment, ["paidAt", "paid_at", "createdAt", "created_at"]))}</p>
+                            <p className="text-[11px] text-ink-muted">{formatShortDate(getDate(payment, ["paidAt", "paid_at", "createdAt", "created_at"]))}</p>
                           </div>
                           <span className={cn("rounded-[7px] px-2 py-[3px] text-[10.5px] font-black", String(payment.mode ?? "").toLowerCase() === "upi" ? CHIP_TONES.violet : CHIP_TONES.green)}>{String(payment.mode ?? "cash").toUpperCase()}</span>
                         </div>
@@ -1297,7 +1311,7 @@ export default function CustomersPage() {
                   <div className="p-4">
                     <div className="rounded-[12px] border border-[#e8eef7] bg-[#fbfdff] p-4 text-[12.5px] leading-6 text-[#344668]">
                       {selectedCustomer.notes || t("customers.notes.empty")}
-                      <p className="mt-3 text-[11px] font-semibold text-[#94a3b8]">{t("customers.profile.updatedOn", { date: formatShortDate(selectedCustomer.updatedAt ?? selectedCustomer.createdAt) })}</p>
+                      <p className="mt-3 text-[11px] font-semibold text-ink-muted">{t("customers.profile.updatedOn", { date: formatShortDate(selectedCustomer.updatedAt ?? selectedCustomer.createdAt) })}</p>
                     </div>
                     <Button variant="outline" className="mt-3 h-9 gap-1.5 rounded-[9px] text-[12px] font-bold" onClick={() => openEdit(selectedCustomer)}><Pencil size={13} /> {selectedCustomer.notes ? t("customers.action.editNote") : t("customers.action.addNote")}</Button>
                   </div>
@@ -1312,7 +1326,7 @@ export default function CustomersPage() {
                   <span className="grid h-10 w-10 place-items-center rounded-[10px] bg-white/15"><Wallet size={18} /></span>
                   <span>
                     <span className="block text-[14px] font-black">{t("customers.action.recordPayment")}</span>
-                    <span className="block text-[12px] text-white/75">{t("customers.profile.receivePaymentFrom", { name: selectedCustomer.name })}</span>
+                    <span className="block text-[12px] text-white/90">{t("customers.profile.receivePaymentFrom", { name: selectedCustomer.name })}</span>
                   </span>
                 </span>
                 <ChevronRight size={20} />
@@ -1328,7 +1342,7 @@ export default function CustomersPage() {
                     <button className="rounded-[14px] border border-[#e6ecf4] bg-white p-4 text-center shadow-[0_10px_24px_rgba(15,35,80,0.045)] transition-all hover:-translate-y-0.5 hover:border-[var(--brand-border)] hover:bg-[#f8fbff]">
                       <span className="mx-auto grid h-10 w-10 place-items-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand)]"><MoreHorizontal size={18} /></span>
                       <span className="mt-2 block text-[12px] font-black text-[var(--brand-ink)]">{t("customers.action.more")}</span>
-                      <span className="mt-0.5 block text-[10.5px] font-medium text-[#64748b]">{t("customers.action.moreOptions")}</span>
+                      <span className="mt-0.5 block text-[10.5px] font-medium text-ink-muted">{t("customers.action.moreOptions")}</span>
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52">
@@ -1336,7 +1350,7 @@ export default function CustomersPage() {
                     <DropdownMenuItem onClick={() => openEdit(selectedCustomer)}><Pencil size={14} className="mr-2" /> {t("customers.detail.editCustomer")}</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => { void navigator.clipboard?.writeText(selectedCustomer.mobile ?? ""); toast({ title: t("customers.toast.mobileCopied") }); }}><Phone size={14} className="mr-2" /> {t("customers.detail.copyMobile")}</DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem className="text-rose-600 focus:text-rose-700" onClick={() => requestDeleteCustomer(selectedCustomer)}><Trash2 size={14} className="mr-2" /> {t("customers.detail.deleteCustomer")}</DropdownMenuItem>
+                    <DropdownMenuItem className="text-danger-ink focus:text-rose-700" onClick={() => requestDeleteCustomer(selectedCustomer)}><Trash2 size={14} className="mr-2" /> {t("customers.detail.deleteCustomer")}</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
@@ -1370,7 +1384,7 @@ export default function CustomersPage() {
                     <div className="grid h-[76px] w-[76px] place-items-center rounded-full bg-white text-center shadow-inner">
                       <div>
                         <p className="font-display text-[16px] font-black text-[var(--brand-ink)]">{fmtMoney(total)}</p>
-                        <p className="text-[10px] font-semibold text-[#64748b]">{t("customers.detail.totalDue")}</p>
+                        <p className="text-[10px] font-semibold text-ink-muted">{t("customers.detail.totalDue")}</p>
                       </div>
                     </div>
                   </div>
@@ -1386,7 +1400,7 @@ export default function CustomersPage() {
 
           <RightCard title={t("customers.paymentHistory")} action="View all" onAction={() => setActiveTab("payments")}>
             {paymentRows.length === 0 ? (
-              <p className="py-5 text-center text-[12px] text-[#64748b]">{t("customers.detail.noPayments")}</p>
+              <p className="py-5 text-center text-[12px] text-ink-muted">{t("customers.detail.noPayments")}</p>
             ) : (
               <div className="space-y-3">
                 {paymentRows.slice(0, 5).map((payment, index) => {
@@ -1406,7 +1420,7 @@ export default function CustomersPage() {
 
           <RightCard title={t("customers.transactions.recent")} action="View all" onAction={() => setActiveTab("transactions")}>
             {billRows.length === 0 ? (
-              <p className="py-5 text-center text-[12px] text-[#64748b]">{t("customers.detail.noRecentBills")}</p>
+              <p className="py-5 text-center text-[12px] text-ink-muted">{t("customers.detail.noRecentBills")}</p>
             ) : (
               <div className="space-y-3">
                 {billRows.slice(0, 5).map((bill, index) => (
@@ -1425,7 +1439,7 @@ export default function CustomersPage() {
           <RightCard title={t("customers.field.notes")} action="View all" onAction={() => setActiveTab("notes")}>
             <div className="rounded-[12px] border border-[#e8eef7] bg-[#fbfdff] p-3 text-[12px] leading-5 text-[#344668]">
               {selectedCustomer?.notes || t("customers.notes.emptyEdit")}
-              <p className="mt-3 text-[11px] font-semibold text-[#94a3b8]">{t("customers.profile.updatedOn", { date: formatShortDate(selectedCustomer?.updatedAt ?? selectedCustomer?.createdAt) })}</p>
+              <p className="mt-3 text-[11px] font-semibold text-ink-muted">{t("customers.profile.updatedOn", { date: formatShortDate(selectedCustomer?.updatedAt ?? selectedCustomer?.createdAt) })}</p>
             </div>
           </RightCard>
         </aside>
@@ -1469,16 +1483,15 @@ export default function CustomersPage() {
                   <div><h3 className="text-[13px] font-black text-[var(--brand-ink)]">{t("customers.form.contactSection")}</h3><p className="mt-0.5 text-[11px] leading-4 text-[#64718c]">{t("customers.form.contactHelp")}</p></div>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <Label htmlFor="customer-name" className="text-[11px] font-bold text-[#435474]">{t("customers.form.name")}</Label>
-                    <Input id="customer-name" autoComplete="name" autoFocus className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-[#fbfcfe] px-3.5 text-[14px] font-semibold focus-visible:bg-white" value={customerForm.name} onChange={(event) => setCustomerForm((form) => ({ ...form, name: event.target.value }))} />
-                  </div>
-                  <div>
-                    <Label htmlFor="customer-mobile" className="text-[11px] font-bold text-[#435474]">{t("customers.form.phone")}</Label>
+                  <Field>
+                    <Label className="text-[11px] font-bold text-[#435474]">{t("customers.form.name")}</Label>
+                    <Input autoComplete="name" autoFocus className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-[#fbfcfe] px-3.5 text-[14px] font-semibold focus-visible:bg-white" value={customerForm.name} onChange={(event) => setCustomerForm((form) => ({ ...form, name: event.target.value }))} />
+                  </Field>
+                  <Field>
+                    <Label className="text-[11px] font-bold text-[#435474]">{t("customers.form.phone")}</Label>
                     <div className={cn("mt-1.5 flex h-12 overflow-hidden rounded-[12px] border bg-[#fbfcfe] transition-colors focus-within:ring-2 focus-within:ring-[var(--brand)]/20", exactMobileDuplicate ? "border-rose-400" : customerMobile && !customerMobileIsValid ? "border-amber-400" : "border-[#dce5f0] focus-within:border-[var(--brand)]")}>
                       <span className="grid w-12 shrink-0 place-items-center border-r border-[#e2e8f1] bg-[#f2f6fb] text-[12px] font-black text-[#50617f]">+91</span>
                       <Input
-                        id="customer-mobile"
                         aria-describedby="customer-mobile-status"
                         aria-invalid={Boolean(exactMobileDuplicate || (customerMobile && !customerMobileIsValid))}
                         autoComplete="tel"
@@ -1492,12 +1505,12 @@ export default function CustomersPage() {
                       />
                     </div>
                     <div id="customer-mobile-status" className="mt-1.5 min-h-4 text-[10.5px] font-semibold">
-                      {!customerMobile ? <span className="text-[#7b879b]">{t("customers.form.phoneHint")}</span> : null}
+                      {!customerMobile ? <span className="text-ink-muted">{t("customers.form.phoneHint")}</span> : null}
                       {customerMobile && customerMobile.length < 10 ? <span className="text-amber-700">{t("customers.form.phoneRemaining", { count: 10 - customerMobile.length })}</span> : null}
                       {customerMobile.length === 10 && !customerMobileIsValid ? <span className="text-rose-700">{t("customers.form.phoneInvalid")}</span> : null}
                       {customerMobileIsValid && !exactMobileDuplicate ? <span className="inline-flex items-center gap-1 text-emerald-700"><CheckCircle2 size={12} />{t("customers.form.phoneReady")}</span> : null}
                     </div>
-                  </div>
+                  </Field>
                 </div>
 
                 {exactMobileDuplicate ? (
@@ -1519,10 +1532,10 @@ export default function CustomersPage() {
                   <div><h3 className="text-[13px] font-black text-[var(--brand-ink)]">{t("customers.form.creditSection")}</h3><p className="mt-0.5 text-[11px] leading-4 text-[#64718c]">{t("customers.form.creditHelp")}</p></div>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div><Label htmlFor="customer-form-type" className="text-[11px] font-bold text-[#435474]">{t("customers.form.customerType")}</Label><Select value={customerForm.type} onValueChange={(value) => setCustomerForm((form) => ({ ...form, type: value as "regular" | "udhar" }))}><SelectTrigger id="customer-form-type" className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-[#fbfcfe]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="regular">{t("customers.form.regular")}</SelectItem><SelectItem value="udhar">{t("customers.form.udharAllowed")}</SelectItem></SelectContent></Select></div>
-                  <div><Label htmlFor="customer-udhar-limit" className="text-[11px] font-bold text-[#435474]">{t("customers.form.udharLimit")}</Label><Input id="customer-udhar-limit" type="number" inputMode="decimal" min="0" className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-[#fbfcfe]" value={customerForm.udharLimit} onChange={(event) => setCustomerForm((form) => ({ ...form, udharLimit: event.target.value }))} /></div>
-                  <div><Label htmlFor="customer-due-date" className="text-[11px] font-bold text-[#435474]">{t("customers.form.dueDate")}</Label><Input id="customer-due-date" type="date" className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-[#fbfcfe]" value={customerForm.dueDate} onInput={(event) => { const value = event.currentTarget.value; setCustomerForm((form) => ({ ...form, dueDate: value })); }} onChange={(event) => { const value = event.currentTarget.value; setCustomerForm((form) => ({ ...form, dueDate: value })); }} /></div>
-                  <div><Label htmlFor="customer-promise-date" className="text-[11px] font-bold text-[#435474]">{t("customers.form.promiseDate")}</Label><Input id="customer-promise-date" type="date" className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-[#fbfcfe]" value={customerForm.promiseToPayDate} onInput={(event) => { const value = event.currentTarget.value; setCustomerForm((form) => ({ ...form, promiseToPayDate: value })); }} onChange={(event) => { const value = event.currentTarget.value; setCustomerForm((form) => ({ ...form, promiseToPayDate: value })); }} /></div>
+                  <Field><Label className="text-[11px] font-bold text-[#435474]">{t("customers.form.customerType")}</Label><Select value={customerForm.type} onValueChange={(value) => setCustomerForm((form) => ({ ...form, type: value as "regular" | "udhar" }))}><SelectTrigger className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-[#fbfcfe]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="regular">{t("customers.form.regular")}</SelectItem><SelectItem value="udhar">{t("customers.form.udharAllowed")}</SelectItem></SelectContent></Select></Field>
+                  <Field><Label className="text-[11px] font-bold text-[#435474]">{t("customers.form.udharLimit")}</Label><Input type="number" inputMode="decimal" min="0" className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-[#fbfcfe]" value={customerForm.udharLimit} onChange={(event) => setCustomerForm((form) => ({ ...form, udharLimit: event.target.value }))} /></Field>
+                  <Field><Label className="text-[11px] font-bold text-[#435474]">{t("customers.form.dueDate")}</Label><Input type="date" className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-[#fbfcfe]" value={customerForm.dueDate} onInput={(event) => { const value = event.currentTarget.value; setCustomerForm((form) => ({ ...form, dueDate: value })); }} onChange={(event) => { const value = event.currentTarget.value; setCustomerForm((form) => ({ ...form, dueDate: value })); }} /></Field>
+                  <Field><Label className="text-[11px] font-bold text-[#435474]">{t("customers.form.promiseDate")}</Label><Input type="date" className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-[#fbfcfe]" value={customerForm.promiseToPayDate} onInput={(event) => { const value = event.currentTarget.value; setCustomerForm((form) => ({ ...form, promiseToPayDate: value })); }} onChange={(event) => { const value = event.currentTarget.value; setCustomerForm((form) => ({ ...form, promiseToPayDate: value })); }} /></Field>
                 </div>
               </section>
 
@@ -1532,22 +1545,22 @@ export default function CustomersPage() {
                   <div><h3 className="text-[13px] font-black text-[var(--brand-ink)]">{t("customers.form.billingSection")}</h3><p className="mt-0.5 text-[11px] leading-4 text-[#64718c]">{t("customers.form.billingHelp")}</p></div>
                 </div>
                 <div className="space-y-4">
-                  <div><Label htmlFor="customer-address" className="text-[11px] font-bold text-[#435474]">{t("customers.form.billingAddress")}</Label><Textarea id="customer-address" className="mt-1.5 min-h-[78px] resize-y rounded-[12px] border-[#dce5f0] bg-[#fbfcfe]" value={customerForm.address} onChange={(event) => setCustomerForm((form) => ({ ...form, address: event.target.value }))} /></div>
+                  <Field><Label className="text-[11px] font-bold text-[#435474]">{t("customers.form.billingAddress")}</Label><Textarea className="mt-1.5 min-h-[78px] resize-y rounded-[12px] border-[#dce5f0] bg-[#fbfcfe]" value={customerForm.address} onChange={(event) => setCustomerForm((form) => ({ ...form, address: event.target.value }))} /></Field>
                   <div className="rounded-[14px] border border-[#dce7f6] bg-[#f8fbff] p-3.5">
-                    <div className="mb-3"><p className="text-[12px] font-black text-[#19345f]">{t("customers.form.gstDetails")}</p><p className="mt-0.5 text-[10.5px] leading-4 text-[#64748b]">{t("customers.form.gstHelp")}</p></div>
+                    <div className="mb-3"><p className="text-[12px] font-black text-[#19345f]">{t("customers.form.gstDetails")}</p><p className="mt-0.5 text-[10.5px] leading-4 text-ink-muted">{t("customers.form.gstHelp")}</p></div>
                     <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
-                      <div><Label htmlFor="customer-gstin" className="text-[11px] font-bold text-[#435474]">{t("customers.form.gstin")}</Label><Input id="customer-gstin" className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-white uppercase" maxLength={15} autoCapitalize="characters" value={customerForm.gstNumber} onChange={(event) => { const gstNumber = event.target.value.toUpperCase().replace(/\s/g, ""); setCustomerForm((form) => ({ ...form, gstNumber, stateCode: /^\d{2}/.test(gstNumber) ? gstNumber.slice(0, 2) : form.stateCode })); }} placeholder="22AAAAA0000A1Z5" /></div>
-                      <div><Label htmlFor="customer-state-code" className="text-[11px] font-bold text-[#435474]">{t("customers.form.stateCode")}</Label><Input id="customer-state-code" className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-white" value={customerForm.stateCode} readOnly placeholder="--" aria-label={t("customers.gstStateCode")} /></div>
+                      <Field><Label className="text-[11px] font-bold text-[#435474]">{t("customers.form.gstin")}</Label><Input className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-white uppercase" maxLength={15} autoCapitalize="characters" value={customerForm.gstNumber} onChange={(event) => { const gstNumber = event.target.value.toUpperCase().replace(/\s/g, ""); setCustomerForm((form) => ({ ...form, gstNumber, stateCode: /^\d{2}/.test(gstNumber) ? gstNumber.slice(0, 2) : form.stateCode })); }} placeholder="22AAAAA0000A1Z5" /></Field>
+                      <Field><Label className="text-[11px] font-bold text-[#435474]">{t("customers.form.stateCode")}</Label><Input className="mt-1.5 h-12 rounded-[12px] border-[#dce5f0] bg-white" value={customerForm.stateCode} readOnly placeholder="--" /></Field>
                     </div>
                   </div>
-                  <div><Label htmlFor="customer-notes" className="text-[11px] font-bold text-[#435474]">{t("customers.form.notes")}</Label><Textarea id="customer-notes" className="mt-1.5 min-h-[88px] resize-y rounded-[12px] border-[#dce5f0] bg-[#fbfcfe]" value={customerForm.notes} onChange={(event) => setCustomerForm((form) => ({ ...form, notes: event.target.value }))} placeholder={t("customers.field.pricingExample")} /></div>
+                  <Field><Label className="text-[11px] font-bold text-[#435474]">{t("customers.form.notes")}</Label><Textarea className="mt-1.5 min-h-[88px] resize-y rounded-[12px] border-[#dce5f0] bg-[#fbfcfe]" value={customerForm.notes} onChange={(event) => setCustomerForm((form) => ({ ...form, notes: event.target.value }))} placeholder={t("customers.field.pricingExample")} /></Field>
                 </div>
               </section>
             </div>
           </div>
 
           <div data-customer-form-footer="true" className="border-t border-[#dfe8f3] bg-white px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-3 sm:px-6 sm:pb-4">
-            <p className="mb-3 flex items-center justify-center gap-1.5 text-center text-[10.5px] font-semibold text-[#64748b]"><CheckCircle2 size={13} className="text-emerald-600" />{t("customers.form.localFirst")}</p>
+            <p className="mb-3 flex items-center justify-center gap-1.5 text-center text-[10.5px] font-semibold text-ink-muted"><CheckCircle2 size={13} className="text-emerald-600" />{t("customers.form.localFirst")}</p>
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] gap-2.5">
               <Button variant="outline" className="h-12 rounded-[12px] border-[#d8e1ed] text-[12px] font-black" onClick={() => setCustomerOpen(false)}>{t("customers.form.cancel")}</Button>
               <Button data-customer-save="true" className="h-12 rounded-[12px] bg-gradient-to-r from-[var(--brand)] to-[var(--brand-strong)] text-[12px] font-black shadow-[0_10px_24px_var(--brand-shadow)]" onClick={() => void saveCustomer()} disabled={saving || Boolean(exactMobileDuplicate)}>{saving ? t("customers.detail.saving") : editing ? t("customers.form.updateAction") : t("customers.form.createAction")}</Button>
@@ -1563,11 +1576,11 @@ export default function CustomersPage() {
             <DialogDescription>{t("customers.payment.help")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <div><Label htmlFor="customer-collection-customer">{t("customers.payment.customer")}</Label><Select value={paymentForm.customerId} onValueChange={(value) => setPaymentForm((form) => ({ ...form, customerId: value }))}><SelectTrigger id="customer-collection-customer" className="mt-1"><SelectValue placeholder={t("customers.action.selectCustomer")} /></SelectTrigger><SelectContent>{dedupedCustomers.map((customer) => <SelectItem key={customer.id} value={customer.id}>{customer.name} - {fmtMoney(customer.ledgerBalance)}</SelectItem>)}</SelectContent></Select></div>
-            <div><Label htmlFor="customer-collection-amount">{t("customers.payment.amount")}</Label><Input id="customer-collection-amount" type="number" inputMode="decimal" min="0" step="0.01" className="mt-1" value={paymentForm.amount} onChange={(event) => setPaymentForm((form) => ({ ...form, amount: event.target.value }))} /></div>
-            <div><Label htmlFor="customer-collection-mode">{t("customers.payment.mode")}</Label><Select value={paymentForm.mode} onValueChange={(value) => setPaymentForm((form) => ({ ...form, mode: value as PaymentFormState["mode"] }))}><SelectTrigger id="customer-collection-mode" className="mt-1"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="cash">{t("customers.pay.cash")}</SelectItem><SelectItem value="upi">{t("customers.pay.upi")}</SelectItem><SelectItem value="bank">{t("customers.pay.bank")}</SelectItem><SelectItem value="split">{t("customers.payment.splitPayment")}</SelectItem></SelectContent></Select></div>
-            {paymentForm.mode === "split" && <div className="grid grid-cols-2 gap-3"><div><Label htmlFor="customer-collection-cash">{t("customers.payment.cashAmount")}</Label><Input id="customer-collection-cash" type="number" inputMode="decimal" min="0" step="0.01" className="mt-1" value={paymentForm.cashAmount} onChange={(event) => setPaymentForm((form) => ({ ...form, cashAmount: event.target.value }))} /></div><div><Label htmlFor="customer-collection-upi">{t("customers.payment.upiAmount")}</Label><Input id="customer-collection-upi" type="number" inputMode="decimal" min="0" step="0.01" className="mt-1" value={paymentForm.upiAmount} onChange={(event) => setPaymentForm((form) => ({ ...form, upiAmount: event.target.value }))} /></div></div>}
-            <div><Label htmlFor="customer-collection-note">{t("customers.payment.note")}</Label><Input id="customer-collection-note" className="mt-1" value={paymentForm.note} onChange={(event) => setPaymentForm((form) => ({ ...form, note: event.target.value }))} placeholder={t("restaurant.addons.optional")} /></div>
+            <Field><Label>{t("customers.payment.customer")}</Label><Select value={paymentForm.customerId} onValueChange={(value) => setPaymentForm((form) => ({ ...form, customerId: value }))}><SelectTrigger className="mt-1"><SelectValue placeholder={t("customers.action.selectCustomer")} /></SelectTrigger><SelectContent>{dedupedCustomers.map((customer) => <SelectItem key={customer.id} value={customer.id}>{customer.name} - {fmtMoney(customer.ledgerBalance)}</SelectItem>)}</SelectContent></Select></Field>
+            <Field><Label>{t("customers.payment.amount")}</Label><Input type="number" inputMode="decimal" min="0" step="0.01" className="mt-1" value={paymentForm.amount} onChange={(event) => setPaymentForm((form) => ({ ...form, amount: event.target.value }))} /></Field>
+            <Field><Label>{t("customers.payment.mode")}</Label><Select value={paymentForm.mode} onValueChange={(value) => setPaymentForm((form) => ({ ...form, mode: value as PaymentFormState["mode"] }))}><SelectTrigger className="mt-1"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="cash">{t("customers.pay.cash")}</SelectItem><SelectItem value="upi">{t("customers.pay.upi")}</SelectItem><SelectItem value="bank">{t("customers.pay.bank")}</SelectItem><SelectItem value="split">{t("customers.payment.splitPayment")}</SelectItem></SelectContent></Select></Field>
+            {paymentForm.mode === "split" && <div className="grid grid-cols-2 gap-3"><Field><Label>{t("customers.payment.cashAmount")}</Label><Input type="number" inputMode="decimal" min="0" step="0.01" className="mt-1" value={paymentForm.cashAmount} onChange={(event) => setPaymentForm((form) => ({ ...form, cashAmount: event.target.value }))} /></Field><Field><Label>{t("customers.payment.upiAmount")}</Label><Input type="number" inputMode="decimal" min="0" step="0.01" className="mt-1" value={paymentForm.upiAmount} onChange={(event) => setPaymentForm((form) => ({ ...form, upiAmount: event.target.value }))} /></Field></div>}
+            <Field><Label>{t("customers.payment.note")}</Label><Input className="mt-1" value={paymentForm.note} onChange={(event) => setPaymentForm((form) => ({ ...form, note: event.target.value }))} placeholder={t("restaurant.addons.optional")} /></Field>
           </div>
           <div className="flex justify-end gap-2 pt-2"><Button variant="outline" onClick={() => setPaymentOpen(false)}>{t("customers.form.cancel")}</Button><Button onClick={() => void recordPayment()} disabled={saving}>{saving ? t("customers.detail.saving") : t("customers.detail.recordOffline")}</Button></div>
         </DialogContent>
@@ -1600,11 +1613,11 @@ function CustomerMetricCard({ label, value, change, color, icon, iconClass, spar
       </div>
       <p className="mt-2.5 shrink-0 truncate text-[21px] font-black leading-[1.18] text-[var(--brand-ink)]">{value}</p>
       <div className="mt-1.5 flex shrink-0 items-center gap-1 text-[10px]">
-        <span className={cn("inline-flex items-center gap-0.5 font-bold", change === 0 ? "text-[#71809a]" : change < 0 ? "text-rose-600" : "text-emerald-600")}>
+        <span className={cn("inline-flex items-center gap-0.5 font-bold", change === 0 ? "text-ink-muted" : change < 0 ? "text-rose-600" : "text-success-ink")}>
           {change === 0 ? null : change < 0 ? <ArrowDownRight size={11} /> : <ArrowUpRight size={11} />}
           {Math.abs(change)}%
         </span>
-        <span className="whitespace-nowrap text-[#7a879f]">{t("customers.list.vsLastWeek")}</span>
+        <span className="whitespace-nowrap text-ink-muted">{t("customers.list.vsLastWeek")}</span>
       </div>
       {showChart ? (
         <div className="mt-auto hidden h-7 w-full shrink-0 lg:block">
@@ -1628,7 +1641,7 @@ function CustomerMetricCard({ label, value, change, color, icon, iconClass, spar
 
 function CustomerListPanelV3({ customers, selectedId, loading, search, filter, total, onSearch, onFilter, onSelect }: { customers: CustomerWithLedger[]; selectedId: string | null; loading: boolean; search: string; filter: "all" | "udhar" | "bad" | "due" | "promise" | "cleared"; total: number; onSearch: (value: string) => void; onFilter: (value: "all" | "udhar" | "bad" | "due" | "promise" | "cleared") => void; onSelect: (value: string) => void }) {
   const { t } = useAppLanguage();
-  const avatarTones = ["bg-[var(--brand-soft)] text-[var(--brand)]", "bg-[#ecfdf5] text-[var(--success-ink)]", "bg-[#f5f3ff] text-[#7c3aed]", "bg-[#fff7ed] text-[#f97316]", "bg-[#fef2f2] text-[#ef4444]"];
+  const avatarTones = ["bg-[var(--brand-soft)] text-[var(--brand)]", "bg-[#ecfdf5] text-[var(--success-ink)]", "bg-[#f5f3ff] text-[#7c3aed]", "bg-[#fff7ed] text-warning-ink", "bg-[#fef2f2] text-danger-ink"];
   return (
     <section id="customer-list-panel" className="min-h-0 scroll-mt-4 overflow-hidden rounded-[18px] border border-[#e2e8f2] bg-white shadow-[0_10px_30px_rgba(15,35,80,0.05)]">
       <header className="flex h-[58px] items-center justify-between px-[18px]"><h2 className="text-[15px] font-extrabold text-[var(--brand-ink)]">{t("customers.list.title")}</h2><span className="rounded-full bg-[#f2f5f9] px-2.5 py-1 text-[9px] font-black text-[#60708e]">{t("customers.list.shownCount", { count: customers.length })}</span></header>
@@ -1670,17 +1683,17 @@ function CustomerListPanelV3({ customers, selectedId, loading, search, filter, t
               </span>
               <span className="min-w-0 pr-1">
                 <span className="block truncate text-[12px] font-black leading-4 text-[var(--brand-ink)]">{customer.name}</span>
-                <span className="mt-1 block truncate text-[10px] leading-3 text-[#60708e]">{customer.address || t("customers.noAddress")}</span>
+                <span className="mt-1 block truncate text-[10px] leading-3 text-ink-muted">{customer.address || t("customers.noAddress")}</span>
                 {/* Mobile and last activity shared one truncated line that needed
                     196px in a 137px column, so the date was always cut off mid-
                     word. The number is what gets dialled, so it keeps the line;
                     the activity sits under it in a form short enough to survive. */}
-                <span className="mt-1 block truncate text-[9.5px] leading-3 text-[#7c899f]">{customer.mobile || t("customers.noMobile")}</span>
-                <span className="mt-0.5 block truncate text-[9.5px] leading-3 text-[#7c899f]">{formatCustomerActivityDateTime(lastActivity)}</span>
+                <span className="mt-1 block truncate text-[9.5px] leading-3 text-ink-muted">{customer.mobile || t("customers.noMobile")}</span>
+                <span className="mt-0.5 block truncate text-[9.5px] leading-3 text-ink-muted">{formatCustomerActivityDateTime(lastActivity)}</span>
               </span>
               <span className="flex min-w-[92px] flex-col items-end pr-1 text-right">
                 <span className="block text-[12px] font-black leading-4 text-[var(--brand-ink)]">{fmtMoney(customer.ledgerBalance)}</span>
-                <span className={cn("mt-1 block text-[9px] font-bold leading-3", customer.ledgerBalance <= 0 ? "text-emerald-600" : ageing.thirtyPlus > 0 ? "text-rose-600" : "text-amber-600")}>{ageLabel}</span>
+                <span className={cn("mt-1 block text-[9px] font-bold leading-3", customer.ledgerBalance <= 0 ? "text-success-ink" : ageing.thirtyPlus > 0 ? "text-danger-ink" : "text-warning-ink")}>{ageLabel}</span>
                 <span className={cn("mt-1 inline-flex rounded-[8px] px-2 py-1 text-[9px] font-bold leading-none", risk.cls)}>{badgeLabel}</span>
               </span>
             </button>
@@ -1768,26 +1781,27 @@ function CustomerPaymentWorkspaceV3({ customer, risk, creditLimit, paymentRows, 
     >
       <article className="min-h-[128px] overflow-hidden rounded-[16px] border border-[#e6ecf5] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
         <div className="flex flex-col gap-4 p-[18px] sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex min-w-0 gap-3.5"><span className="grid h-[54px] w-[54px] shrink-0 place-items-center rounded-full bg-[#e7efff] text-[18px] font-black text-[var(--brand)]">{initials(customer.name)}</span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-[18px] font-black text-[var(--brand-ink)]">{customer.name}</h2><span className={cn("rounded-[8px] px-2 py-1 text-[10px] font-bold", risk.cls)}>{t(risk.labelKey)}</span><button onClick={() => onEdit(customer)} aria-label={t("customers.detail.editCustomer")} title={t("customers.detail.editCustomer")} className="grid h-11 w-11 place-items-center rounded-[10px] text-[var(--brand)] hover:bg-[var(--brand-soft)]"><Pencil size={15} /></button></div><div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-[#405273]"><span className="inline-flex items-center gap-1.5"><Phone size={14} className="text-[#64748b]" />{customer.mobile || t("customers.noMobile")}</span><span className="inline-flex items-center gap-1.5"><MapPin size={14} className="text-[#64748b]" />{customer.address || t("customers.noAddress")}</span></div></div></div>
+          <div className="flex min-w-0 gap-3.5"><span className="grid h-[54px] w-[54px] shrink-0 place-items-center rounded-full bg-[#e7efff] text-[18px] font-black text-[var(--brand)]">{initials(customer.name)}</span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-[18px] font-black text-[var(--brand-ink)]">{customer.name}</h2><span className={cn("rounded-[8px] px-2 py-1 text-[10px] font-bold", risk.cls)}>{t(risk.labelKey)}</span><button onClick={() => onEdit(customer)} aria-label={t("customers.detail.editCustomer")} title={t("customers.detail.editCustomer")} className="grid h-11 w-11 place-items-center rounded-[10px] text-[var(--brand)] hover:bg-[var(--brand-soft)]"><Pencil size={15} /></button></div><div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-[#405273]"><span className="inline-flex items-center gap-1.5"><Phone size={14} className="text-ink-muted" />{customer.mobile || t("customers.noMobile")}</span><span className="inline-flex items-center gap-1.5"><MapPin size={14} className="text-ink-muted" />{customer.address || t("customers.noAddress")}</span></div></div></div>
           <div className="flex items-center gap-3">
             <Link href={`/customers/${customer.id}`} title={t("customers.openLedger")} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[10px] bg-[var(--brand)] px-3.5 py-2.5 text-[11px] font-bold text-white shadow-[0_8px_18px_var(--brand-shadow)] transition-colors hover:bg-[var(--brand-strong)]"><BookOpen size={15} />{t("customers.detail.viewLedger")}</Link>
             <InfoMini label={t("customers.profile.lastPayment")} value={formatShortDate(customer.ledgerMetrics.lastPaymentAt)} />
           </div>
         </div>
+        <div className="px-[18px]"><CustomerInvite customer={customer} className="mb-3 w-full" /></div>
         <div className="grid grid-cols-2 border-t border-[#e8edf4] sm:grid-cols-5"><CompactSummaryV3 label={t("customers.profile.creditLimit")} value={creditLimit > 0 ? fmtMoney(creditLimit) : t("products.import.notSet")} /><CompactSummaryV3 label={t("customers.stat.totalPurchases")} value={fmtMoney(outstanding + paid)} /><CompactSummaryV3 label={t("customers.stat.totalPaid")} value={fmtMoney(paid)} /><CompactSummaryV3 label={t("customers.outstanding")} value={fmtMoney(outstanding)} danger /><CompactSummaryV3 label={t("customers.overdueDays")} value={`${overdueDays} Days`} danger={overdueDays > 0} /></div>
       </article>
 
       <article className="rounded-[16px] border border-[#e6ecf5] bg-white p-[18px] shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
         <h2 className="text-[15px] font-extrabold text-[var(--brand-ink)]">{t("customers.detail.recordUdharPayment")}</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-[120px_1fr]"><div><p className="text-[10px] font-bold uppercase text-[#75839d]">{t("customers.detail.amountDue")}</p><p data-customer-outstanding={outstanding.toFixed(2)} className="mt-1.5 text-[19px] font-black text-rose-600">{fmtMoney(outstanding)}</p></div><div><Label htmlFor="customer-payment-amount" className="text-[10px] font-bold text-[#52627e]">{t("customers.payment.amountLabel")} <span className="text-rose-500">*</span></Label><div className="relative mt-1.5"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] font-bold text-[#52627e]">₹</span><Input id="customer-payment-amount" type="number" inputMode="decimal" min="0" step="0.01" max={outstanding} value={paymentForm.amount} onChange={(event) => setTotal(event.target.value)} className="h-11 rounded-[10px] border-[#dfe7f2] pl-8 text-[13px] font-bold" placeholder="0.00" /></div></div></div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-[120px_1fr]"><div><p className="text-[10px] font-bold uppercase text-ink-muted">{t("customers.detail.amountDue")}</p><p data-customer-outstanding={outstanding.toFixed(2)} className="mt-1.5 text-[19px] font-black text-rose-600">{fmtMoney(outstanding)}</p></div><div><Label htmlFor="customer-payment-amount" className="text-[10px] font-bold text-[#52627e]">{t("customers.payment.amountLabel")} <span className="text-danger-ink">*</span></Label><div className="relative mt-1.5"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] font-bold text-[#52627e]">₹</span><Input id="customer-payment-amount" type="number" inputMode="decimal" min="0" step="0.01" max={outstanding} value={paymentForm.amount} onChange={(event) => setTotal(event.target.value)} className="h-11 rounded-[10px] border-[#dfe7f2] pl-8 text-[13px] font-bold" placeholder="0.00" /></div></div></div>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[1.45fr_repeat(4,1fr)]"><button onClick={() => chooseAmount(outstanding)} className="min-h-11 rounded-[8px] border border-[var(--brand)] bg-[var(--brand-soft)] px-2 text-[10px] font-bold text-[var(--brand)]">{t("customers.collect.fullDue", { amount: fmtMoney(outstanding) })}</button>{[500,1000,2000].map((amount) => <button key={amount} onClick={() => chooseAmount(amount)} className="min-h-11 rounded-[8px] border border-[#dfe7f2] px-2 text-[10px] font-bold text-[#405273] hover:bg-[#f8faff]">{fmtMoney(amount)}</button>)}<button onClick={() => document.getElementById("customer-payment-amount")?.focus()} className="min-h-11 rounded-[8px] border border-[#dfe7f2] px-2 text-[10px] font-bold text-[#405273] hover:bg-[#f8faff]">{t("customers.payment.custom")}</button></div>
         <p className="mt-4 text-[10px] font-bold text-[#52627e]">{t("customers.payment.modeLabel")}</p>
         <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">{paymentModeChoices(t).map(({ mode, label, icon }) => <button key={mode} onClick={() => onPaymentChange((form) => { const total = money(form.amount); return { ...form, mode, ...(mode === "split" && total > 0 && !form.cashAmount && !form.upiAmount ? { cashAmount: String(total), upiAmount: "0" } : {}) }; })} className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border text-[11px] font-bold transition-colors", paymentForm.mode === mode ? "border-[1.5px] border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]" : "border-[#dfe7f2] text-[#405273] hover:bg-[#f8faff]")}>{paymentForm.mode === mode && mode === "split" ? <CheckCircle2 size={15} /> : icon}{label}</button>)}</div>
-        {paymentForm.mode === "split" && <div className="mt-3 rounded-[12px] border border-[#e5ebf3] bg-[#fbfcfe] p-3"><div className="grid grid-cols-2 gap-3"><div><Label htmlFor="customer-payment-cash" className="text-[10px] font-bold text-[#52627e]">{t("customers.payment.cashAmountLabel")}</Label><div className="relative mt-1.5"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-[#52627e]">₹</span><Input id="customer-payment-cash" type="number" inputMode="decimal" min="0" step="0.01" value={paymentForm.cashAmount} onChange={(event) => onPaymentChange((form) => ({ ...form, cashAmount: event.target.value, amount: String(addMoney(event.target.value, form.upiAmount)) }))} className="h-10 rounded-[9px] pl-7 text-[12px] font-bold" /></div></div><div><Label htmlFor="customer-payment-upi" className="text-[10px] font-bold text-[#52627e]">{t("customers.payment.upiAmountLabel")}</Label><div className="relative mt-1.5"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-[#52627e]">₹</span><Input id="customer-payment-upi" type="number" inputMode="decimal" min="0" step="0.01" value={paymentForm.upiAmount} onChange={(event) => onPaymentChange((form) => ({ ...form, upiAmount: event.target.value, amount: String(addMoney(form.cashAmount, event.target.value)) }))} className="h-10 rounded-[9px] px-7 text-[12px] font-bold" /><span className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[6px] border border-[#e6ecf5] bg-[#f8faff] px-1.5 py-0.5 text-[9px] font-black text-[#405273]">{t("customers.pay.upi")}</span></div></div></div><p className="mt-2.5 text-center text-[11px] font-bold text-[#52627e]">{t("customers.payment.totalLabel")} <span className="text-[var(--brand-ink)]">{fmtMoney(paymentTotal)}</span></p></div>}
+        {paymentForm.mode === "split" && <div className="mt-3 rounded-[12px] border border-[#e5ebf3] bg-[#fbfcfe] p-3"><div className="grid grid-cols-2 gap-3"><Field><Label className="text-[10px] font-bold text-[#52627e]">{t("customers.payment.cashAmountLabel")}</Label><div className="relative mt-1.5"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-[#52627e]">₹</span><Input type="number" inputMode="decimal" min="0" step="0.01" value={paymentForm.cashAmount} onChange={(event) => onPaymentChange((form) => ({ ...form, cashAmount: event.target.value, amount: String(addMoney(event.target.value, form.upiAmount)) }))} className="h-10 rounded-[9px] pl-7 text-[12px] font-bold" /></div></Field><Field><Label className="text-[10px] font-bold text-[#52627e]">{t("customers.payment.upiAmountLabel")}</Label><div className="relative mt-1.5"><span className="absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-[#52627e]">₹</span><Input type="number" inputMode="decimal" min="0" step="0.01" value={paymentForm.upiAmount} onChange={(event) => onPaymentChange((form) => ({ ...form, upiAmount: event.target.value, amount: String(addMoney(form.cashAmount, event.target.value)) }))} className="h-10 rounded-[9px] px-7 text-[12px] font-bold" /><span className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[6px] border border-[#e6ecf5] bg-[#f8faff] px-1.5 py-0.5 text-[9px] font-black text-[#405273]">{t("customers.pay.upi")}</span></div></Field></div><p className="mt-2.5 text-center text-[11px] font-bold text-[#52627e]">{t("customers.payment.totalLabel")} <span className="text-[var(--brand-ink)]">{fmtMoney(paymentTotal)}</span></p></div>}
         {moneyExceeds(paymentTotal, outstanding) && <p className="mt-2 text-[10px] font-semibold text-rose-600">{t("customers.collect.exceedsBalance", { amount: fmtMoney(outstanding) })}</p>}
-        <div className="mt-3"><Label htmlFor="customer-payment-note" className="text-[10px] font-bold text-[#52627e]">{t("customers.payment.noteLabel")} <span className="font-medium text-[#94a3b8]">{t("customers.payment.optional")}</span></Label><Input id="customer-payment-note" value={paymentForm.note} onChange={(event) => onPaymentChange((form) => ({ ...form, note: event.target.value }))} className="mt-1.5 h-[42px] rounded-[10px] text-[12px]" placeholder={t("customers.field.paymentNote")} /></div>
+        <Field className="mt-3"><Label className="text-[10px] font-bold text-[#52627e]">{t("customers.payment.noteLabel")} <span className="font-medium text-ink-muted">{t("customers.payment.optional")}</span></Label><Input value={paymentForm.note} onChange={(event) => onPaymentChange((form) => ({ ...form, note: event.target.value }))} className="mt-1.5 h-[42px] rounded-[10px] text-[12px]" placeholder={t("customers.field.paymentNote")} /></Field>
         <div className="mt-4 grid grid-cols-2 gap-3"><Button data-customer-collect-payment="true" onClick={onCollect} disabled={saving || invalidAmount} className="inline-flex h-11 items-center justify-center gap-2 rounded-[10px] bg-gradient-to-r from-[var(--brand)] to-[var(--brand-strong)] text-[12px] font-bold shadow-[0_8px_18px_var(--brand-shadow)]"><CheckCircle2 size={16} />{saving ? t("customers.detail.saving") : t("customers.collectPaymentTitle")}</Button><Button variant="outline" onClick={onReminder} disabled={reminderPending || reminderDisabled} className="inline-flex h-11 items-center justify-center gap-2 rounded-[10px] border-[#d6e2f2] text-[12px] font-bold text-[var(--brand)]">{reminderPending ? <Loader2 size={16} className="animate-spin" /> : <Bell size={16} />}{reminderPending ? t("customers.reminder.sending") : t("customers.payment.sendReminder")}</Button></div>
-        <p className="mt-3 flex items-center justify-center gap-2 rounded-[8px] bg-[#f7f9fc] px-3 py-2 text-center text-[10px] text-[#71809a]"><Info size={13} className="text-[var(--brand)]" />{t("customers.payment.afterHelp")}</p>
+        <p className="mt-3 flex items-center justify-center gap-2 rounded-[8px] bg-[#f7f9fc] px-3 py-2 text-center text-[10px] text-ink-muted"><Info size={13} className="text-[var(--brand)]" />{t("customers.payment.afterHelp")}</p>
       </article>
     </section>
   );
@@ -1816,7 +1830,7 @@ function CustomerInsightsPanelV3({ customer, risk, ageing, received, pending, co
       <aside className="space-y-5 xl:col-span-2 2xl:col-span-1">
         <div className="grid min-h-[430px] place-items-center rounded-[16px] border border-dashed border-[#d8e2f1] bg-white px-6 text-center shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
           <div className="max-w-[230px]">
-            <span className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-[#fff7ed] text-[#f97316]"><Wallet size={22} /></span>
+            <span className="mx-auto grid h-11 w-11 place-items-center rounded-full bg-[#fff7ed] text-warning-ink"><Wallet size={22} /></span>
             <p className="mt-3 text-[15px] font-extrabold text-[var(--brand-ink)]">{t("customers.insights.title")}</p>
             <p className="mt-1 text-[12px] leading-5 text-[#60708e]">{t("customers.insights.help")}</p>
           </div>
@@ -1839,9 +1853,9 @@ function CustomerInsightsPanelV3({ customer, risk, ageing, received, pending, co
   const recentPayments = [...payments].sort((a, b) => paymentDate(b).localeCompare(paymentDate(a))).slice(0, 4);
   return (
     <aside className="space-y-5 xl:col-span-2 2xl:col-span-1">
-      <RightCardV3 title={t("customers.ageing.title")} info><div className="flex items-center gap-4"><div className="grid h-[130px] w-[130px] shrink-0 place-items-center rounded-full" style={{ background: total > 0 ? `conic-gradient(${stops})` : "#e7edf5" }}><div className="grid h-[94px] w-[94px] place-items-center rounded-full bg-white text-center"><div><p className="text-[16px] font-black text-[var(--brand-ink)]">{fmtMoney(total)}</p><p className="text-[10px] text-[#71809a]">{t("customers.detail.totalDue")}</p></div></div></div><div className="min-w-0 flex-1 space-y-3">{buckets.map((row) => <div key={row.label} className="grid grid-cols-[9px_1fr_auto] items-center gap-2 text-[10px]"><span className="h-[9px] w-[9px] rounded-full" style={{ background: row.color }} /><span className="text-[#52627e]">{row.label}</span><span className="text-right font-black text-[var(--brand-ink)]">{fmtMoney(row.value)} <span className="block text-[8px] font-medium text-[#94a3b8]">{total > 0 ? `${Math.round(row.value / total * 1000) / 10}%` : "0%"}</span></span></div>)}</div></div></RightCardV3>
-      <RightCardV3 title={t("customers.collectionProgress")} action={rangeLabel} onAction={onCycleRange} pill info><div className="flex items-center gap-5"><div className="grid h-24 w-24 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(var(--brand) 0 ${collection}%, #e9eef6 ${collection}% 100%)` }}><div className="grid h-[72px] w-[72px] place-items-center rounded-full bg-white text-center"><div><p className="text-[18px] font-black text-[var(--brand-ink)]">{Math.round(collection)}%</p><p className="text-[9px] font-semibold text-[#71809a]">{t("customers.insights.collected")}</p></div></div></div><div className="grid min-w-0 flex-1 grid-cols-2 gap-3"><div><p className="text-[10px] font-semibold text-[#71809a]">{t("customers.insights.collected")}</p><p className="mt-1 text-[14px] font-black text-[var(--brand-ink)]">{fmtMoney(received)}</p><p className={cn("mt-2 text-[9px] font-semibold", collectionChange < 0 ? "text-rose-600" : "text-emerald-600")}>{t("customers.insights.vsPrevious")} {collectionChange >= 0 ? "↑" : "↓"} {Math.abs(collectionChange)}%</p></div><div><p className="text-[10px] font-semibold text-[#71809a]">{t("customers.insights.pending")}</p><p className="mt-1 text-[14px] font-black text-[var(--brand-ink)]">{fmtMoney(pending)}</p></div></div></div></RightCardV3>
-      <RightCardV3 title={t("customers.payments.recent")} action={t("customers.insights.viewAll")} onAction={onViewAllPayments}>{recentPayments.length === 0 ? <p className="py-4 text-center text-[11px] text-[#71809a]">{t("customers.detail.noPayments")}</p> : <div className="divide-y divide-[#edf1f6]">{recentPayments.map((payment, index) => { const mode = String(payment.mode ?? "cash").toLowerCase(); const modeLabel = mode === "upi" ? t("customers.pay.upi") : mode === "cash" ? t("customers.pay.cash") : mode.replace(/\b\w/g, (letter) => letter.toUpperCase()); return <div key={String(payment.id ?? index)} className="grid min-h-10 grid-cols-[7px_1fr_auto_auto] items-center gap-2.5 text-[10.5px]"><span className="h-[7px] w-[7px] rounded-full bg-[#22c55e]" /><span className="text-[#52627e]">{formatShortDate(paymentDate(payment))}</span><span className="font-black text-[var(--brand-ink)]">{fmtMoney(paymentAmount(payment))}</span><span className="min-w-[54px] text-right text-[#52627e]">{modeLabel}</span></div>; })}</div>}</RightCardV3>
+      <RightCardV3 title={t("customers.ageing.title")} info><div className="flex items-center gap-4"><div className="grid h-[130px] w-[130px] shrink-0 place-items-center rounded-full" style={{ background: total > 0 ? `conic-gradient(${stops})` : "#e7edf5" }}><div className="grid h-[94px] w-[94px] place-items-center rounded-full bg-white text-center"><div><p className="text-[16px] font-black text-[var(--brand-ink)]">{fmtMoney(total)}</p><p className="text-[10px] text-ink-muted">{t("customers.detail.totalDue")}</p></div></div></div><div className="min-w-0 flex-1 space-y-3">{buckets.map((row) => <div key={row.label} className="grid grid-cols-[9px_1fr_auto] items-center gap-2 text-[10px]"><span className="h-[9px] w-[9px] rounded-full" style={{ background: row.color }} /><span className="text-[#52627e]">{row.label}</span><span className="text-right font-black text-[var(--brand-ink)]">{fmtMoney(row.value)} <span className="block text-[8px] font-medium text-ink-muted">{total > 0 ? `${Math.round(row.value / total * 1000) / 10}%` : "0%"}</span></span></div>)}</div></div></RightCardV3>
+      <RightCardV3 title={t("customers.collectionProgress")} action={rangeLabel} onAction={onCycleRange} pill info><div className="flex items-center gap-5"><div className="grid h-24 w-24 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(var(--brand) 0 ${collection}%, #e9eef6 ${collection}% 100%)` }}><div className="grid h-[72px] w-[72px] place-items-center rounded-full bg-white text-center"><div><p className="text-[18px] font-black text-[var(--brand-ink)]">{Math.round(collection)}%</p><p className="text-[9px] font-semibold text-ink-muted">{t("customers.insights.collected")}</p></div></div></div><div className="grid min-w-0 flex-1 grid-cols-2 gap-3"><div><p className="text-[10px] font-semibold text-ink-muted">{t("customers.insights.collected")}</p><p className="mt-1 text-[14px] font-black text-[var(--brand-ink)]">{fmtMoney(received)}</p><p className={cn("mt-2 text-[9px] font-semibold", collectionChange < 0 ? "text-danger-ink" : "text-success-ink")}>{t("customers.insights.vsPrevious")} {collectionChange >= 0 ? "↑" : "↓"} {Math.abs(collectionChange)}%</p></div><div><p className="text-[10px] font-semibold text-ink-muted">{t("customers.insights.pending")}</p><p className="mt-1 text-[14px] font-black text-[var(--brand-ink)]">{fmtMoney(pending)}</p></div></div></div></RightCardV3>
+      <RightCardV3 title={t("customers.payments.recent")} action={t("customers.insights.viewAll")} onAction={onViewAllPayments}>{recentPayments.length === 0 ? <p className="py-4 text-center text-[11px] text-ink-muted">{t("customers.detail.noPayments")}</p> : <div className="divide-y divide-[#edf1f6]">{recentPayments.map((payment, index) => { const mode = String(payment.mode ?? "cash").toLowerCase(); const modeLabel = mode === "upi" ? t("customers.pay.upi") : mode === "cash" ? t("customers.pay.cash") : mode.replace(/\b\w/g, (letter) => letter.toUpperCase()); return <div key={String(payment.id ?? index)} className="grid min-h-10 grid-cols-[7px_1fr_auto_auto] items-center gap-2.5 text-[10.5px]"><span className="h-[7px] w-[7px] rounded-full bg-[#22c55e]" /><span className="text-[#52627e]">{formatShortDate(paymentDate(payment))}</span><span className="font-black text-[var(--brand-ink)]">{fmtMoney(paymentAmount(payment))}</span><span className="min-w-[54px] text-right text-[#52627e]">{modeLabel}</span></div>; })}</div>}</RightCardV3>
       <RightCardV3 title={t("customers.profile.creditRisk")}><div className="flex items-start gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-rose-50 text-rose-600"><AlertTriangle size={15} /></span><div className="min-w-0 flex-1"><span className={cn("inline-flex rounded-[8px] px-2 py-1 text-[10px] font-bold", risk?.cls ?? "bg-slate-50 text-slate-600")}>{risk ? t(risk.labelKey) : t("customers.noCustomer")}</span><p className="mt-2 text-[10.5px] leading-4 text-[#60708e]">{overdueDays > 0 ? t("customers.insights.overdueMessage", { days: overdueDays }) : customer?.ledgerMetrics.warning ?? t("customers.insights.trackable")}</p></div><Button variant="outline" onClick={onReminder} disabled={reminderPending || reminderDisabled} className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-[9px] border-[#d6e2f2] px-2.5 text-[9px] font-bold text-[var(--brand)]">{reminderPending ? <Loader2 size={13} className="animate-spin" /> : <Bell size={13} />}{reminderPending ? t("customers.reminder.sending") : t("customers.payment.sendReminder")}</Button></div></RightCardV3>
     </aside>
   );
@@ -1855,7 +1869,7 @@ function CustomerLedgerRegisterV3({ customer, rows, loading, onPrint }: { custom
   const visibleRows = rows.filter((row) => entryFilter === "all" || (entryFilter === "bill" ? row.display_type === "BILL" : row.display_type === "PAYMENT"));
   const fromDate = rows.length > 0 ? formatShortDate(rows[rows.length - 1]?.display_date) : t("customers.range.allTime");
   const toDate = rows.length > 0 ? formatShortDate(rows[0]?.display_date) : formatShortDate(new Date().toISOString());
-  const badgeFor = (type: string) => type === "PAYMENT" ? "bg-[#dcfce7] text-[var(--success-ink)]" : type.includes("OPEN") ? "bg-[#dbeafe] text-[var(--brand)]" : type === "BILL" ? "bg-[#fee2e2] text-[#dc2626]" : "bg-[#f5f3ff] text-[#7c3aed]";
+  const badgeFor = (type: string) => type === "PAYMENT" ? "bg-[#dcfce7] text-[var(--success-ink)]" : type.includes("OPEN") ? "bg-[#dbeafe] text-[var(--brand)]" : type === "BILL" ? "bg-[#fee2e2] text-danger-ink" : "bg-[#f5f3ff] text-[#7c3aed]";
   const labelFor = (type: string) => type === "PAYMENT" ? "Payment" : type === "BILL" ? t("customers.ledger.typeBill") : type.includes("OPEN") ? "Opening Balance" : type.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
   // A synced manual adjustment echoes back typed as debit/payment (mode:"adjustment"),
   // so display_type alone reads "Bill"/"Payment". Detect the adjustment and label it plainly.
@@ -1864,7 +1878,7 @@ function CustomerLedgerRegisterV3({ customer, rows, loading, onPrint }: { custom
   return (
     <section className="overflow-hidden rounded-[16px] border border-[#e6ecf5] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e8edf4] px-[18px] py-4">
-        <div><div className="flex items-center gap-1.5"><h2 className="text-[16px] font-extrabold text-[var(--brand-ink)]">{t("customers.ledger.title")}</h2><Info size={13} className="text-[#94a3b8]" /></div><p className="mt-1 text-[12px] text-[#71809a]">{t("customers.ledger.help")}</p></div>
+        <div><div className="flex items-center gap-1.5"><h2 className="text-[16px] font-extrabold text-[var(--brand-ink)]">{t("customers.ledger.title")}</h2><Info size={13} className="text-ink-icon" /></div><p className="mt-1 text-[12px] text-ink-muted">{t("customers.ledger.help")}</p></div>
         <div className="flex flex-wrap items-center gap-2">
           <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" className="h-9 min-w-[110px] justify-between rounded-[10px] border-[#d6e2f2] px-3 text-[10px] font-bold">{entryFilter === "all" ? t("customers.ledger.allEntries") : entryFilter === "bill" ? t("customers.ledger.bills") : t("customers.ledger.payments")}<ChevronRight size={12} className="rotate-90" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-36"><DropdownMenuItem onClick={() => setEntryFilter("all")}>{t("customers.ledger.allEntries")}</DropdownMenuItem><DropdownMenuItem onClick={() => setEntryFilter("bill")}>{t("customers.ledger.bills")}</DropdownMenuItem><DropdownMenuItem onClick={() => setEntryFilter("payment")}>{t("customers.ledger.payments")}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
           <Button variant="outline" className="h-9 gap-1.5 rounded-[10px] border-[#d6e2f2] px-3 text-[10px] font-bold"><CalendarDays size={13} className="text-[var(--brand)]" />{fromDate} - {toDate}<ChevronRight size={12} className="rotate-90" /></Button>
@@ -1874,9 +1888,9 @@ function CustomerLedgerRegisterV3({ customer, rows, loading, onPrint }: { custom
       <div className="grid min-w-0 2xl:grid-cols-[minmax(0,1fr)_270px]">
         <div className="divide-y divide-[#e8edf4] md:hidden">
           {loading ? (
-            <div className="py-12 text-center text-[#71809a]">{t("customers.ledger.loading")}</div>
+            <div className="py-12 text-center text-ink-muted">{t("customers.ledger.loading")}</div>
           ) : visibleRows.length === 0 ? (
-            <div className="py-12 text-center text-[#71809a]">{t("customers.ledger.emptyResult")}</div>
+            <div className="py-12 text-center text-ink-muted">{t("customers.ledger.emptyResult")}</div>
           ) : visibleRows.slice(0, 8).map((row) => {
             const signed = Number(row.signed_amount ?? 0);
             const isCredit = signed < 0;
@@ -1888,14 +1902,14 @@ function CustomerLedgerRegisterV3({ customer, rows, loading, onPrint }: { custom
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={cn("inline-flex rounded-[8px] px-2 py-1 text-[10px] font-bold", entryBadge(row))}>{entryLabel(row)}</span>
-                    <span className="text-[11px] font-semibold text-[#71809a]">{formatShortDate(row.display_date)}</span>
+                    <span className="text-[11px] font-semibold text-ink-muted">{formatShortDate(row.display_date)}</span>
                   </div>
                   <p className="mt-1 truncate text-[12px] font-bold text-[var(--brand-ink)]">{String(row.note || entryLabel(row))}</p>
                   <p className="mt-1 truncate text-[11px] text-[#60708e]">{String(row.source_id ?? "—")} • {String(row.mode ?? t("customers.ledger.modeSystem"))}</p>
                 </div>
                 <div className="text-right">
-                  <p className={cn("text-[14px] font-black", isCredit ? "text-[var(--success-ink)]" : "text-[#ef4444]")}>{isCredit ? "-" : "+"}{fmtMoney(Math.abs(signed))}</p>
-                  <p className="mt-1 text-[11px] font-semibold text-[#71809a]">{t("customers.collect.balance", { amount: fmtMoney(row.running_balance) })}</p>
+                  <p className={cn("text-[14px] font-black", isCredit ? "text-[var(--success-ink)]" : "text-danger-ink")}>{isCredit ? "-" : "+"}{fmtMoney(Math.abs(signed))}</p>
+                  <p className="mt-1 text-[11px] font-semibold text-ink-muted">{t("customers.collect.balance", { amount: fmtMoney(row.running_balance) })}</p>
                   <span className="mt-2 inline-flex rounded-[7px] bg-[#dcfce7] px-2 py-1 text-[10px] font-bold text-[#15803d]">{t("customers.ledger.posted")}</span>
                 </div>
               </div>
@@ -1906,14 +1920,14 @@ function CustomerLedgerRegisterV3({ customer, rows, loading, onPrint }: { custom
           <table className="w-full min-w-[1020px] text-[12.5px]">
             <thead><tr className="h-10 bg-[#f7f9fc] text-[10px] text-[#52617c]">{['Date','Entry Type','Reference','Description','Debit (₹)','Credit (₹)','Running Balance (₹)','Mode','Status','Action'].map((label) => <th key={label} className="px-3 text-left font-bold">{label}</th>)}</tr></thead>
             <tbody className="divide-y divide-[#e8edf4]">
-              {loading ? <tr><td colSpan={10} className="py-12 text-center text-[#71809a]">{t("customers.ledger.loading")}</td></tr> : visibleRows.length === 0 ? <tr><td colSpan={10} className="py-12 text-center text-[#71809a]">{t("customers.ledger.emptyResult")}</td></tr> : visibleRows.slice(0, 8).map((row) => {
+              {loading ? <tr><td colSpan={10} className="py-12 text-center text-ink-muted">{t("customers.ledger.loading")}</td></tr> : visibleRows.length === 0 ? <tr><td colSpan={10} className="py-12 text-center text-ink-muted">{t("customers.ledger.emptyResult")}</td></tr> : visibleRows.slice(0, 8).map((row) => {
                 const signed = Number(row.signed_amount ?? 0);
-                return <tr key={row.id} className="h-12 text-[#24385f] transition-colors hover:bg-[#fbfcfe]"><td className="whitespace-nowrap px-3">{formatShortDate(row.display_date)}</td><td className="px-3"><span className={cn("inline-flex rounded-[8px] px-2 py-1 text-[11px] font-bold", entryBadge(row))}>{entryLabel(row)}</span></td><td className="whitespace-nowrap px-3 font-semibold text-[var(--brand)]">{String(row.source_id ?? "—")}</td><td className="max-w-[220px] truncate px-3">{String(row.note || entryLabel(row))}</td><td className="px-3 font-bold text-[#ef4444]">{signed > 0 ? fmtMoney(signed) : "—"}</td><td className="px-3 font-bold text-[var(--success-ink)]">{signed < 0 ? fmtMoney(Math.abs(signed)) : "—"}</td><td className="px-3 font-black text-[var(--brand-ink)]">{fmtMoney(row.running_balance)}</td><td className="px-3">{String(row.mode ?? t("customers.ledger.modeSystem"))}</td><td className="px-3"><span className="inline-flex rounded-[8px] bg-[#dcfce7] px-2 py-1 text-[11px] font-bold text-[#15803d]">{t("customers.ledger.posted")}</span></td><td className="px-3"><DropdownMenu><DropdownMenuTrigger asChild><button title={t("customers.ledger.actions")} aria-label={t("customers.ledger.actions")} className="grid h-11 w-11 place-items-center rounded-[10px] border border-[#e6ecf5] bg-white text-[#60708e] hover:bg-[var(--brand-soft)] hover:text-[var(--brand)]"><MoreVertical size={15} /></button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-44"><DropdownMenuItem onClick={() => { void navigator.clipboard?.writeText(String(row.source_id ?? row.id)); }}>{t("customers.ledger.copyReference")}</DropdownMenuItem><DropdownMenuItem onClick={onPrint} disabled={!customer}><Download size={14} className="mr-2" />{t("customers.ledger.printStatement")}</DropdownMenuItem>{customer && <><DropdownMenuSeparator /><DropdownMenuItem asChild><Link href={`/customers/${customer.id}`}><span className="flex items-center"><UserRound size={14} className="mr-2" />{t("customers.ledger.openFull")}</span></Link></DropdownMenuItem></>}</DropdownMenuContent></DropdownMenu></td></tr>;
+                return <tr key={row.id} className="h-12 text-[#24385f] transition-colors hover:bg-[#fbfcfe]"><td className="whitespace-nowrap px-3">{formatShortDate(row.display_date)}</td><td className="px-3"><span className={cn("inline-flex rounded-[8px] px-2 py-1 text-[11px] font-bold", entryBadge(row))}>{entryLabel(row)}</span></td><td className="whitespace-nowrap px-3 font-semibold text-[var(--brand)]">{String(row.source_id ?? "—")}</td><td className="max-w-[220px] truncate px-3">{String(row.note || entryLabel(row))}</td><td className="px-3 font-bold text-danger-ink">{signed > 0 ? fmtMoney(signed) : "—"}</td><td className="px-3 font-bold text-[var(--success-ink)]">{signed < 0 ? fmtMoney(Math.abs(signed)) : "—"}</td><td className="px-3 font-black text-[var(--brand-ink)]">{fmtMoney(row.running_balance)}</td><td className="px-3">{String(row.mode ?? t("customers.ledger.modeSystem"))}</td><td className="px-3"><span className="inline-flex rounded-[8px] bg-[#dcfce7] px-2 py-1 text-[11px] font-bold text-[#15803d]">{t("customers.ledger.posted")}</span></td><td className="px-3"><DropdownMenu><DropdownMenuTrigger asChild><button title={t("customers.ledger.actions")} aria-label={t("customers.ledger.actions")} className="grid h-11 w-11 place-items-center rounded-[10px] border border-[#e6ecf5] bg-white text-[#60708e] hover:bg-[var(--brand-soft)] hover:text-[var(--brand)]"><MoreVertical size={15} /></button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-44"><DropdownMenuItem onClick={() => { void navigator.clipboard?.writeText(String(row.source_id ?? row.id)); }}>{t("customers.ledger.copyReference")}</DropdownMenuItem><DropdownMenuItem onClick={onPrint} disabled={!customer}><Download size={14} className="mr-2" />{t("customers.ledger.printStatement")}</DropdownMenuItem>{customer && <><DropdownMenuSeparator /><DropdownMenuItem asChild><Link href={`/customers/${customer.id}`}><span className="flex items-center"><UserRound size={14} className="mr-2" />{t("customers.ledger.openFull")}</span></Link></DropdownMenuItem></>}</DropdownMenuContent></DropdownMenu></td></tr>;
               })}
             </tbody>
           </table>
         </div>
-        <aside className="hidden border-l border-[#e8edf4] bg-[#f8faff] p-4 2xl:block"><h3 className="text-[13px] font-black text-[var(--brand)]">{t("customers.ledger.howUdharWorks")}</h3><div className="mt-4 space-y-4 text-[10.5px] leading-4 text-[#52627e]"><HelpLineV3 tone="bg-[#fff7ed] text-[#f97316]" icon={<FileText size={14} />} text={t("customers.ledger.creditNote")} /><HelpLineV3 tone="bg-[#ecfdf5] text-[var(--success-ink)]" icon={<Wallet size={14} />} text={t("customers.ledger.paymentNote")} /><HelpLineV3 tone="bg-[var(--brand-soft)] text-[var(--brand)]" icon={<CheckCircle2 size={14} />} text={t("customers.ledger.recordedNote")} /><HelpLineV3 tone="bg-[#f5f3ff] text-[#7c3aed]" icon={<Download size={14} />} text={t("customers.detail.statementShareHint")} /></div></aside>
+        <aside className="hidden border-l border-[#e8edf4] bg-[#f8faff] p-4 2xl:block"><h3 className="text-[13px] font-black text-[var(--brand)]">{t("customers.ledger.howUdharWorks")}</h3><div className="mt-4 space-y-4 text-[10.5px] leading-4 text-[#52627e]"><HelpLineV3 tone="bg-[#fff7ed] text-warning-ink" icon={<FileText size={14} />} text={t("customers.ledger.creditNote")} /><HelpLineV3 tone="bg-[#ecfdf5] text-[var(--success-ink)]" icon={<Wallet size={14} />} text={t("customers.ledger.paymentNote")} /><HelpLineV3 tone="bg-[var(--brand-soft)] text-[var(--brand)]" icon={<CheckCircle2 size={14} />} text={t("customers.ledger.recordedNote")} /><HelpLineV3 tone="bg-[#f5f3ff] text-[#7c3aed]" icon={<Download size={14} />} text={t("customers.detail.statementShareHint")} /></div></aside>
       </div>
     </section>
   );
@@ -1921,7 +1935,7 @@ function CustomerLedgerRegisterV3({ customer, rows, loading, onPrint }: { custom
 
 function CompactSummaryV3({ label, value, danger = false }: { label: string; value: string; danger?: boolean }) {
   const { t } = useAppLanguage();
-  return <div className="border-b border-r border-[#e8edf4] px-3 py-3.5 last:border-r-0"><p className="text-[9px] font-bold uppercase text-[#75839d]">{label}</p><p className={cn("mt-1.5 text-[12px] font-black text-[var(--brand-ink)]", danger && "text-rose-600")}>{value}</p></div>;
+  return <div className="border-b border-r border-[#e8edf4] px-3 py-3.5 last:border-r-0"><p className="text-[9px] font-bold uppercase text-ink-muted">{label}</p><p className={cn("mt-1.5 text-[12px] font-black text-[var(--brand-ink)]", danger && "text-danger-ink")}>{value}</p></div>;
 }
 
 function HelpLineV3({ icon, text, tone }: { icon: React.ReactNode; text: string; tone: string }) {
@@ -1933,7 +1947,7 @@ function InfoMini({ label, value }: { label: string; value: string }) {
   const { t } = useAppLanguage();
   return (
     <div>
-      <p className="text-[11px] font-bold text-[#64748b]">{label}</p>
+      <p className="text-[11px] font-bold text-ink-muted">{label}</p>
       <p className="mt-1 text-[12px] font-black text-[var(--brand-ink)]">{value}</p>
     </div>
   );
@@ -1943,7 +1957,7 @@ function SummaryCell({ label, value, valueClass }: { label: string; value: strin
   const { t } = useAppLanguage();
   return (
     <div className="border-b border-[#e8eef7] pb-3 last:border-0 md:border-b-0 md:border-r md:pb-0 md:pr-4 md:last:border-r-0">
-      <p className="text-[11px] font-bold uppercase tracking-wide text-[#64748b]">{label}</p>
+      <p className="text-[11px] font-bold uppercase tracking-wide text-ink-muted">{label}</p>
       <p className={cn("mt-1 font-display text-[21px] font-black tracking-tight text-[var(--brand-ink)]", valueClass)}>{value}</p>
     </div>
   );
@@ -1955,7 +1969,7 @@ function ActionTile({ icon, title, sub, onClick, disabled = false }: { icon: Rea
     <button onClick={onClick} disabled={disabled} className="min-h-11 rounded-[14px] border border-[#e6ecf4] bg-white p-4 text-center shadow-[0_10px_24px_rgba(15,35,80,0.045)] transition-all hover:-translate-y-0.5 hover:border-[var(--brand-border)] hover:bg-[#f8fbff] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0">
       <span className="mx-auto grid h-10 w-10 place-items-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand)]">{icon}</span>
       <span className="mt-2 block text-[12px] font-black text-[var(--brand-ink)]">{title}</span>
-      <span className="mt-0.5 block text-[10.5px] font-medium text-[#64748b]">{sub}</span>
+      <span className="mt-0.5 block text-[10.5px] font-medium text-ink-muted">{sub}</span>
     </button>
   );
 }
@@ -1978,7 +1992,7 @@ function RightCardV3({ title, action, onAction, info = false, pill = false, chil
   return (
     <div className="rounded-[16px] border border-[#e6ecf5] bg-white p-[18px] shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
       <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5"><h3 className="text-[14px] font-extrabold text-[var(--brand-ink)]">{title}</h3>{info && <Info size={13} className="text-[#94a3b8]" />}</div>
+        <div className="flex items-center gap-1.5"><h3 className="text-[14px] font-extrabold text-[var(--brand-ink)]">{title}</h3>{info && <Info size={13} className="text-ink-icon" />}</div>
         {action ? <button type="button" onClick={onAction} disabled={!onAction} className={cn("inline-flex min-h-11 items-center text-[10px] font-black text-[var(--brand)] hover:underline disabled:cursor-default disabled:opacity-60 disabled:hover:no-underline", pill && "rounded-[8px] border border-[#dfe7f2] bg-[#f8faff] px-2.5 py-1.5 text-[9px] text-[#405273] no-underline hover:bg-[#eef4ff]")}>{action}{pill && <ChevronRight size={10} className="ml-1 inline rotate-90" />}</button> : null}
       </div>
       {children}

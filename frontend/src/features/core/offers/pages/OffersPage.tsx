@@ -5,7 +5,7 @@ import { formResolver } from "@/lib/form-resolver";
 import { z } from "@/lib/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { OwnerPinModal } from "@/components/security/OwnerPinModal";
 import { useToast } from "@/hooks/use-toast";
@@ -145,19 +145,19 @@ export default function OffersPage() {
               </Button>
             </div>
             {offersQ.isLoading ? (
-              <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[#64748b]"><Loader2 size={16} className="animate-spin" /> Loading…</div>
+              <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-muted"><Loader2 size={16} className="animate-spin" /> Loading…</div>
             ) : offersQ.isError ? (
               <div className="py-12 text-center text-[13px] text-rose-600">Couldn't load offers. Check your connection.</div>
             ) : rows.length === 0 ? (
               <div className="flex flex-col items-center gap-2 py-12 text-center">
                 <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Ticket size={22} /></span>
                 <p className="text-[13px] font-bold text-[var(--brand-ink)]">No offers yet</p>
-                <p className="text-[12px] text-[#64748b]">Create a coupon or auto-discount to boost sales.</p>
+                <p className="text-[12px] text-ink-muted">Create a coupon or auto-discount to boost sales.</p>
               </div>
             ) : (
               <div className="app-table-scroll overflow-x-auto">
                 <table className="w-full text-[13px]">
-                  <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+                  <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                     <tr>
                       <th className="px-5 py-2.5 text-left font-bold">Offer Name</th>
                       <th className="px-5 py-2.5 text-left font-bold">Type</th>
@@ -183,13 +183,13 @@ export default function OffersPage() {
                               </span>
                               <div className="min-w-0">
                                 <p className="truncate font-bold text-[var(--brand-ink)]">{o.title}</p>
-                                {o.code ? <span className="mt-0.5 inline-block rounded-[5px] bg-[var(--brand-ink)] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-white">{o.code}</span> : <span className="text-[11px] text-[#94a3b8]">Auto-apply</span>}
+                                {o.code ? <span className="mt-0.5 inline-block rounded-[5px] bg-[var(--brand-ink)] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-white">{o.code}</span> : <span className="text-[11px] text-ink-muted">Auto-apply</span>}
                               </div>
                             </div>
                           </td>
                           <td className="px-5 py-3">
                             <span className={cn("rounded-[7px] px-2 py-[3px] text-[11px] font-bold", o.type === "flat" ? CHIP_TONES.blue : CHIP_TONES.violet)}>{o.type === "flat" ? "Flat" : "Percentage"}</span>
-                            {o.minBillAmount > 0 && <span className="mt-1 block text-[10px] text-[#94a3b8]">min {inr(o.minBillAmount)}</span>}
+                            {o.minBillAmount > 0 && <span className="mt-1 block text-[10px] text-ink-muted">min {inr(o.minBillAmount)}</span>}
                           </td>
                           <td className="px-5 py-3 text-[#52627e]">{o.validFrom || o.validTo ? `${fmtDate(o.validFrom)} – ${fmtDate(o.validTo)}` : "Always"}</td>
                           <td className="px-5 py-3">
@@ -199,13 +199,13 @@ export default function OffersPage() {
                                 <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#eef2f8]"><div className="h-full rounded-full bg-[var(--brand)]" style={{ width: `${Math.min(100, (o.usedCount / o.usageLimit) * 100)}%` }} /></div>
                               </div>
                             ) : (
-                              <span className="text-[11px] text-[#94a3b8]">{o.usedCount} used · no limit</span>
+                              <span className="text-[11px] text-ink-muted">{o.usedCount} used · no limit</span>
                             )}
                           </td>
                           <td className="px-5 py-3"><span className={`rounded-[7px] px-2 py-[3px] text-[11px] font-bold ${TONE_CLASS[st.tone]}`}>{st.label}</span></td>
                           <td className="px-5 py-3">
                             <div className="flex items-center justify-end gap-1.5">
-                              <Switch checked={o.active} onCheckedChange={() => toggleActive(o)} />
+                              <Switch aria-label={o.title} checked={o.active} onCheckedChange={() => toggleActive(o)} />
                               <button onClick={() => openEdit(o)} className="grid h-8 w-8 place-items-center rounded-[8px] text-[#536583] hover:bg-[#eef2f8]" aria-label="Edit"><Pencil size={14} /></button>
                               <button onClick={() => { setApprovalError(null); setPendingApproval({ type: "delete", offer: o }); }} className="grid h-8 w-8 place-items-center rounded-[8px] text-rose-500 hover:bg-rose-50" aria-label="Delete"><Trash2 size={14} /></button>
                             </div>
@@ -277,15 +277,15 @@ function CouponTester() {
   return (
     <div className="h-fit rounded-[14px] border border-[#e6ecf4] bg-white p-5 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="mb-3 flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-[8px] bg-[var(--brand-soft)] text-[var(--brand)]"><Ticket size={15} /></span><h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">Coupon tester</h3></div>
-      <p className="mb-3 text-[11px] text-[#64748b]">Check what discount applies for a bill — exactly what billing will compute.</p>
+      <p className="mb-3 text-[11px] text-ink-muted">Check what discount applies for a bill — exactly what billing will compute.</p>
       <div className="space-y-2.5">
-        <div><Label className="mb-1 block text-[11px] font-semibold text-[#45577a]">Bill subtotal (₹)</Label><Input className="h-9" type="number" value={subtotal} onChange={(e) => setSubtotal(e.target.value)} /></div>
-        <div><Label className="mb-1 block text-[11px] font-semibold text-[#45577a]">Coupon code (optional)</Label><Input className="h-9 uppercase" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Leave blank for auto-offers" /></div>
+        <Field><Label className="mb-1 block text-[11px] font-semibold text-[#45577a]">Bill subtotal (₹)</Label><Input className="h-9" type="number" value={subtotal} onChange={(e) => setSubtotal(e.target.value)} /></Field>
+        <Field><Label className="mb-1 block text-[11px] font-semibold text-[#45577a]">Coupon code (optional)</Label><Input className="h-9 uppercase" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Leave blank for auto-offers" /></Field>
         <Button className="h-9 w-full rounded-[9px] font-bold" variant="outline" onClick={() => mut.mutate()} disabled={mut.isPending}>{mut.isPending ? <Loader2 size={14} className="animate-spin" /> : "Check offer"}</Button>
       </div>
       {result && (
         <div className={`mt-3 flex items-start gap-2 rounded-[10px] px-3 py-2.5 text-[12px] ${result.applicable ? "bg-emerald-50 text-emerald-800" : "bg-[#f4f7fb] text-[#52627e]"}`}>
-          {result.applicable ? <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-emerald-600" /> : <XCircle size={15} className="mt-0.5 shrink-0 text-[#94a3b8]" />}
+          {result.applicable ? <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-emerald-600" /> : <XCircle size={15} className="mt-0.5 shrink-0 text-ink-icon" />}
           <div>
             {result.applicable ? <><p className="font-bold">{result.title} — save {inr(result.discount)}</p><p className="text-[11px]">Applied to the bill subtotal.</p></> : <p>{result.reason ?? "No offer applies."}</p>}
           </div>
@@ -296,11 +296,11 @@ function CouponTester() {
 }
 
 function Kpi({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: "blue" | "violet" | "green" }) {
-  const ring = tone === "blue" ? "bg-[var(--brand-soft)] text-[var(--brand)]" : tone === "violet" ? "bg-violet-50 text-violet-600" : "bg-emerald-50 text-emerald-600";
+  const ring = tone === "blue" ? "bg-[var(--brand-soft)] text-[var(--brand)]" : tone === "violet" ? "bg-violet-50 text-violet-600" : "bg-emerald-50 text-success-ink";
   return (
     <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] font-semibold text-[#64748b]">{label}</p>
+        <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
         <span className={`grid h-8 w-8 place-items-center rounded-[9px] ${ring}`}>{icon}</span>
       </div>
       <p className="mt-1.5 truncate font-display text-[24px] font-black leading-none text-[var(--brand-ink)]">{value}</p>
@@ -354,7 +354,7 @@ function OfferPanel({ open, editing, saving, width, onResizeStart, onClose, onSu
       <div className="flex shrink-0 items-start justify-between border-b border-[#eef1f6] px-5 py-4">
         <div>
           <h2 className="font-display text-[17px] font-black tracking-tight text-[var(--brand-ink)]">{editing ? "Edit Offer" : "Create New Offer"}</h2>
-          <p className="mt-0.5 text-[12px] text-[#6d7c98]">{editing ? "Update this discount or promotion" : "Set up a new discount or promotional offer"}</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">{editing ? "Update this discount or promotion" : "Set up a new discount or promotional offer"}</p>
         </div>
         <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-lg text-[#536383] hover:bg-[#f1f4f8]" aria-label="Close"><X size={18} /></button>
       </div>
@@ -363,7 +363,7 @@ function OfferPanel({ open, editing, saving, width, onResizeStart, onClose, onSu
         <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4">
           {/* Offer type cards */}
           <div>
-            <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Offer Type</Label>
+            <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Offer Type</span>
             <div className="grid grid-cols-2 gap-2">
               {TYPE_CARDS.map((t) => {
                 const selected = type === t.key;
@@ -405,10 +405,10 @@ function OfferPanel({ open, editing, saving, width, onResizeStart, onClose, onSu
 
           <div className="flex items-center justify-between rounded-[10px] border border-[#e7edf7] px-3.5 py-2.5">
             <div>
-              <p className="text-[13px] font-bold text-[var(--brand-ink)]">Status — Active</p>
-              <p className="text-[11px] text-[#64748b]">Offer will be live immediately</p>
+              <p id="offer-active-label" className="text-[13px] font-bold text-[var(--brand-ink)]">Status — Active</p>
+              <p className="text-[11px] text-ink-muted">Offer will be live immediately</p>
             </div>
-            <Switch checked={form.watch("active")} onCheckedChange={(v) => form.setValue("active", v)} />
+            <Switch aria-labelledby="offer-active-label" checked={form.watch("active")} onCheckedChange={(v) => form.setValue("active", v)} />
           </div>
         </div>
 
@@ -427,11 +427,11 @@ function OfferPanel({ open, editing, saving, width, onResizeStart, onClose, onSu
 
 function Fld({ label, err, hint, children }: { label: string; err?: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div>
-      <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</Label>
+    <label className="block">
+      <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</span>
       {children}
-      {hint && !err && <p className="mt-1 text-[11px] text-[#9aa6bb]">{hint}</p>}
-      {err && <p className="mt-1 text-[11px] text-rose-600">{err}</p>}
-    </div>
+      {hint && !err && <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>}
+      {err && <p className="mt-1 text-[11px] text-danger-ink">{err}</p>}
+    </label>
   );
 }

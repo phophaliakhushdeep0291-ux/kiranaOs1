@@ -17,6 +17,7 @@ export type SyncOutboxOperationType =
   | "DELETE_PRODUCT_PENDING"
   | "CREATE_BILL"
   | "CREATE_SALE_RETURN"
+  | "CREATE_EXCHANGE"
   | "CANCEL_BILL_PENDING"
   | "SOFT_DELETE_BILL_PENDING"
   | "RESTORE_BILL_PENDING"
@@ -71,6 +72,8 @@ export interface EnqueueOutboxOperationInput {
   entity_id: string;
   operation_type: SyncOutboxOperationType;
   payload: Record<string, unknown>;
+  // Keep financial events on the receipt's clock even when queueing crosses midnight.
+  client_created_at?: string;
   op_id?: string;
   idempotency_key?: string;
 }
@@ -82,7 +85,7 @@ export function createOutboxId(prefix = "op") {
 export function buildOutboxOperation(input: EnqueueOutboxOperationInput): PendingSyncEvent {
   const scope = getOfflineScope();
   const opId = input.op_id ?? createOutboxId(input.operation_type.toLowerCase());
-  const now = nowIso();
+  const now = input.client_created_at ?? nowIso();
   return {
     op_id: opId,
     clientEventId: opId,

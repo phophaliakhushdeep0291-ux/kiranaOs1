@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2, NotebookPen, Plus, Search, Sofa, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, useMoneyDraft, useQuantityDraft } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { PanelResizeHandle } from "@/hooks/use-panel-resize";
 import { useListProducts } from "@/features/core/products/queries";
 import type { FurnitureOrder, FurnitureOrderInput } from "@/types/api";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 function inr(n: number) {
   return `₹${(Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -39,6 +39,7 @@ export function OrderPanel({ open, editing, saving, width, onResizeStart, onClos
   onClose: () => void;
   onSubmit: (data: FurnitureOrderInput) => void;
 }) {
+  const { t } = useAppLanguage();
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
@@ -181,7 +182,7 @@ export function OrderPanel({ open, editing, saving, width, onResizeStart, onClos
           <h2 className="font-display text-[17px] font-black tracking-tight text-[var(--brand-ink)]">
             {editing ? `Edit ${editing.orderNumber}` : "New order"}
           </h2>
-          <p className="mt-0.5 text-[12px] text-[#6d7c98]">What was agreed, and when it was promised</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">What was agreed, and when it was promised</p>
         </div>
         <button onClick={onClose} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[#536383] hover:bg-[#f1f4f8] lg:mouse:h-8 lg:mouse:w-8" aria-label="Close"><X size={18} /></button>
       </div>
@@ -210,12 +211,12 @@ export function OrderPanel({ open, editing, saving, width, onResizeStart, onClos
             <SectionTitle>What was agreed</SectionTitle>
 
             <div className="relative">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
-              <Input className="h-11 pl-8 lg:mouse:h-10" placeholder="Search the showroom floor…" value={pick} onChange={(e) => setPick(e.target.value)} />
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
+              <Input className="h-11 pl-8 lg:mouse:h-10" aria-label={t("billing.summary.shortcutSearch")} placeholder="Search the showroom floor…" value={pick} onChange={(e) => setPick(e.target.value)} />
               {pick.trim() && (
                 <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-[220px] overflow-y-auto rounded-[10px] border border-[#e2e8f0] bg-white shadow-[0_12px_30px_rgba(15,35,80,0.10)]">
                   {matches.length === 0 ? (
-                    <p className="px-3.5 py-4 text-center text-[12px] text-[#8492ac]">
+                    <p className="px-3.5 py-4 text-center text-[12px] text-ink-muted">
                       Nothing matches. Type the piece into a line below — most made-to-order work is not in the catalogue.
                     </p>
                   ) : (
@@ -226,7 +227,7 @@ export function OrderPanel({ open, editing, saving, width, onResizeStart, onClos
                             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[var(--brand-soft)] text-[var(--brand)]"><Sofa size={15} /></span>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{product.name}</span>
-                              <span className="block truncate text-[11px] text-[#8492ac]">
+                              <span className="block truncate text-[11px] text-ink-muted">
                                 {inr(Number(product.defaultPricePerRateUnit) || 0)}
                                 {product.stockBaseQty != null && ` · ${product.stockBaseQty} on the floor`}
                               </span>
@@ -263,7 +264,7 @@ export function OrderPanel({ open, editing, saving, width, onResizeStart, onClos
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <LineQuantity qty={line.qty} onChange={(qty) => patchLine(index, { qty })} label={`Quantity for item ${index + 1}`} />
-                    <span className="text-[12px] text-[#8492ac]">×</span>
+                    <span className="text-[12px] text-ink-muted">×</span>
                     <LineRate rate={line.rate} onChange={(rate) => patchLine(index, { rate })} label={`Rate for item ${index + 1}`} />
                     <span className="ml-auto text-[12.5px] font-bold text-[var(--brand-ink)]">{inr(line.qty * line.rate)}</span>
                   </div>
@@ -304,7 +305,7 @@ export function OrderPanel({ open, editing, saving, width, onResizeStart, onClos
               <span className="text-[12px] font-semibold text-[#52627e]">Order total</span>
               <span className="font-display text-[17px] font-black text-[var(--brand-ink)]">{inr(grandTotal)}</span>
             </div>
-            <p className="text-[11px] text-[#8492ac]">
+            <p className="text-[11px] text-ink-muted">
               This is not a bill and settles nothing — it is what was agreed. The bill is rung when the goods go out, and advances are taken against this total.
             </p>
           </section>
@@ -318,7 +319,7 @@ export function OrderPanel({ open, editing, saving, width, onResizeStart, onClos
               <input type="checkbox" className="mt-[3px] h-4 w-4 accent-[var(--brand)]" checked={isCustom} onChange={(e) => setIsCustom(e.target.checked)} />
               <span>
                 <span className="block text-[12.5px] font-bold text-[var(--brand-ink)]">Made to order</span>
-                <span className="mt-0.5 block text-[11px] text-[#8492ac]">Nothing on the floor to hold — the lead time is real production time.</span>
+                <span className="mt-0.5 block text-[11px] text-ink-muted">Nothing on the floor to hold — the lead time is real production time.</span>
               </span>
             </label>
             {!editing && (
@@ -326,7 +327,7 @@ export function OrderPanel({ open, editing, saving, width, onResizeStart, onClos
                 <input type="checkbox" className="mt-[3px] h-4 w-4 accent-[var(--brand)]" checked={confirmNow} onChange={(e) => setConfirmNow(e.target.checked)} />
                 <span>
                   <span className="block text-[12.5px] font-bold text-[var(--brand-ink)]">Confirmed, not just quoted</span>
-                  <span className="mt-0.5 block text-[11px] text-[#8492ac]">
+                  <span className="mt-0.5 block text-[11px] text-ink-muted">
                     A confirmed order holds its pieces off the floor. Leave this off for a quotation the customer is taking away to think about.
                   </span>
                 </span>
@@ -358,16 +359,16 @@ export function OrderPanel({ open, editing, saving, width, onResizeStart, onClos
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h3 className="text-[11px] font-black uppercase tracking-wider text-[#8492ac]">{children}</h3>;
+  return <h3 className="text-[11px] font-black uppercase tracking-wider text-ink-muted">{children}</h3>;
 }
 
 function Fld({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div>
-      <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</Label>
+    <label className="block">
+      <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</span>
       {children}
-      {hint && <p className="mt-1 text-[11px] text-[#9aa6bb]">{hint}</p>}
-    </div>
+      {hint && <span className="mt-1 block text-[11px] text-ink-muted">{hint}</span>}
+    </label>
   );
 }
 

@@ -6,7 +6,7 @@ import { z } from "@/lib/zod";
 import { loginSchema as schema, authValidationKey } from "@/features/core/auth/form-schemas";
 import { useMutation } from "@tanstack/react-query";
 import { useLogin, type AuthResponse } from "@/lib/api/client";
-import { googleLogin as googleLoginRequest } from "@/features/core/auth/api";
+import { googleLogin as googleLoginRequest, passwordProblem } from "@/features/core/auth/api";
 import { GoogleSignInButton, isGoogleSignInConfigured } from "@/features/core/auth/GoogleSignInButton";
 import { NativeGoogleSignIn } from "@/features/core/auth/NativeGoogleSignIn";
 import { isNativeApp } from "@/features/core/auth/native-login";
@@ -145,7 +145,7 @@ export default function Login() {
       setServerError(null);
       return;
     }
-    setServerError(getErrorMessage(err, t("auth.loginFailed")));
+    setServerError(passwordProblem(err, t) ?? getErrorMessage(err, t("auth.loginFailed")));
   };
 
   const loginMutation = useLogin({
@@ -505,6 +505,12 @@ export default function Login() {
             </div>
           )}
 
+          {!isNativeApp && (
+            <a className="mt-4 flex min-h-11 items-center justify-center rounded-xl border border-border text-sm font-semibold text-primary hover:bg-muted"
+              href={import.meta.env.BASE_URL + "try-artha.html?lang=" + language}>
+              {t("auth.tryCounter")}
+            </a>
+          )}
           <p className="mt-3 text-center text-sm text-muted-foreground">
             {t("auth.newShop")}{" "}
             <Link

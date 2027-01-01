@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "wouter";
-import { useAppLanguage, type TranslationKey } from "@/features/core/settings/i18n";
+import { usePublicOrderLanguage, type TranslationKey } from "./public-order-language";
 import { guestWebsiteRedirect } from "./restaurant-website";
 import {
   AlertTriangle, ChefHat, CheckCircle2, Clock, Flame, Leaf, Loader2, Minus, Plus,
@@ -80,7 +80,7 @@ function newIdempotencyKey(shopCode: string, tableCode: string): string {
 }
 
 export default function DineInMenuPage() {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const params = useParams<{ shopCode: string; tableCode?: string }>();
   const shopCode = params.shopCode ?? "";
   const tableCode = params.tableCode ?? new URLSearchParams(window.location.search).get("table") ?? "";
@@ -184,12 +184,10 @@ export default function DineInMenuPage() {
   const waitMinutes = chosen.reduce((max, row) => Math.max(max, row.item.prepMinutes ?? 0), 0);
 
   function itemQuantity(itemId: string) {
-  const { t } = useAppLanguage();
     return cartLines.filter((line) => line.itemId === itemId).reduce((sum, line) => sum + line.count, 0);
   }
 
   function addConfiguredLine(item: CustomerMenuItem, variationCode: string | undefined, variationName: string | undefined, basePrice: number, addons: GuestAddon[]) {
-  const { t } = useAppLanguage();
     const fingerprint = addons.map((addon) => `${addon.optionId}x${addon.quantity}`).sort().join(",") || "plain";
     const key = `${item.id}::${variationCode ?? "default"}::${fingerprint}`;
     const unitPrice = basePrice + addons.reduce((sum, addon) => sum + addon.price * addon.quantity, 0);
@@ -201,7 +199,6 @@ export default function DineInMenuPage() {
   }
 
   function addItem(item: CustomerMenuItem) {
-  const { t } = useAppLanguage();
     if ((item.variations?.length ?? 0) > 0 || (item.addonGroups?.length ?? 0) > 0) {
       setConfiguring(item);
       return;
@@ -210,7 +207,6 @@ export default function DineInMenuPage() {
   }
 
   function removeOneItem(itemId: string) {
-  const { t } = useAppLanguage();
     setCartLines((current) => {
       const index = current.map((line) => line.itemId).lastIndexOf(itemId);
       if (index < 0) return current;
@@ -221,7 +217,6 @@ export default function DineInMenuPage() {
   }
 
   function setLineQuantity(key: string, next: number) {
-  const { t } = useAppLanguage();
     setCartLines((current) => current
       .map((line) => line.key === key ? { ...line, count: Math.max(0, Math.min(30, next)) } : line)
       .filter((line) => line.count > 0));
@@ -358,7 +353,7 @@ export default function DineInMenuPage() {
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder={t("guest.menu.searchTheMenu")}
+            aria-label={t("guest.menu.searchTheMenu")} placeholder={t("guest.menu.searchTheMenu")}
             className="h-11 w-full bg-transparent text-[13px] outline-none placeholder:text-[color:var(--menu-muted)]"
           />
           {search ? <button type="button" onClick={() => setSearch("")} aria-label={t("guest.menu.clear")} className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-xl"><X size={14} style={{ color: "var(--menu-muted)" }} /></button> : null}
@@ -460,7 +455,7 @@ export default function DineInMenuPage() {
             <textarea
               value={note}
               onChange={(event) => setNote(event.target.value.slice(0, 300))}
-              placeholder={t("guest.menu.anythingTheKitchenShouldKnowLess")}
+              aria-label={t("guest.menu.anythingTheKitchenShouldKnowLess")} placeholder={t("guest.menu.anythingTheKitchenShouldKnowLess")}
               rows={2}
               className="mt-3 w-full rounded-xl border p-3 text-[13px] outline-none"
               style={{ borderColor: "var(--menu-line)", background: "var(--menu-card)", color: "var(--menu-ink)" }}
@@ -539,7 +534,7 @@ function Chip({
   children: React.ReactNode;
   accentWhenActive?: string;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <button
       type="button"
@@ -571,7 +566,7 @@ function DishRow({
   onAdd: () => void;
   onRemove: () => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const mark = item.foodType ? FOOD_TYPE_MARK[item.foodType] : null;
   return (
     <article
@@ -660,7 +655,7 @@ function GuestDishConfigurator({
   onCancel: () => void;
   onConfirm: (selection: { variationCode?: string; variationName?: string; basePrice: number; addons: GuestAddon[] }) => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   const variations = item.variations ?? [];
   const groups = item.addonGroups ?? [];
   const defaultVariation = variations.find((variation) => variation.isDefault) ?? variations[0];
@@ -687,7 +682,6 @@ function GuestDishConfigurator({
   const unitPrice = basePrice + addons.reduce((sum, addon) => sum + addon.price * addon.quantity, 0);
 
   function setOption(group: NonNullable<CustomerMenuItem["addonGroups"]>[number], optionId: string, next: number) {
-  const { t } = useAppLanguage();
     const currentCount = group.options.reduce((sum, option) => sum + (selected[option.id] ?? 0), 0);
     const previous = selected[optionId] ?? 0;
     const clamped = Math.max(0, Math.min(20, next));
@@ -765,7 +759,7 @@ function GuestDishConfigurator({
 }
 
 function Stepper({ qty, onChange }: { qty: number; onChange: (next: number) => void }) {
-  const { t } = useAppLanguage();
+  const { t } = usePublicOrderLanguage();
   return (
     <div className="flex shrink-0 items-center gap-1 rounded-xl px-1 py-1" style={{ background: "var(--menu-tint)" }}>
       <button type="button" aria-label={t("guest.menu.oneLess")} onClick={() => onChange(qty - 1)} className="grid h-11 w-11 place-items-center rounded-lg" style={{ color: "var(--menu-accent)" }}>

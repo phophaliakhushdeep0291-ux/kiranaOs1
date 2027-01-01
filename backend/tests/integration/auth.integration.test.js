@@ -21,7 +21,7 @@ if (ctx.skip) {
         city: "Jodhpur",
         address: "QA Integration Street",
         mobile,
-        password: "Password123",
+        password: "blue-kettle-river-47",
       });
 
       const data = assertSuccess(response, 201);
@@ -97,7 +97,7 @@ if (ctx.skip) {
           city: "Jodhpur",
           address: "Atomic test address",
           mobile: registrationMobile,
-          password: "Password123",
+          password: "blue-kettle-river-47",
         });
       } finally {
         await ctx.db.$executeRawUnsafe("DROP TRIGGER IF EXISTS force_registration_audit_failure");
@@ -123,7 +123,7 @@ if (ctx.skip) {
           city: "Jodhpur",
           address: "Atomic test address",
           mobile: loginAuditRegistrationMobile,
-          password: "Password123",
+          password: "blue-kettle-river-47",
         });
         assert.equal(assertFailure(failedFirstSession, 503).code, "AUTH_AUDIT_WRITE_FAILED");
         assert.equal(await ctx.db.shop.count({ where: { name: "Atomic First Session" } }), 0);
@@ -189,7 +189,7 @@ if (ctx.skip) {
       const initialPasswordHash = (await ctx.db.user.findUniqueOrThrow({ where: { id: tenant.owner.id } })).passwordHash;
       const failedChange = assertFailure(await failAudit("PASSWORD_CHANGED", () => ctx.post(
         "/api/auth/change-password",
-        { currentPassword: tenant.ownerPassword, newPassword: "ChangedPassword123" },
+        { currentPassword: tenant.ownerPassword, newPassword: "changed-mango-lassi-47" },
         { token: auth.accessToken },
       )), 503);
       assert.equal(failedChange.code, "AUTH_AUDIT_WRITE_FAILED");
@@ -231,7 +231,7 @@ if (ctx.skip) {
       });
       const failedReset = assertFailure(await failAudit("PASSWORD_RESET_COMPLETED", () => ctx.post(
         "/api/auth/password/reset",
-        { token: resetRaw, newPassword: "ResetPassword123" },
+        { token: resetRaw, newPassword: "reset-mango-lassi-47" },
       )), 503);
       assert.equal(failedReset.code, "AUTH_AUDIT_WRITE_FAILED");
       assert.equal((await ctx.db.user.findUniqueOrThrow({ where: { id: tenant.owner.id } })).passwordHash, initialPasswordHash);

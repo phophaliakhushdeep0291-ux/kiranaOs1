@@ -58,7 +58,7 @@ import { createStaffLocalFirst } from "@/features/core/staff/local-actions";
 const input = {
   name: "Counter One",
   mobile: "9876543210",
-  password: "Secure123",
+  password: "blue-kettle-river-47",
   role: "cashier" as const,
   ownerPin: "1234",
   ownerPinReason: "Add counter cashier",
@@ -75,7 +75,7 @@ describe("staff server authority", () => {
   it("shows a staff account locally only after the server confirms it", async () => {
     const member = await createStaffLocalFirst(input);
 
-    expect(state.invites).toEqual([{ data: expect.objectContaining({ role: "staff", password: "Secure123" }), ownerPin: "1234" }]);
+    expect(state.invites).toEqual([{ data: expect.objectContaining({ role: "staff", password: "blue-kettle-river-47" }), ownerPin: "1234" }]);
     expect(member).toEqual(expect.objectContaining({ id: "staff_server_1", role: "cashier", sync_status: "synced" }));
     expect(state.rows).toEqual([expect.objectContaining({ id: "staff_server_1", server_id: "staff_server_1", sync_status: "synced" })]);
   });

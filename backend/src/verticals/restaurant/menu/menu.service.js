@@ -92,7 +92,23 @@ export function groupMenuByCourse(dishes) {
   }));
 }
 
-export function serializeDish(product, { portionsLeft = null, hasRecipe = false, addonGroups = [], comboComponents = [], comboValue = null } = {}) {
+/**
+ * Is this product something the kitchen uses rather than something a guest eats?
+ *
+ * A restaurant keeps raw paneer in the same catalogue as Paneer Tikka, because
+ * recipes are written against it. A guest reading the menu should not be offered
+ * 100 g of it. The recipe book already says which is which: a product used IN a
+ * recipe, with no recipe of its own, is an ingredient.
+ *
+ * Giving it a menu course is the owner saying "this is sold too" — the cola that
+ * goes into a mocktail and is also ordered by the bottle — and that always wins.
+ */
+export function isKitchenIngredient(product, { ingredientIds, hasRecipe = false }) {
+  if (hasRecipe || normalizeCourse(product.menuCourse)) return false;
+  return ingredientIds.has(product.id);
+}
+
+export function serializeDish(product, { portionsLeft = null, hasRecipe = false, kitchenIngredient = false, addonGroups = [], comboComponents = [], comboValue = null } = {}) {
   return {
     id: product.id,
     name: product.name,
@@ -138,6 +154,9 @@ export function serializeDish(product, { portionsLeft = null, hasRecipe = false,
     // ingredients are the stock. Saying so explicitly stops every screen from
     // re-deriving it and getting it differently.
     hasRecipe,
+    // Kept on the owner's board, left off the guest's menu. Said here so the owner
+    // can see why a guest is not offered it, and give it a course if they sell it.
+    kitchenIngredient,
     portionsLeft,
     stockBaseQty: Number(product.stockBaseQty ?? 0),
   };
@@ -169,6 +188,8 @@ export async function getMenuBoard(shopId, { locationId, includeUnavailable = tr
     componentsByDish.get(component.dishProductId).push(component);
   }
 
+  const ingredientIds = new Set(components.map((component) => component.ingredientProductId));
+
   const dishes = products
     .filter((product) => product.status !== "inactive" && product.isActive !== false)
     .map((product) => {
@@ -176,6 +197,7 @@ export async function getMenuBoard(shopId, { locationId, includeUnavailable = tr
       const comboComponents = combosByProduct.get(product.id) ?? [];
       return serializeDish(product, {
         hasRecipe: Boolean(recipe?.length),
+        kitchenIngredient: isKitchenIngredient(product, { ingredientIds, hasRecipe: Boolean(recipe?.length) }),
         portionsLeft: recipe?.length ? portionsPossible(recipe, stock) : null,
         addonGroups: addonsByProduct.get(product.id) ?? [],
         comboComponents,

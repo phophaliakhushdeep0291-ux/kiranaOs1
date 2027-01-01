@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, FileText, Loader2, MessageSquare, Send, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import {
   addReview,
@@ -337,10 +337,9 @@ export default function FindingDetailPage() {
 
         <div className="space-y-4">
           <SectionCard title={t("assurance.detail.decide")} description={t("assurance.detail.decideHint")}>
-            <div className="space-y-2">
-              <Label htmlFor="resolution-comment" className="text-xs">{t("assurance.detail.comment")}</Label>
+            <Field className="space-y-2">
+              <Label className="text-xs">{t("assurance.detail.comment")}</Label>
               <Input
-                id="resolution-comment"
                 value={comment}
                 onChange={(event) => setComment(event.target.value)}
                 placeholder={t("assurance.detail.commentHint")}
@@ -365,7 +364,7 @@ export default function FindingDetailPage() {
               <p className="pt-1 text-[11px] text-muted-foreground">
                 Findings are never deleted. Statuses your role cannot set are rejected by the server.
               </p>
-            </div>
+            </Field>
           </SectionCard>
 
           <SectionCard title={t("assurance.detail.proofAsked")} description={t("assurance.detail.proofAskedHint")}>
@@ -387,15 +386,16 @@ export default function FindingDetailPage() {
               </ul>
             )}
             <div className="mt-3 space-y-2 border-t border-border pt-3">
-              <Label className="text-xs">{t("assurance.detail.proofAskMore")}</Label>
+              <Label htmlFor="proof-ask" className="text-xs">{t("assurance.detail.proofAskMore")}</Label>
               <select
                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                id="proof-ask"
                 value={requestType}
                 onChange={(event) => setRequestType(event.target.value)}
               >
                 {EVIDENCE_TYPES.map((type) => <option key={type} value={type}>{humanize(type)}</option>)}
               </select>
-              <Input value={requestNote} onChange={(event) => setRequestNote(event.target.value)} placeholder={t("assurance.detail.proofWhat")} />
+              <Input value={requestNote} onChange={(event) => setRequestNote(event.target.value)} aria-label={t("assurance.detail.proofWhat")} placeholder={t("assurance.detail.proofWhat")} />
               <Button size="sm" variant="outline" className="w-full" onClick={() => requestMutation.mutate()} disabled={requestMutation.isPending}>
                 {requestMutation.isPending ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <MessageSquare className="mr-1 h-3.5 w-3.5" />}
                 Request
@@ -416,7 +416,7 @@ export default function FindingDetailPage() {
                         <p className="break-words text-[11px] text-muted-foreground">{evidence.referenceValue}</p>
                         <p className="mt-0.5 text-[10px] text-muted-foreground">{fmtDateTime(evidence.createdAt)}</p>
                         {Number(evidence.extractedMetadata?.reuseCount ?? 0) > 0 ? (
-                          <p className="mt-1 text-[11px] font-medium text-[#d97706]">
+                          <p className="mt-1 text-[11px] font-medium text-warning-ink">
                             Also attached to {String(evidence.extractedMetadata.reuseCount)} other finding(s)
                           </p>
                         ) : null}
@@ -459,9 +459,10 @@ export default function FindingDetailPage() {
               </ul>
             )}
             <div className="mt-3 space-y-2 border-t border-border pt-3">
-              <Label className="text-xs">{t("assurance.detail.proofSubmit")}</Label>
+              <Label htmlFor="proof-give" className="text-xs">{t("assurance.detail.proofSubmit")}</Label>
               <select
                 className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                id="proof-give"
                 value={evidenceType}
                 onChange={(event) => setEvidenceType(event.target.value)}
               >
@@ -470,7 +471,7 @@ export default function FindingDetailPage() {
               <Input
                 value={evidenceValue}
                 onChange={(event) => setEvidenceValue(event.target.value)}
-                placeholder={t("assurance.detail.proofPlaceholder")}
+                aria-label={t("assurance.detail.proofPlaceholder")} placeholder={t("assurance.detail.proofPlaceholder")}
               />
               <Button
                 size="sm"
@@ -499,7 +500,7 @@ export default function FindingDetailPage() {
                 ))}
               </ul>
             ) : null}
-            <Input value={reviewNotes} onChange={(event) => setReviewNotes(event.target.value)} placeholder={t("assurance.detail.addNote")} />
+            <Input value={reviewNotes} onChange={(event) => setReviewNotes(event.target.value)} aria-label={t("assurance.detail.addNote")} placeholder={t("assurance.detail.addNote")} />
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               {["CONFIRMED_ISSUE", "FALSE_POSITIVE", "NEEDS_MORE_EVIDENCE", "CORRECTED"].map((decision) => (
                 <Button

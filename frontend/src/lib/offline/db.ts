@@ -83,6 +83,9 @@ export interface PendingSyncEvent {
   // result). Paces the PENDING deferral and never retires anything — retry_count
   // is the budget, and a transient failure spends none of it. Unindexed.
   transient_failures?: number;
+  // The server refused this for good (a wrong owner PIN) and re-sending it would do
+  // harm. FAILED, but never due again until a person presses Retry. Unindexed.
+  awaits_person?: boolean;
 }
 
 function isCriticalBillSyncEvent(event: PendingSyncEvent): boolean {
@@ -422,6 +425,7 @@ export const MAX_AUTOMATIC_RETRY_ATTEMPTS = 12;
 const MONEY_BEARING_OPERATIONS = new Set([
   "CREATE_BILL",
   "CREATE_SALE_RETURN",
+  "CREATE_EXCHANGE",
   "CANCEL_BILL_PENDING",
   "SOFT_DELETE_BILL_PENDING",
   "RESTORE_BILL_PENDING",
@@ -481,7 +485,7 @@ function isOutboxPendingNow(
     const pendingRetryAt = new Date(event.next_retry_at).getTime();
     return !Number.isFinite(pendingRetryAt) || pendingRetryAt <= now;
   }
-  if (!isRetryableFailed) return false;
+  if (!isRetryableFailed || event.awaits_person) return false;
   if ((event.retry_count ?? event.attempts ?? 0) >= MAX_AUTOMATIC_RETRY_ATTEMPTS) return false;
   if (!event.next_retry_at) return true;
   const retryAt = new Date(event.next_retry_at).getTime();
@@ -1029,12 +1033,14 @@ class OfflineDBFacade {
     errorMessage?: string,
     // `deferMs` lets a caller hold a row back without marking it FAILED, which is
     // what a transient network/5xx failure needs: retry later, but do not spend
-    // an attempt from the twelve that retire an operation for good.
-    options?: { deferMs?: number },
+    // an attempt from the twelve that retire an operation for good. `awaitsPerson`
+    // is the opposite: a FAILED row that must not be re-sent automatically at all.
+    options?: { deferMs?: number; awaitsPerson?: boolean },
   ): Promise<void> {
     await this.init();
     if (clientEventIds.length === 0) return;
     const now = nowIso();
+    const awaitsPerson = status === "FAILED" && options?.awaitsPerson === true;
     let changed = 0;
     let madeDue = false;
     await dexieDB.transaction("rw", dexieDB.sync_outbox, async () => {
@@ -1079,8 +1085,9 @@ class OfflineDBFacade {
           error_message: status === "SYNCED" ? null : (errorMessage ?? null),
           last_error: status === "SYNCED" ? null : (errorMessage ?? null),
           last_attempt_at: now,
+          awaits_person: awaitsPerson,
           next_retry_at:
-            status === "FAILED" || retryDelayMs > 0
+            !awaitsPerson && (status === "FAILED" || retryDelayMs > 0)
               ? new Date(Date.now() + retryDelayMs).toISOString()
               : null,
         };

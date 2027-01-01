@@ -55,6 +55,7 @@ import { AssistantLauncher } from "@/features/core/assistant/AssistantLauncher";
 import { ReportIssueButton } from "@/features/core/support";
 import { DemoModeBanner } from "@/features/core/demo/DemoModeBanner";
 import { SyncAlertBanner } from "@/features/core/sync/SyncAlertBanner";
+import { OfflineUnlockPrompt } from "@/features/core/settings/OfflineUnlockPrompt";
 import { CommandPalette } from "./CommandPalette";
 import { MobileBottomNav, MobileTopBar } from "./MobileAppChrome";
 import { apiRequest, getApiBaseUrl } from "@/lib/api/http";
@@ -420,7 +421,7 @@ export function Layout({ children, pageTitle }: { children: ReactNode; pageTitle
   const { isOnline, backendStatus, pendingCount, failedCount, conflictCount, isSyncing, queueStatus } = useOfflineStatus();
   const { snapshot } = useSubscriptionSnapshot();
   const { def: btDef } = useBusinessType();
-  useBusinessTypeServerSync();
+  useBusinessTypeServerSync(user?.shopId ?? shop?.id);
 
   // Publish the height of every banner strip so full-height pages can subtract it.
   // `--app-desktop-topbar-height` is a static 76px that matches the header
@@ -741,7 +742,7 @@ export function Layout({ children, pageTitle }: { children: ReactNode; pageTitle
             {!collapsed && (
               <div className="min-w-0">
                 <div className="font-display text-[28px] font-black leading-none tracking-tight text-white">
-                  Ar<span className="text-[var(--brand)]">tha</span>
+                  Ar<span className="text-[color-mix(in_srgb,var(--brand)_60%,white)]">tha</span>
                 </div>
                 <div className="mt-1 truncate text-[11px] font-medium leading-none text-white/68">{t(btDef.navConfig.tagline)}</div>
               </div>
@@ -788,7 +789,7 @@ export function Layout({ children, pageTitle }: { children: ReactNode; pageTitle
                   </span>
                   {attentionCount > 0 && <span className="ml-auto text-[11px] font-bold text-amber-300">{attentionCount}</span>}
                 </div>
-                <p className="mt-1 text-[11px] text-sidebar-foreground/50">{connectionDetail}</p>
+                <p className="mt-1 text-[11px] text-sidebar-foreground/60">{connectionDetail}</p>
                 {cloudSyncBlocked ? (
                   <Link href="/subscription" className="app-sidebar-sync-link tap-target">
                     <CreditCard size={13} aria-hidden="true" /> {t("chrome.subscription.renew")}
@@ -870,7 +871,7 @@ export function Layout({ children, pageTitle }: { children: ReactNode; pageTitle
                 <Store size={16} className="shrink-0 text-primary" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[11px] font-black text-[var(--brand-ink)]">{activeStoreLocation.name}</span>
-                  <span className="block truncate text-[9px] font-bold uppercase tracking-wide text-[#7C7566]">{activeStoreLocation.code}{activeStoreLocation.isPrimary ? t("chrome.location.primarySuffix") : t("chrome.location.branchSuffix")}</span>
+                  <span className="block truncate text-[9px] font-bold uppercase tracking-wide text-ink-warm">{activeStoreLocation.code}{activeStoreLocation.isPrimary ? t("chrome.location.primarySuffix") : t("chrome.location.branchSuffix")}</span>
                 </span>
                 <ChevronDown size={13} className="shrink-0 text-muted-foreground" />
               </button>
@@ -903,7 +904,7 @@ export function Layout({ children, pageTitle }: { children: ReactNode; pageTitle
           {!pageHasOwnTopbarActions && !loc.startsWith("/returns") && loc !== "/customers" && <div className={cn("app-topbar-connection", connectionBadgeClass)}>
             <span className={cn("h-1.5 w-1.5 rounded-full", connectionDotClass)} />
             <span className="truncate">{connectionLabel}</span>
-            {isOnline && !isSyncing && !hasPendingSync && !hasSyncProblems && <span className="opacity-60">{t("chrome.justNow")}</span>}
+            {isOnline && !isSyncing && !hasPendingSync && !hasSyncProblems && <span>{t("chrome.justNow")}</span>}
           </div>}
 
           {!pageHasOwnTopbarActions && !loc.startsWith("/returns") && loc !== "/customers" && snapshot && <PlanBadge planCode={snapshot.planCode} status={snapshot.status} plan={snapshot.plan} freeAccessUntil={snapshot.freeAccessUntil} />}
@@ -922,7 +923,7 @@ export function Layout({ children, pageTitle }: { children: ReactNode; pageTitle
               <button className="app-topbar-account">
                 <div className="hidden min-w-0 max-w-[150px] text-right 2xl:block">
                   <div className="truncate text-[13px] font-extrabold leading-tight text-[var(--brand-ink)]">{storeName}</div>
-                  <div className="truncate text-[11px] leading-tight text-[#7C7566]">{storeLocation}</div>
+                  <div className="truncate text-[11px] leading-tight text-ink-warm">{storeLocation}</div>
                 </div>
                 <div className="app-topbar-avatar">
                   {initials(storeName)}
@@ -963,6 +964,7 @@ export function Layout({ children, pageTitle }: { children: ReactNode; pageTitle
               workspace without shrinking it and produced a clipped second
               layout whenever a sync warning or demo notice appeared. */}
           {cleanPath(loc) !== "/sync-status" && <SyncAlertBanner />}
+          <OfflineUnlockPrompt />
           <DemoModeBanner />
         </div>
 

@@ -125,7 +125,7 @@ export const confirmBillSchema = z.object({
   payments: z.array(paymentSchema).max(MAX_BILL_PAYMENTS).default([]),
   ownerPin: z.string().regex(/^\d{4}$/, "Owner PIN must be exactly 4 digits").optional(),
   reason: z.string().trim().min(3).max(500).optional(),
-  sensitiveActions: z.array(z.enum(["large_discount", "selling_below_minimum_price", "loyalty_redemption"])).max(3).default([]),
+  sensitiveActions: z.array(z.enum(["large_discount", "selling_below_minimum_price", "loyalty_redemption", "credit_limit_exceeded"])).max(4).default([]),
   localBillId: z.string().min(1).optional(),
   local_bill_id: z.string().min(1).optional(),
   clientBillId: z.string().min(1).optional(),

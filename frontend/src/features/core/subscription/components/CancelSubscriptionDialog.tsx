@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { cancelSubscription } from "@/features/core/subscription/api";
 import { writeSubscriptionSnapshot } from "@/features/core/subscription/access";
 import { ApiClientError } from "@/lib/api/http";
@@ -88,10 +88,9 @@ export function CancelSubscriptionDialog({
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="cancel-owner-pin">Owner PIN</Label>
+        <Field className="space-y-1.5">
+          <Label>Owner PIN</Label>
           <Input
-            id="cancel-owner-pin"
             type="password"
             inputMode="numeric"
             maxLength={4}
@@ -99,7 +98,7 @@ export function CancelSubscriptionDialog({
             placeholder="4-digit PIN"
             onChange={(e) => setOwnerPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
           />
-        </div>
+        </Field>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => close(false)} disabled={saving}>

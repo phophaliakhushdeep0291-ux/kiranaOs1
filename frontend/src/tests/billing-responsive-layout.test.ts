@@ -32,6 +32,7 @@ describe("billing responsive layout", () => {
     expect(measuredBanner).toContain("<SubscriptionStatusBanner />");
     expect(measuredBanner).toContain("<BackendUnreachableBanner");
     expect(measuredBanner).toContain("<SyncAlertBanner />");
+    expect(measuredBanner).toContain("<OfflineUnlockPrompt />");
     expect(measuredBanner).toContain("<DemoModeBanner />");
     expect(mainBody).not.toContain("<SyncAlertBanner />");
     expect(mainBody).not.toContain("<DemoModeBanner />");

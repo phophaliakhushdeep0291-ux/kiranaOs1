@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { AlertTriangle, Boxes, ChevronLeft, ChevronRight, IndianRupee, Layers, MinusCircle, MoreVertical, PackageX, Plus, PlusCircle, Search } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { usePanelResize } from "@/hooks/use-panel-resize";
-import { getProductEmoji } from "@/features/core/billing/pages/components/BillingSearch";
+import { productInitials } from "@/features/core/billing/pages/components/BillingSearch";
 import { isDeletedProduct } from "@/features/core/products/pages/product-pricing";
 import {
   inventoryStockRows,
@@ -16,7 +16,7 @@ import {
 import { createProductSearchIndex } from "@/features/core/products/product-search-index";
 import { StockMovementDialog } from "./StockMovementDialog";
 import { useAppLanguage } from "@/features/core/settings/i18n";
-import { translateCategory } from "@/features/core/settings/business-types";
+import { canonicalCategory, translateCategory } from "@/features/core/settings/business-types";
 
 const ROWS_PER_PAGE = 10;
 
@@ -103,7 +103,7 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
     const outOfStock = allRows.filter((row) => row.isOut);
     const totalQty = inStock.reduce((s, row) => s + row.quantity, 0);
     const totalValue = inStock.reduce((s, row) => s + row.value, 0);
-    const cats = new Set(outOfStock.map((row) => (row.item.category ?? "general").trim() || "general"));
+    const cats = new Set(outOfStock.map((row) => canonicalCategory(row.item.category) || "general"));
     const lowCount = allRows.filter((row) => row.isLow).length;
     return { inStockCount: inStock.length, outOfStockCount: outOfStock.length, totalQty: Math.round(totalQty), totalValue, cats: cats.size, lowCount, rowCount: allRows.length };
   }, [all]);
@@ -128,13 +128,13 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
     ? [
         { icon: <Boxes size={18} />, cls: "bg-blue-50 text-blue-600", label: t("inventory.status.itemsInStock"), value: stats.inStockCount.toLocaleString("en-IN"), sub: t("inventory.status.availableToSell") },
         { icon: <Layers size={18} />, cls: "bg-violet-50 text-violet-600", label: t("inventory.status.totalQuantity"), value: stats.totalQty.toLocaleString("en-IN"), sub: t("inventory.status.unitsOnHand") },
-        { icon: <IndianRupee size={18} />, cls: "bg-emerald-50 text-emerald-600", label: t("inventory.status.stockValue"), value: rs(stats.totalValue), sub: t("inventory.status.atCostPrice") },
-        { icon: <AlertTriangle size={18} />, cls: "bg-amber-50 text-amber-600", label: t("inventory.status.lowStockTile"), value: stats.lowCount.toLocaleString("en-IN"), sub: t("inventory.status.needsAttention") },
+        { icon: <IndianRupee size={18} />, cls: "bg-emerald-50 text-success-ink", label: t("inventory.status.stockValue"), value: rs(stats.totalValue), sub: t("inventory.status.atCostPrice") },
+        { icon: <AlertTriangle size={18} />, cls: "bg-amber-50 text-warning-ink", label: t("inventory.status.lowStockTile"), value: stats.lowCount.toLocaleString("en-IN"), sub: t("inventory.status.needsAttention") },
       ]
     : [
-        { icon: <PackageX size={18} />, cls: "bg-rose-50 text-rose-600", label: t("inventory.status.outOfStockTile"), value: stats.outOfStockCount.toLocaleString("en-IN"), sub: t("inventory.status.unavailable") },
+        { icon: <PackageX size={18} />, cls: "bg-rose-50 text-danger-ink", label: t("inventory.status.outOfStockTile"), value: stats.outOfStockCount.toLocaleString("en-IN"), sub: t("inventory.status.unavailable") },
         { icon: <Layers size={18} />, cls: "bg-violet-50 text-violet-600", label: t("inventory.status.categoriesAffected"), value: stats.cats.toLocaleString("en-IN"), sub: t("inventory.status.acrossCatalogue") },
-        { icon: <AlertTriangle size={18} />, cls: "bg-amber-50 text-amber-600", label: t("inventory.status.lowStockTile"), value: stats.lowCount.toLocaleString("en-IN"), sub: t("inventory.status.runningLow") },
+        { icon: <AlertTriangle size={18} />, cls: "bg-amber-50 text-warning-ink", label: t("inventory.status.lowStockTile"), value: stats.lowCount.toLocaleString("en-IN"), sub: t("inventory.status.runningLow") },
         { icon: <Boxes size={18} />, cls: "bg-blue-50 text-blue-600", label: t("inventory.status.totalProducts"), value: all.length.toLocaleString("en-IN"), sub: t("inventory.status.inCatalogue") },
       ];
 
@@ -149,9 +149,9 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
           <div key={c.label} className="flex items-center gap-3.5 rounded-[14px] border border-[#e6ecf4] bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
             <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[12px] ${c.cls}`}>{c.icon}</span>
             <div className="min-w-0">
-              <p className="text-[12px] font-semibold text-[#6d7c98]">{c.label}</p>
+              <p className="text-[12px] font-semibold text-ink-muted">{c.label}</p>
               <p className="font-display text-[22px] font-black leading-tight tracking-tight text-[var(--brand-ink)]">{c.value}</p>
-              <p className="text-[11px] text-[#9aa6bb]">{c.sub}</p>
+              <p className="text-[11px] text-ink-muted">{c.sub}</p>
             </div>
           </div>
         ))}
@@ -162,8 +162,8 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
         <div className="relative min-w-0 flex-1">
           <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6b7a9a]" aria-hidden="true" />
           <Input
-            className="h-11 rounded-[10px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] placeholder:text-[#6b7a9a] focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
-            placeholder={t("billing.search.placeholder")}
+            className="h-11 rounded-[10px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] placeholder:text-ink-muted focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
+            aria-label={t("billing.search.placeholder")} placeholder={t("billing.search.placeholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -171,7 +171,7 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
 
         {/* extra filter: suppliers (in) / types (out) */}
         <Select value={extraF} onValueChange={setExtraF}>
-          <SelectTrigger className="h-11 w-full rounded-[10px] border-[#e3eaf3] text-[13px] font-semibold md:w-44">
+          <SelectTrigger aria-label={mode === "in" ? t("inventory.movement.supplier") : t("inventory.page.type")} className="h-11 w-full rounded-[10px] border-[#e3eaf3] text-[13px] font-semibold md:w-44">
             <SelectValue placeholder={mode === "in" ? t("inventory.filter.allSuppliers") : t("inventory.filter.allTypes")} />
           </SelectTrigger>
           <SelectContent>
@@ -192,7 +192,7 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
 
         {/* status filter */}
         <Select value={statusF} onValueChange={setStatusF}>
-          <SelectTrigger className="h-11 w-full rounded-[10px] border-[#e3eaf3] text-[13px] font-semibold md:w-40">
+          <SelectTrigger aria-label={t("inventory.col.status")} className="h-11 w-full rounded-[10px] border-[#e3eaf3] text-[13px] font-semibold md:w-40">
             <SelectValue placeholder={t("inventory.filter.allStatus")} />
           </SelectTrigger>
           <SelectContent>
@@ -210,7 +210,7 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
 
         <Button
           onClick={() => openMove(mode)}
-          style={{ background: mode === "in" ? "linear-gradient(180deg,var(--brand) 0%,var(--brand-strong) 100%)" : "linear-gradient(180deg,#f43f5e 0%,#e11d48 100%)" }}
+          style={{ background: mode === "in" ? "linear-gradient(180deg,var(--brand) 0%,var(--brand-strong) 100%)" : "linear-gradient(180deg,#e11d48 0%,#be123c 100%)" }}
           className="h-11 shrink-0 gap-1.5 rounded-[10px] px-5 text-[13px] font-bold text-white shadow-[0_8px_18px_rgba(15,23,42,0.12)] hover:opacity-95"
         >
           <Plus size={16} /> {mode === "in" ? "New Stock In" : "New Stock Out"}
@@ -222,7 +222,7 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
         <div className="app-table-scroll overflow-x-auto">
           <table className="w-full min-w-[880px] text-left text-[13px]">
             <thead>
-              <tr className="border-b-2 border-[#e6ecf4] bg-[#f9fbfd] text-[11px] font-bold uppercase tracking-wide text-[#7a89a3]">
+              <tr className="border-b-2 border-[#e6ecf4] bg-[#f9fbfd] text-[11px] font-bold uppercase tracking-wide text-ink-muted">
                 <th className="px-4 py-3 font-bold">{t("inventory.col.product")}</th>
                 <th className="px-3 py-3 font-bold">{t("inventory.col.category")}</th>
                 <th className="px-3 py-3 font-bold">{t("inventory.col.skuBarcode")}</th>
@@ -251,13 +251,13 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
                           <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-[#f4f7fb] text-lg">
-                            {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-full w-full object-contain" /> : getProductEmoji(p.name, p.category)}
+                            {p.imageUrl ? <img src={p.imageUrl} alt="" className="h-full w-full object-contain" /> : productInitials(p.name)}
                           </span>
                           <div className="min-w-0">
                             <p className="truncate font-extrabold text-[#14284e]">{p.name}</p>
                             {/* The size is part of the row's identity here — two rows
                                 of one product differ only by their packaging. */}
-                            {row.unit ? <p className="truncate text-[11px] font-bold text-[var(--brand)]">{row.label}</p> : brand ? <p className="truncate text-[11px] text-[#8a97ad]">{brand}</p> : null}
+                            {row.unit ? <p className="truncate text-[11px] font-bold text-[var(--brand)]">{row.label}</p> : brand ? <p className="truncate text-[11px] text-ink-muted">{brand}</p> : null}
                           </div>
                         </div>
                       </td>
@@ -268,7 +268,7 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
                       <td className="px-3 py-3 capitalize text-[#45577a]">{row.label}</td>
                       <td className="px-3 py-3">
                         <div className="flex flex-col items-center gap-1">
-                          <span className={`font-bold ${row.isOut ? "text-rose-600" : row.isLow ? "text-amber-600" : "text-[#13274d]"}`}>{row.quantity}</span>
+                          <span className={`font-bold ${row.isOut ? "text-rose-600" : row.isLow ? "text-warning-ink" : "text-[#13274d]"}`}>{row.quantity}</span>
                           {row.isOut ? <StatusBadge tone="rose">{t("inventory.stock.outOfStock")}</StatusBadge> : row.isLow ? <StatusBadge tone="amber">{t("inventory.stock.lowStock")}</StatusBadge> : <StatusBadge tone="emerald">{t("inventory.stock.inStock")}</StatusBadge>}
                         </div>
                       </td>
@@ -298,11 +298,11 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
 
         {rows.length > 0 && (
           <div className="flex flex-col items-center gap-3 border-t border-[#eef1f6] px-4 py-3 sm:grid sm:grid-cols-3 sm:gap-0">
-            <p className="text-[12px] text-[#6d7c98] sm:justify-self-start">
+            <p className="text-[12px] text-ink-muted sm:justify-self-start">
               Showing <span className="font-bold text-[#13274d]">{firstRow}</span> to <span className="font-bold text-[#13274d]">{lastRow}</span> of <span className="font-bold text-[#13274d]">{rows.length.toLocaleString("en-IN")}</span> {mode === "in" ? "items" : "out-of-stock items"}
             </p>
             <div className="sm:justify-self-center"><Pagination page={safePage} totalPages={totalPages} onChange={setPage} /></div>
-            <span className="text-[11px] text-[#9aa6bb] sm:justify-self-end">{t("inventory.stock.perPage", { count: ROWS_PER_PAGE })}</span>
+            <span className="text-[11px] text-ink-muted sm:justify-self-end">{t("inventory.stock.perPage", { count: ROWS_PER_PAGE })}</span>
           </div>
         )}
       </div>
@@ -341,7 +341,7 @@ function Pagination({ page, totalPages, onChange }: { page: number; totalPages: 
   return (
     <div className="flex items-center gap-1.5 lg:mouse:gap-1">
       <button onClick={() => onChange(Math.max(1, page - 1))} disabled={page <= 1} className="grid h-11 w-11 place-items-center rounded-lg border border-[#e3eaf3] text-[#536383] transition-colors hover:bg-[#f7f9fd] disabled:opacity-40 lg:mouse:h-8 lg:mouse:w-8" aria-label={t("inventory.counts.previous")}><ChevronLeft size={15} /></button>
-      {pages.map((p, i) => p === "…" ? <span key={`e${i}`} className="px-1.5 text-[12px] text-[#9aa6bb]">…</span> : (
+      {pages.map((p, i) => p === "…" ? <span key={`e${i}`} className="px-1.5 text-[12px] text-ink-muted">…</span> : (
         <button key={p} onClick={() => onChange(p)} aria-current={p === page ? "page" : undefined}
             className={`grid h-11 min-w-11 place-items-center rounded-lg px-2 text-[12px] font-bold transition-colors lg:mouse:h-8 lg:mouse:min-w-8 ${p === page ? "bg-[var(--brand)] text-white shadow-[0_4px_10px_rgba(0,87,255,0.25)]" : "border border-[#e3eaf3] text-[#45577a] hover:bg-[#f7f9fd]"}`}>{p}</button>
       ))}

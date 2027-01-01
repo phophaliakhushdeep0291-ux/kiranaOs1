@@ -41,14 +41,14 @@ test("market identity is enforced at the HTTP boundary without relabeling live d
 
     await t.test("rejects unsupported signup before creating a tenant", async () => {
       const mobile = "+971501234567";
-      const input = { shopName: "UAE Preview Only", ownerName: "Test Owner", city: "Dubai", address: "Preview Address", mobile, password: "Password123", countryCode: "AE", currencyCode: "AED" };
+      const input = { shopName: "UAE Preview Only", ownerName: "Test Owner", city: "Dubai", address: "Preview Address", mobile, password: "blue-kettle-river-47", countryCode: "AE", currencyCode: "AED" };
       assert.equal(assertFailure(await ctx.post("/api/auth/register", input), 409).code, "MARKET_NOT_LIVE");
       assert.equal(await ctx.db.shop.count({ where: { name: input.shopName } }), 0);
       assert.equal(await ctx.db.user.count({ where: { mobile } }), 0);
     });
 
     await t.test("legacy signup receives explicit INR identity", async () => {
-      const registered = assertSuccess(await ctx.post("/api/auth/register", { shopName: "India Market", ownerName: "Test Owner", city: "Jaipur", address: "Test Street", mobile: uniqueMobile(), password: "Password123" }), 201);
+      const registered = assertSuccess(await ctx.post("/api/auth/register", { shopName: "India Market", ownerName: "Test Owner", city: "Jaipur", address: "Test Street", mobile: uniqueMobile(), password: "blue-kettle-river-47" }), 201);
       assert.deepEqual(JSON.parse(registered.shop.settingsJson).region, LIVE_MARKET);
     });
   } finally { await ctx.close(); }

@@ -185,7 +185,7 @@ export function BillingAssistantStrip({
                       {t(`assistant.feedback.${outcome}`)}
                     </button>
                   ))}
-                  {feedback === "failed" ? <span className="font-bold text-rose-600">{t("assistant.feedback.failed")}</span> : null}
+                  {feedback === "failed" ? <span className="font-bold text-danger-ink">{t("assistant.feedback.failed")}</span> : null}
                 </div>
               )}
             </div>

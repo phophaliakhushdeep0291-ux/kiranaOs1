@@ -43,6 +43,7 @@ import {
   freeAccessPresaleFrom,
   freeAccessUntil,
   isFreeAccessPresale,
+  subscribeToFreeAccessEnd,
 } from "@/features/core/subscription/free-access";
 import { FEATURE_LABELS, PLAN_ORDER, getPlanForBusinessType, type FeatureName } from "@/features/core/subscription/plans";
 import { BUSINESS_TYPE_IDS } from "@/features/core/settings/business-type-store";
@@ -90,6 +91,42 @@ describe("launch promotion window", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
+  });
+
+  describe("an open offline till", () => {
+    beforeEach(() => vi.stubGlobal("window", new EventTarget()));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("refreshes all mounted views once at the cutoff, even more than 25 days away", () => {
+      const first = vi.fn();
+      const second = vi.fn();
+      const stopFirst = subscribeToFreeAccessEnd(WINDOW_END, first);
+      const stopSecond = subscribeToFreeAccessEnd(WINDOW_END, second);
+      expect(vi.getTimerCount()).toBe(1);
+      vi.advanceTimersByTime(Date.parse(WINDOW_END) - Date.now() - 1);
+      expect(first).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).toHaveBeenCalledTimes(1);
+      stopFirst();
+      stopSecond();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("honours a changed cutoff after sleep and removes abandoned timers", () => {
+      const refresh = vi.fn();
+      const cancel = subscribeToFreeAccessEnd(WINDOW_END, refresh);
+      cancel();
+      expect(vi.getTimerCount()).toBe(0);
+      const stop = subscribeToFreeAccessEnd("2027-03-01T00:00:00.000Z", refresh);
+      vi.setSystemTime(new Date(AFTER));
+      window.dispatchEvent(new Event("focus"));
+      expect(refresh).not.toHaveBeenCalled();
+      vi.setSystemTime(new Date("2027-03-02T00:00:00.000Z"));
+      window.dispatchEvent(new Event("focus"));
+      expect(refresh).toHaveBeenCalledTimes(1);
+      stop();
+    });
   });
 
   describe("where the window ends", () => {
@@ -231,6 +268,27 @@ describe("launch promotion window", () => {
       expect(current.isExpired).toBe(false);
       expect(current.cloudSyncAllowed).toBe(true);
       expect(decideFeature(current, "staff_login").allowed).toBe(true);
+    });
+
+    it("uses the licence cutoff when activation finished before subscription hydration", async () => {
+      const { evaluateOfflineLicenseToken, parseOfflineLicenseToken } =
+        await vi.importActual<typeof import("@/features/core/devices/license")>("@/features/core/devices/license");
+      const from = "2026-10-15T18:30:00.000Z";
+      const token = parseOfflineLicenseToken({
+        planCode: "pro", features: ["new_billing", "staff_login"], maxDevices: 10,
+        signature: "test-only", validUntil: "2027-06-01T00:00:00.000Z",
+        offlineGraceUntil: "2027-06-08T00:00:00.000Z",
+        afterFreeAccess: { from, planCode: "starter", features: ["new_billing"], maxDevices: 1 },
+      });
+      mockState.license = evaluateOfflineLicenseToken(token);
+      expect((await getCurrentSubscriptionSnapshot()).freeAccessUntil).toBe(from);
+      vi.setSystemTime(new Date(from));
+      mockState.license = evaluateOfflineLicenseToken(token);
+      const current = await getCurrentSubscriptionSnapshot();
+      expect(current.freeAccessUntil).toBeNull();
+      expect(current.planCode).toBe("starter");
+      expect(decideFeature(current, "new_billing").allowed).toBe(true);
+      expect(decideFeature(current, "staff_login").allowed).toBe(false);
     });
 
     it("never tells a shop paid beyond the window that its access ends sooner", async () => {

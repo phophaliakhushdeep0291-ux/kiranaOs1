@@ -1,3 +1,5 @@
+import { integrationsEn } from "./integrations";
+import { settlementsEn } from "./settlements";
 import { accountingEn } from "./accounting";
 import { tallyEn } from "./tally";
 // The English tables that only an `onlineOnly` route can ever render.
@@ -38,21 +40,28 @@ import { tallyEn } from "./tally";
 // route chunks. Nothing here may be imported statically from shell code.
 import { marketPreviewEn } from "./market-preview";
 import { assuranceEn } from "./assurance";
+import { notificationsEn } from "./notifications";
 import { devicesEn } from "./devices";
 
 export const englishCloudTranslations = {
   ...accountingEn,
   ...tallyEn,
+  ...integrationsEn,
+  ...settlementsEn,
   ...marketPreviewEn,
   ...assuranceEn,
   ...devicesEn,
+  ...notificationsEn,
 };
 
 /** Registered cloud-only modules. `english.ts` re-exports these into EN_MODULES. */
 export const EN_CLOUD_MODULES = {
   accounting: accountingEn,
   tally: tallyEn,
+  integrations: integrationsEn,
+  settlements: settlementsEn,
   marketPreview: marketPreviewEn,
   assurance: assuranceEn,
   devices: devicesEn,
+  notifications: notificationsEn,
 } as const;

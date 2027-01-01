@@ -42,6 +42,7 @@ import {
   buildAuditLogRow,
 } from "@/features/core/audit-logs/local-actions";
 import { withCustomerFinancialLock } from "@/features/core/ledger/customer-financial-lock";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 
 const CUSTOMER_CACHE_KEY = "customers";
 const PAYMENT_CACHE_KEY = "payments";
@@ -523,6 +524,7 @@ async function recordPaymentsLocalFirstUnlocked(
       entity_type: "payment",
       entity_id: paymentId,
       operation_type: "RECORD_PAYMENT",
+      client_created_at: now,
       idempotency_key: idempotencyKey,
       payload: {
         ...marketSnapshot,
@@ -665,6 +667,7 @@ export async function reversePaymentWithOwnerPinLocalFirst(
     entityId: input.paymentId,
     reason: input.reason,
   });
+  await assertOwnerPinBeforeLocalChange(input.ownerPin);
   const initialPayments = await offlineDB
     .getAll<Record<string, unknown>>("payments")
     .catch(() => []);

@@ -10,6 +10,7 @@ import { OwnerPinModal } from "@/components/security/OwnerPinModal";
 import { Button } from "@/components/ui/button";
 import { createProductLocalFirst } from "@/features/core/products/local-actions";
 import { formToInput, productToForm } from "@/features/core/products/pages/product-form-state";
+import { counterKey, resolvePins, useCounterPrefs } from "./counter-favourites";
 import { useAuth } from "@/features/core/auth/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { useOfflineStatus } from "@/features/core/sync";
@@ -26,14 +27,16 @@ import { BillingSummary } from "./components/BillingSummary";
 import { OpenBillsBar, type OpenBillChip } from "./components/OpenBillsBar";
 import { BillingOrderQrButton } from "@/features/core/customer-order/BillingOrderQrButton";
 import { BILLING_DRAFT_KEY, formatHeldBillAge, HELD_BILLS_KEY, isHeldBillStale, newBillId, pruneExpiredHeldBills } from "./open-bills";
-import { firstSettleWarning, type SettleWarning } from "../settle-checks";
+import { GuestSplit } from "./components/GuestSplit";
+import { canSplitGuestBill, splitGuestBill } from "./guest-bill";
+import { canDetachGuest, firstSettleWarning, type SettleWarning } from "../settle-checks";
 import { recoverAssistantBillingDraft, type StagedBillLine } from "../assistant-staging";
 import { mergeAssistantCart } from "../assistant-cart";
 import { shouldWaitForBillingCatalogue } from "../catalogue-readiness";
 import { commitBillingWorkspace, prepareNewBillWorkspace, prepareResumeBillWorkspace } from "./billing-workspace";
 import { updateCustomerOrder } from "@/features/core/orders/api";
 import { BillingVoicePanel } from "./components/BillingVoicePanel";
-import { applyRoundOff, billNeedsCustomer, billingDiscountApprovalSummary, billingSensitiveApprovalFingerprint, calculateCartSubtotal, calculateLineDiscountTotal, cartItemGross, cartItemLineDiscount, cartItemUnitRate, clampAmount, LARGE_DISCOUNT_MIN_AMOUNT, LARGE_DISCOUNT_MIN_PERCENT, lineNeedsOwnerApproval, normalizeSearchText, productMatchRank, productSearchText, roundMoney, roundQuantity } from "./billing-calculations";
+import { applyRoundOff, billNeedsCustomer, billingDiscountApprovalSummary, billingSensitiveApprovalFingerprint, creditLimitBreach, calculateCartSubtotal, calculateLineDiscountTotal, cartItemGross, cartItemLineDiscount, cartItemUnitRate, clampAmount, LARGE_DISCOUNT_MIN_AMOUNT, LARGE_DISCOUNT_MIN_PERCENT, lineNeedsOwnerApproval, normalizeSearchText, productMatchRank, productSearchText, roundMoney, roundQuantity } from "./billing-calculations";
 import { parseQuantityQuery } from "./billing-quantity-input";
 import { resolveLinePrice } from "@/features/core/pricing/resolve-line-price";
 import { sellingUnitCostPrice, sellingUnitMaxPrice } from "@/features/core/products/pages/product-pricing";
@@ -44,10 +47,11 @@ import { deliverBillWhatsapp } from "@/features/core/bills/whatsapp-delivery";
 import { getPrinterConfigSync, loadPrinterConfig } from "@/features/core/settings/printer-config";
 import { getTaxConfigSync, loadTaxConfig } from "@/features/core/settings/tax-config";
 import { isActionProtected, loadSecurityPolicy } from "@/features/core/settings/security-policy";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import { defaultPaymentMode, hasExplicitDefaultPayment, keyboardShortcutsEnabled, playCounterBeep } from "@/features/core/settings/app-preferences";
 import { computeGstBreakdown } from "@/lib/gst";
 import { gstStateCode } from "@/lib/gstin";
-import { toInventoryBaseQty } from "@/features/core/inventory/calculations";
+import { cartStockWarnings } from "./cart-stock-warnings";
 import { parseBillingVoiceCommand } from "./billing-voice-parser";
 import type { SellableBatch } from "@/features/core/inventory/inventory-lots-api";
 import { billingSlotsFor, prepareBillingItems } from "@/features/core/billing/billing-slots";
@@ -67,7 +71,7 @@ import { lookupGiftCard } from "@/features/core/gift-cards/api";
 import { backendTranscriptionErrorMessage, startBackendTranscription, type BackendTranscriptionSession } from "@/features/core/voice/backend-transcription";
 import { isScaleBillingUnit, readScaleViaHardwareBridge, scaleReadingToBillingQuantity, showCustomerDisplayViaHardwareBridge, type HardwareCustomerDisplayState } from "@/features/core/hardware/local-hardware-bridge";
 import { useAppLanguage } from "@/features/core/settings/i18n";
-import { translateCategory } from "@/features/core/settings/business-types";
+import { canonicalCategory, translateCategory } from "@/features/core/settings/business-types";
 import type { SpeechRecognitionLike } from "@/features/core/voice/voice-types";
 import { createOneShotRecognition, getSpeechRecognitionConstructor, speechRecognitionLocale } from "@/features/core/voice/voice-recognition";
 import { Loader2 } from "lucide-react";
@@ -102,31 +106,12 @@ function clampBillSummaryWidth(value: number) {
   return Math.min(Math.max(value, MIN_SUMMARY_WIDTH), max);
 }
 
-function productStockQty(product: Product) {
-  return roundMoney(Number(product.stockBaseQty ?? product.stockQuantity ?? 0));
-}
-
-function productStockUnit(product: Product) {
-  return product.baseUnit ?? product.stockUnit ?? product.unit ?? product.displayUnit ?? "unit";
-}
-
 function productBelongsToActiveLocation(product: Product) {
   const activeLocationId = getActiveLocationId();
   if (!activeLocationId) return true;
   const productLocationId = (product as Product & { inventoryLocationId?: string; locationId?: string }).inventoryLocationId
     ?? (product as Product & { inventoryLocationId?: string; locationId?: string }).locationId;
   return !productLocationId || productLocationId === activeLocationId;
-}
-
-function isStockTracked(product: Product) {
-  return (product.stockTrackingEnabled ?? product.trackStock ?? true) !== false;
-}
-
-function cartItemBaseQuantity(item: CartItem) {
-  if (item.sellingUnit && item.sellingUnit.conversionToBase > 0) {
-    return roundQuantity(item.quantity * item.sellingUnit.conversionToBase);
-  }
-  return toInventoryBaseQty(item.quantity, item.unit, item.product.baseUnit ?? item.product.unit ?? item.unit);
 }
 
 let billingDraftCache: BillingDraft = {};
@@ -245,6 +230,7 @@ export default function Billing() {
   const openBillTransitionLockRef = useRef(false);
   /** Same timing, for the lock that guards switching between open bills. */
   const openBillTransitionLockAtRef = useRef(0);
+  const handleConfirmRef = useRef<typeof handleConfirm>(() => undefined);
   const billingCommitLockRef = useRef(false);
   /**
    * When the commit lock went on.
@@ -320,6 +306,7 @@ export default function Billing() {
   // Unlisted items the voice draft priced, held while the owner approves creating them.
   const [pendingNewProducts, setPendingNewProducts] = useState<VoiceNewProductLine[] | null>(null);
   const [sensitiveApproval, setSensitiveApproval] = useState<{ ownerPin: string; reason: string; actions: BillingSensitiveAction[]; fingerprint: string } | null>(null);
+  const [sensitivePinCheck, setSensitivePinCheck] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   const [pendingSensitiveBillType, setPendingSensitiveBillType] = useState<BillTypeSelection | null>(null);
   const [voiceCommand, setVoiceCommand] = useState("");
   const [voiceDraft, setVoiceDraft] = useState<VoiceParsedDraft | null>(null);
@@ -548,7 +535,8 @@ export default function Billing() {
         ? grandTotal
         : plainPaidAmount;
   const advanceAmount = allowAdvancePayment && paymentMode !== SPLIT_PAYMENT ? roundMoney(Math.max(0, effectivePaidAmount - grandTotal)) : 0;
-  const creditAmount = billType === BillInputBillType.udhar_entry ? grandTotal : roundMoney(Math.max(0, grandTotal - Math.min(effectivePaidAmount, grandTotal)));
+  const creditForBillType = (type: BillTypeSelection) => type === BillInputBillType.udhar_entry ? grandTotal : roundMoney(Math.max(0, grandTotal - Math.min(effectivePaidAmount, grandTotal)));
+  const creditAmount = creditForBillType(billType);
   const upiTenderAmount = paymentMode === SPLIT_PAYMENT ? splitUpi : paymentMode === BillPaymentMode.upi ? Math.min(effectivePaidAmount, grandTotal) : 0;
   const upiTenderPaise = Math.round(upiTenderAmount * 100);
   const retailPaymentVerified = Boolean(verifiedRetailPayment
@@ -678,7 +666,7 @@ export default function Billing() {
   const categories = useMemo(() => {
     const set = new Set<string>();
     allProducts.forEach((product) => {
-      const category = product.category?.trim();
+      const category = canonicalCategory(product.category);
       if (category) set.add(category);
     });
     // Ordered by the chip's WORDS, because the cut to fourteen decides which
@@ -691,29 +679,15 @@ export default function Billing() {
 
   const productById = useMemo(() => new Map(allProducts.map((product) => [product.id, product])), [allProducts]);
 
-  const negativeStockWarnings = useMemo(() => cart
-    .filter((item) => !item.isCustom && isStockTracked(item.product))
-    .map((item) => {
-      const available = productStockQty(item.product);
-      const requested = cartItemBaseQuantity(item);
-      const after = roundMoney(available - requested);
-      if (after >= 0) return null;
-      const unit = productStockUnit(item.product);
-      return {
-        productId: item.product.id,
-        productName: item.product.name,
-        available,
-        requested,
-        after,
-        unit,
-      };
-    })
-    .filter((warning): warning is NonNullable<typeof warning> => warning != null), [cart]);
+  const counter = useCounterPrefs(counterKey(user?.shopId ?? shop?.id, user?.id));
+  const pins = useMemo(() => resolvePins(counter.prefs.pins, productById), [counter.prefs, productById]);
+
+  const negativeStockWarnings = useMemo(() => cartStockWarnings(cart, productById), [cart, productById]);
 
   const productSearchIndex = useMemo(() => allProducts.map((product) => ({
     product,
     searchText: productSearchText(product),
-    category: product.category ?? "",
+    category: canonicalCategory(product.category),
   })), [allProducts]);
 
 
@@ -765,15 +739,16 @@ export default function Billing() {
     // Both inputs load asynchronously and in either order, so this waits for the
     // category list too. Latching on personalization alone silently did nothing
     // whenever products resolved second — which on a real counter is most times.
-    if (filterRestored.current || !personalization.data || categories.length === 0) return;
+    if (pins.length || filterRestored.current || !personalization.data || categories.length === 0) return;
     filterRestored.current = true;
     const preferred = preferredFilterFor(personalization.data, "/billing");
     if (!preferred || preferred === "all") return;
-    // Stored lowercased by the aggregator; the product's own casing is what the
+    // Stored lowercased by the aggregator; the chip's own spelling is what the
     // filter compares against.
-    const match = categories.find((category) => category.toLowerCase() === preferred.toLowerCase());
+    const wanted = canonicalCategory(preferred).toLowerCase();
+    const match = categories.find((category) => category.toLowerCase() === wanted);
     if (match) setSelectedCategory(match);
-  }, [personalization.data, categories]);
+  }, [personalization.data, categories, pins.length]);
 
   // "Learning and suggesting preferred payment methods". Deliberately narrow:
   // it only fills a default nobody has set, only before the bill has been
@@ -793,6 +768,7 @@ export default function Billing() {
   }, [personalization.data, cart.length]);
 
   function chooseCategory(category: string) {
+    filterRestored.current = true;
     setSelectedCategory(category);
     // Recorded so the preference above can be learned in the first place; "all"
     // is the default, so choosing it is a reset rather than a preference.
@@ -808,6 +784,10 @@ export default function Billing() {
    * frame — a badge that led the list it belongs to would flicker on every key.
    */
   const typedQuantity = useMemo(() => parseQuantityQuery(deferredSearch), [deferredSearch]);
+  // A new scan can arrive while the grid still shows the previous query.
+  // Neither that single result nor a previous multiplier belongs to this scan.
+  const searchSettled = search.trim() === deferredSearch;
+  const quantityToAdd = searchSettled ? typedQuantity.quantity : null;
 
   const filteredProducts = useMemo(() => {
     const q = normalizeSearchText(typedQuantity.term);
@@ -1106,6 +1086,9 @@ export default function Billing() {
       },
       onError: (err: unknown) => {
         pendingReceiptRef.current = null;
+        // Ask again next time: an approval the server has refused still covers
+        // this cart, so keeping it would fail every later Save the same way.
+        if (String((err as { data?: { code?: unknown } })?.data?.code ?? "").startsWith("OWNER_PIN")) setSensitiveApproval(null);
         const msg = (err as { data?: { message?: string } })?.data?.message ?? (err instanceof Error ? err.message : t("billing.page.saveFailedLocally"));
         if (pendingAutoPrintRef.current) {
           try {
@@ -1705,7 +1688,7 @@ export default function Billing() {
     });
     if (needsCustomer && !hasCreditCustomerIdentity) {
       toast({ title: t("billing.page.udharNeedsCustomer"), description: t("billing.page.udharNeedsCustomerDetail"), variant: "destructive" });
-      customerNameInputRef.current?.focus();
+      requestSummaryAction("customer");
       return false;
     }
     if (!allowAdvancePayment && paymentMode !== SPLIT_PAYMENT && typeof paidAmount === "number" && paidAmount > grandTotal) {
@@ -1755,10 +1738,11 @@ export default function Billing() {
 
   function billingSensitiveApprovalCovers(
     actions: BillingSensitiveAction[],
+    nextBillType: BillTypeSelection,
     approval: typeof sensitiveApproval = sensitiveApproval,
   ) {
     if (actions.length === 0) return true;
-    const fingerprint = billingSensitiveApprovalFingerprint(cart, safeDiscount, effectiveLoyaltyPoints);
+    const fingerprint = sensitiveApprovalFingerprint(nextBillType);
     return Boolean(
       approval?.ownerPin
       && approval.fingerprint === fingerprint
@@ -1766,7 +1750,11 @@ export default function Billing() {
     );
   }
 
-  function requiredBillingSensitiveActions(): BillingSensitiveAction[] {
+  function sensitiveApprovalFingerprint(nextBillType: BillTypeSelection) {
+    return billingSensitiveApprovalFingerprint(cart, safeDiscount, effectiveLoyaltyPoints, creditLimitBreach(resolvedCustomerRecord, creditForBillType(nextBillType)));
+  }
+
+  function requiredBillingSensitiveActions(nextBillType: BillTypeSelection): BillingSensitiveAction[] {
     const actions: BillingSensitiveAction[] = [];
     // The counter prompts early for good UX; the server independently derives
     // the same actions from catalogue and money data and cannot be switched off.
@@ -1775,7 +1763,22 @@ export default function Billing() {
     const hasBelowMinimumRate = cart.some(lineNeedsOwnerApproval);
     if (hasBelowMinimumRate && isActionProtected("sellBelowMin")) actions.push("selling_below_minimum_price");
     if (effectiveLoyaltyPoints > 0) actions.push("loyalty_redemption"); // server-enforced on redeem
+    if (creditLimitBreach(resolvedCustomerRecord, creditForBillType(nextBillType))) actions.push("credit_limit_exceeded");
     return actions;
+  }
+
+  /** Says which rule stopped the bill; the owner is approving that, not a formality. */
+  function sensitiveApprovalDescription() {
+    if (!sensitivePinOpen) return undefined;
+    const nextBillType = pendingSensitiveBillType ?? billType;
+    const breach = creditLimitBreach(resolvedCustomerRecord, creditForBillType(nextBillType));
+    const rupees = (value: number) => value.toLocaleString("en-IN");
+    return [
+      breach ? t("billing.page.creditLimitDetail", { name: resolvedCustomerName, limit: rupees(breach.limit), balance: rupees(breach.balance), next: rupees(breach.nextBalance) }) : "",
+      requiredBillingSensitiveActions(nextBillType).some((action) => action !== "credit_limit_exceeded")
+        ? t("billing.page.ownerApprovalDetail", { amount: LARGE_DISCOUNT_MIN_AMOUNT, percent: LARGE_DISCOUNT_MIN_PERCENT })
+        : "",
+    ].filter(Boolean).join(" ");
   }
 
   function handleConfirm(
@@ -1878,9 +1881,9 @@ export default function Billing() {
       return;
     }
 
-    const sensitiveActions = requiredBillingSensitiveActions();
+    const sensitiveActions = requiredBillingSensitiveActions(nextBillType);
     const effectiveSensitiveApproval = approvalOverride ?? sensitiveApproval;
-    if (sensitiveActions.length > 0 && !billingSensitiveApprovalCovers(sensitiveActions, effectiveSensitiveApproval)) {
+    if (sensitiveActions.length > 0 && !billingSensitiveApprovalCovers(sensitiveActions, nextBillType, effectiveSensitiveApproval)) {
       setPendingSensitiveBillType(nextBillType);
       setSensitivePinOpen(true);
       return;
@@ -2012,6 +2015,7 @@ export default function Billing() {
       },
     });
   }
+  handleConfirmRef.current = handleConfirm;
 
   // Snapshot the bill currently in the workspace as an open-bills entry (keyed by activeBillId).
   function serializeActiveBill(): HeldBill {
@@ -2063,6 +2067,38 @@ export default function Billing() {
     setUpiReference(normalizeUpiReference(bill.upiReference));
     setAllowAdvancePayment(bill.allowAdvancePayment === true);
     setDraftRestored(Boolean(bill.cart?.length));
+  }
+
+  const splitBlocked = Boolean(loyaltyPointsToRedeem || giftCardCode || giftCardLoading ||
+    verifiedRetailPayment || approvedCardPayment || retailQrCheckout || retailPaymentLoading ||
+    cardTerminalCharge || cardTerminalLoading || cardTerminalAttemptRef.current);
+
+  async function detachGuest(quantities: number[]) {
+    if (splitBlocked || openBillTransitionLockRef.current || billingCommitLockRef.current) return t("billing.guest.splitBlocked");
+    const source = serializeActiveBill();
+    const split = splitGuestBill(heldBills, source, quantities, newBillId(),
+      [customerName, t("billing.guest.guest")].filter(Boolean).join(" · "), t("billing.guest.rest"));
+    if (!split) return t("billing.guest.splitFull");
+
+    openBillTransitionLockRef.current = true;
+    openBillTransitionLockAtRef.current = Date.now();
+    setOpenBillTransitionPending(true);
+    try {
+      const ready = await canDetachGuest({ billId: source.id, tableId: source.tableId,
+        cart, slotValues: billingSlotValues, online: isOnline, businessType }).catch(() => false);
+      if (!ready) return t("billing.guest.sendFirst");
+      await commitBillingWorkspace(offlineDB, split.snapshot, snapshot => {
+        billingDraftCache = snapshot.activeDraft;
+        setHeldBills(snapshot.heldBills);
+        loadBillIntoActive(split.active);
+      });
+      return null;
+    } catch {
+      return t("billing.page.openBillSaveFailedDetail");
+    } finally {
+      openBillTransitionLockRef.current = false;
+      setOpenBillTransitionPending(false);
+    }
   }
 
   // Save the workspace bill back into the open-bills set — but only if it has items, so empty
@@ -2162,6 +2198,7 @@ export default function Billing() {
     if (billingCommitLockRef.current) return;
     if (protectGuestLine()) { setClearConfirmOpen(false); return; }
     setClearConfirmOpen(false);
+    setMobileCheckoutOpen(false);
     resetCurrentBill();
     clearBillingDraft();
     toast({ title: t("billing.page.cartCleared"), description: t("billing.page.cartClearedDetail") });
@@ -2247,12 +2284,13 @@ export default function Billing() {
   }, [summaryWidth]);
 
   function requestSummaryAction(action: "discount" | "coupon" | "customer") {
+    if (window.matchMedia("(max-width: 1023px)").matches) setMobileCheckoutOpen(true);
     window.dispatchEvent(new CustomEvent("kirana:billing-summary-action", { detail: { action } }));
   }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!draftHydrated || billingCommitLockRef.current) return;
+      if (!draftHydrated || billingCommitLockRef.current || document.querySelector("[data-counter-editor]")) return;
       if (event.repeat) return;
       // Settings → Advanced → Keyboard shortcuts. Escape-to-clear stays on
       // because it is a browser convention, not an app hotkey.
@@ -2354,10 +2392,14 @@ export default function Billing() {
           productsLoading={products.isLoading || products.isFetching}
           productsError={products.isError ? products.error.message : undefined}
           onRetryProducts={() => { void products.refetch(); }}
+          counter={counter}
+          pins={pins}
+          catalogue={productById}
           filteredProducts={filteredProducts}
+          searchSettled={searchSettled}
           allProducts={allProducts}
-          onAddProduct={(product, sellingUnit) => addToCart(product, sellingUnit, { quantity: typedQuantity.quantity ?? undefined })}
-          typedQuantity={typedQuantity.quantity}
+          onAddProduct={(product, sellingUnit) => addToCart(product, sellingUnit, { quantity: quantityToAdd ?? undefined })}
+          typedQuantity={quantityToAdd}
           onBindBarcode={bindScannedBarcode}
           onCreateProductWithBarcode={createProductForScannedBarcode}
           categories={categories}
@@ -2371,11 +2413,6 @@ export default function Billing() {
           searchSuggestions={searchSuggestions}
           trendingProductIds={trendingIds}
           onHoldBill={holdCurrentBill}
-          cartItemCount={cart.length}
-          cartSubtotal={subtotal}
-          cartTax={totalGst}
-          cartDiscount={safeDiscount}
-          cartGrandTotal={grandTotal}
           onApplyDiscount={() => requestSummaryAction("discount")}
           onApplyCoupon={() => requestSummaryAction("coupon")}
           onChooseCustomer={() => requestSummaryAction("customer")}
@@ -2433,7 +2470,13 @@ export default function Billing() {
         </div>
         <div className="flex min-h-0 flex-1 overflow-y-auto p-2 pb-[var(--app-mobile-checkout-panel-clearance)] overscroll-contain lg:overflow-visible lg:p-0">
       <BillingSummary
-        tradeSlots={activeBillingSlots.length > 0 ? (
+        key={activeBillId}
+        tradeSlots={<>
+          {businessType === "restaurant" && (cart.length > 1 || cart[0]?.quantity > 1) && (
+            <GuestSplit cart={cart} blocked={splitBlocked || !canSplitGuestBill(serializeActiveBill())}
+              busy={openBillTransitionPending || confirmBill.isPending} onSplit={detachGuest} />
+          )}
+          {activeBillingSlots.length > 0 ? (
           <div data-testid="billing-trade-slots">
             {activeBillingSlots.map(({ id, Component }) => (
               <Component
@@ -2446,6 +2489,7 @@ export default function Billing() {
             ))}
           </div>
         ) : null}
+        </>}
         summaryWidth={summaryWidth}
         onStartSummaryResize={startSummaryResize}
         isOnline={isOnline}
@@ -2611,27 +2655,41 @@ export default function Billing() {
 
       <OwnerPinModal
         open={sensitivePinOpen}
-        onCancel={() => setSensitivePinOpen(false)}
+        onCancel={() => { setSensitivePinOpen(false); setSensitivePinCheck({ busy: false, error: null }); }}
+        loading={sensitivePinCheck.busy}
+        error={sensitivePinCheck.error}
         title={t("billing.page.ownerApprovalRequired")}
-        description={t("billing.page.ownerApprovalDetail", { amount: LARGE_DISCOUNT_MIN_AMOUNT, percent: LARGE_DISCOUNT_MIN_PERCENT })}
+        description={sensitiveApprovalDescription()}
         confirmLabel={t("billing.page.approveBill")}
         reasonRequired
         onConfirm={async ({ ownerPin, reason }) => {
-          const actions = requiredBillingSensitiveActions();
+          const approvedBillType = pendingSensitiveBillType ?? billType;
+          const actions = requiredBillingSensitiveActions(approvedBillType);
           const approval = {
             ownerPin,
             reason,
             actions,
-            fingerprint: billingSensitiveApprovalFingerprint(cart, safeDiscount, effectiveLoyaltyPoints),
+            fingerprint: sensitiveApprovalFingerprint(approvedBillType),
           };
+          setSensitivePinCheck({ busy: true, error: null });
+          try {
+            await assertOwnerPinBeforeLocalChange(ownerPin);
+          } catch (error) {
+            setSensitivePinCheck({ busy: false, error: error instanceof Error ? error.message : t("ownerPin.modal.invalidPin") });
+            return;
+          }
+          setSensitivePinCheck({ busy: false, error: null });
           setSensitiveApproval(approval);
           setSensitivePinOpen(false);
           const nextType = pendingSensitiveBillType ?? undefined;
           setPendingSensitiveBillType(null);
           // React callbacks retain the state from the render that created them.
           // Pass the freshly-entered approval explicitly so this same attempt
-          // cannot enqueue the previous (possibly rejected) PIN.
-          window.setTimeout(() => handleConfirm(nextType, undefined, approval), 0);
+          // cannot enqueue the previous (possibly rejected) PIN. Through the ref,
+          // because the PIN check above waited on the server: a scan during that
+          // wait changes the cart, and the current handler sees that this approval
+          // no longer covers it.
+          window.setTimeout(() => handleConfirmRef.current(nextType, undefined, approval), 0);
         }}
       />
 

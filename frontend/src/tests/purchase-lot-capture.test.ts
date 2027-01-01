@@ -65,10 +65,18 @@ describe("purchase form lot capture", () => {
   });
 
   it("spans the batch block across the fixed five-column line grid", () => {
-    // .purchase-line is grid-cols-[1fr_56px_76px_76px_44px]; without col-span-full
-    // this sixth child is squeezed into the 44px remove-button column.
+    // .purchase-line has a fixed set of columns; without col-span-full
+    // this extra child is squeezed into the 44px remove-button column.
     expect(css).toContain(".purchase-line-batch");
     expect(css).toMatch(/\.purchase-line-batch \{ @apply col-span-full/);
+  });
+
+  it("fits the line grid inside the panel instead of forcing a sideways scroll", () => {
+    for (const rule of ["purchase-lines-head", "purchase-line", "purchase-lines-actions"]) {
+      const body = css.match(new RegExp(`\\.${rule} \\{([^}]*)\\}`))?.[1] ?? "";
+      expect(body, rule).not.toBe("");
+      expect(body, rule).not.toContain("min-w-[");
+    }
   });
 
   it("asks for the lot on BOTH receiving doors, not just this one", () => {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import { useListProducts, type Product } from "@/lib/api/client";
 import { PanelResizeHandle, usePanelResize } from "@/hooks/use-panel-resize";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -12,7 +12,7 @@ import { isDeletedProduct } from "@/features/core/products/pages/product-pricing
 import { descendantIds, loadCategories, mergeCategories, newCategoryId, saveCategories, type ShopCategory } from "@/features/core/inventory/category-store";
 import { useSettingsPrefs } from "@/features/core/settings/use-settings-prefs";
 import { useAppLanguage } from "@/features/core/settings/i18n";
-import { translateCategory } from "@/features/core/settings/business-types";
+import { canonicalCategory, sameCategory, translateCategory } from "@/features/core/settings/business-types";
 
 const ROWS_PER_PAGE = 10;
 
@@ -53,7 +53,7 @@ export default function CategoriesPage() {
         return;
       }
       if (!products.data) return; // wait for products to seed from
-      const names = [...new Set(productList.map((p) => (p.category ?? "general").trim() || "general"))];
+      const names = [...new Set(productList.map((p) => canonicalCategory(p.category) || "general"))];
       const now = new Date().toISOString();
       const seeded: ShopCategory[] = names.map((name) => ({ id: newCategoryId(), name, parentId: null, status: "active", createdAt: now, updatedAt: now, deletedAt: null }));
       setCats(seeded);
@@ -77,6 +77,11 @@ export default function CategoriesPage() {
     });
   }, [patchSettings, prefs.categories]);
 
+  /** The record itself and any other live record that is the same category. */
+  function twinIds(category: ShopCategory) {
+    return new Set(cats.filter((c) => c.id === category.id || (!c.deletedAt && sameCategory(c.name, category.name))).map((c) => c.id));
+  }
+
   function persist(next: ShopCategory[]) {
     setCats(next);
     void saveCategories(next);
@@ -88,11 +93,18 @@ export default function CategoriesPage() {
   const label = (name: string) => translateCategory(name, t);
 
   function productCount(name: string) {
-    const n = name.trim().toLowerCase();
-    return productList.filter((p) => ((p.category ?? "general").trim().toLowerCase()) === n).length;
+    return productList.filter((p) => sameCategory(p.category || "general", name)).length;
   }
-  const visibleCats = useMemo(() => cats.filter((category) => !category.deletedAt), [cats]);
-  const nameById = useMemo(() => new Map(visibleCats.map((c) => [c.id, c.name])), [visibleCats]);
+  // "Men" and "men" are one category saved under two spellings, so only one row
+  // is shown for them; every change below is made to all of its spellings.
+  const visibleCats = useMemo(() => {
+    const shown: ShopCategory[] = [];
+    for (const category of cats) {
+      if (!category.deletedAt && !shown.some((row) => sameCategory(row.name, category.name))) shown.push(category);
+    }
+    return shown;
+  }, [cats]);
+  const nameById = useMemo(() => new Map(cats.filter((c) => !c.deletedAt).map((c) => [c.id, c.name])), [cats]);
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -125,10 +137,16 @@ export default function CategoriesPage() {
   function saveCategory(values: { name: string; parentId: string | null; status: "active" | "inactive" }) {
     const name = values.name.trim();
     if (!name) { toast({ title: t("inventory.categories.nameRequired"), variant: "destructive" }); return; }
-    const dupe = visibleCats.find((c) => c.name.trim().toLowerCase() === name.toLowerCase() && c.id !== editing?.id);
+    const dupe = visibleCats.find((c) => sameCategory(c.name, name) && c.id !== editing?.id);
     if (dupe) { toast({ title: t("inventory.categories.exists"), variant: "destructive" }); return; }
     if (editing) {
-      persist(cats.map((c) => (c.id === editing.id ? { ...c, name, parentId: values.parentId, status: values.status, updatedAt: new Date().toISOString() } : c)));
+      const now = new Date().toISOString();
+      const twins = twinIds(editing);
+      persist(cats.map((c) => {
+        if (c.id === editing.id) return { ...c, name, parentId: values.parentId, status: values.status, updatedAt: now };
+        if (twins.has(c.id)) return { ...c, deletedAt: now, updatedAt: now };
+        return c.parentId && twins.has(c.parentId) ? { ...c, parentId: editing.id, updatedAt: now } : c;
+      }));
       toast({ title: t("inventory.categories.updated") });
     } else {
       const now = new Date().toISOString();
@@ -139,22 +157,25 @@ export default function CategoriesPage() {
   }
 
   function toggleStatus(c: ShopCategory) {
-    persist(cats.map((x) => (x.id === c.id ? { ...x, status: x.status === "active" ? "inactive" : "active", updatedAt: new Date().toISOString() } : x)));
+    const twins = twinIds(c);
+    const status = c.status === "active" ? "inactive" : "active";
+    persist(cats.map((x) => (twins.has(x.id) ? { ...x, status, updatedAt: new Date().toISOString() } : x)));
   }
   function removeCategory(c: ShopCategory) {
     // Keep a tombstone so another device cannot resurrect a deleted category.
     const now = new Date().toISOString();
-    persist(cats.map((x) => x.id === c.id
+    const twins = twinIds(c);
+    persist(cats.map((x) => twins.has(x.id)
       ? { ...x, deletedAt: now, updatedAt: now }
-      : x.parentId === c.id ? { ...x, parentId: null, updatedAt: now } : x));
+      : x.parentId && twins.has(x.parentId) ? { ...x, parentId: null, updatedAt: now } : x));
     toast({ title: t("inventory.categories.deleted") });
   }
 
   const cards = [
     { icon: <Layers size={18} />, cls: "bg-violet-50 text-violet-600", label: t("inventory.categories.total"), value: stats.total, sub: t("products.stats.categoriesHint") },
     { icon: <FolderTree size={18} />, cls: "bg-blue-50 text-blue-600", label: t("inventory.categories.root"), value: stats.root, sub: t("inventory.categories.rootHelp") },
-    { icon: <FolderTree size={18} />, cls: "bg-amber-50 text-amber-600", label: t("inventory.categories.sub"), value: stats.sub, sub: t("inventory.categories.subHelp") },
-    { icon: <Boxes size={18} />, cls: "bg-emerald-50 text-emerald-600", label: t("billing.search.products"), value: stats.products, sub: t("inventory.categories.under") },
+    { icon: <FolderTree size={18} />, cls: "bg-amber-50 text-warning-ink", label: t("inventory.categories.sub"), value: stats.sub, sub: t("inventory.categories.subHelp") },
+    { icon: <Boxes size={18} />, cls: "bg-emerald-50 text-success-ink", label: t("billing.search.products"), value: stats.products, sub: t("inventory.categories.under") },
   ];
 
   return (
@@ -168,9 +189,9 @@ export default function CategoriesPage() {
           <div key={c.label} className="flex items-center gap-3.5 rounded-[14px] border border-[#e6ecf4] bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
             <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[12px] ${c.cls}`}>{c.icon}</span>
             <div className="min-w-0">
-              <p className="text-[12px] font-semibold text-[#6d7c98]">{c.label}</p>
+              <p className="text-[12px] font-semibold text-ink-muted">{c.label}</p>
               <p className="font-display text-[22px] font-black leading-tight tracking-tight text-[var(--brand-ink)]">{c.value.toLocaleString("en-IN")}</p>
-              <p className="text-[11px] text-[#9aa6bb]">{c.sub}</p>
+              <p className="text-[11px] text-ink-muted">{c.sub}</p>
             </div>
           </div>
         ))}
@@ -181,8 +202,8 @@ export default function CategoriesPage() {
         <div className="relative min-w-0 flex-1">
           <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6b7a9a]" />
           <Input
-            className="h-11 rounded-[10px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] placeholder:text-[#6b7a9a] focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
-            placeholder={t("inventory.categories.search")}
+            className="h-11 rounded-[10px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] placeholder:text-ink-muted focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
+            aria-label={t("inventory.categories.search")} placeholder={t("inventory.categories.search")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -194,10 +215,10 @@ export default function CategoriesPage() {
 
       {/* Table */}
       <div className="mt-3.5 overflow-hidden rounded-[14px] border border-[#e6ecf4] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
-        <div className="app-scrollbar overflow-x-auto">
+        <div role="region" aria-label={t("page.title.categories")} tabIndex={0} className="app-scrollbar overflow-x-auto">
         <table className="min-w-[620px] w-full text-left text-[13px]">
           <thead>
-            <tr className="border-b-2 border-[#e6ecf4] bg-[#f9fbfd] text-[11px] font-bold uppercase tracking-wide text-[#7a89a3]">
+            <tr className="border-b-2 border-[#e6ecf4] bg-[#f9fbfd] text-[11px] font-bold uppercase tracking-wide text-ink-muted">
               <th className="px-4 py-3 font-bold">{t("inventory.categories.name")}</th>
               <th className="px-3 py-3 font-bold">{t("inventory.categories.parent")}</th>
               <th className="px-3 py-3 text-right font-bold">{t("inventory.categories.products")}</th>
@@ -226,12 +247,12 @@ export default function CategoriesPage() {
                     {c.parentId ? (
                       <span className="capitalize text-[#45577a]">{nameById.has(c.parentId) ? label(nameById.get(c.parentId)!) : "—"}</span>
                     ) : (
-                      <span className="text-[#9aa6bb]">—</span>
+                      <span className="text-ink-muted">—</span>
                     )}
                   </td>
                   <td className="px-3 py-3 text-right font-bold text-[#13274d]">{productCount(c.name).toLocaleString("en-IN")}</td>
                   <td className="px-3 py-3 text-center">
-                    <span className={`inline-flex items-center gap-1.5 rounded-[7px] px-2 py-[3px] text-[11px] font-bold ${c.status === "active" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
+                    <span className={`inline-flex items-center gap-1.5 rounded-[7px] px-2 py-[3px] text-[11px] font-bold ${c.status === "active" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-ink-muted"}`}>
                       <span className={`h-1.5 w-1.5 rounded-full ${c.status === "active" ? "bg-emerald-500" : "bg-slate-400"}`} />
                       {c.status === "active" ? "Active" : "Inactive"}
                     </span>
@@ -261,11 +282,11 @@ export default function CategoriesPage() {
 
         {rows.length > 0 && (
           <div className="flex flex-col items-center gap-3 border-t border-[#eef1f6] px-4 py-3 sm:grid sm:grid-cols-3 sm:gap-0">
-            <p className="text-[12px] text-[#6d7c98] sm:justify-self-start">
+            <p className="text-[12px] text-ink-muted sm:justify-self-start">
               Showing <span className="font-bold text-[#13274d]">{firstRow}</span> to <span className="font-bold text-[#13274d]">{lastRow}</span> of <span className="font-bold text-[#13274d]">{rows.length}</span> categories
             </p>
             <div className="sm:justify-self-center"><Pagination page={safePage} totalPages={totalPages} onChange={setPage} /></div>
-            <span className="text-[11px] text-[#9aa6bb] sm:justify-self-end">{t("inventory.stock.perPage", { count: ROWS_PER_PAGE })}</span>
+            <span className="text-[11px] text-ink-muted sm:justify-self-end">{t("inventory.stock.perPage", { count: ROWS_PER_PAGE })}</span>
           </div>
         )}
       </div>
@@ -315,17 +336,17 @@ function CategoryDialog({
       <div className="flex shrink-0 items-start justify-between border-b border-[#eef1f6] px-5 py-4">
         <div>
           <h2 className="font-display text-[17px] font-black tracking-tight text-[var(--brand-ink)]">{editing ? t("inventory.categories.editTitle") : t("inventory.categories.addTitle")}</h2>
-          <p className="mt-0.5 text-[12px] text-[#6d7c98]">{editing ? t("inventory.categories.editHelp") : t("inventory.categories.addHelp")}</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">{editing ? t("inventory.categories.editHelp") : t("inventory.categories.addHelp")}</p>
         </div>
         <button onClick={() => onOpenChange(false)} className="grid h-8 w-8 place-items-center rounded-lg text-[#536383] transition-colors hover:bg-[#f1f4f8]" aria-label={t("billing.pay.dynamicQr.close")}><X size={18} /></button>
       </div>
 
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4">
-        <div>
-          <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.categories.name")}<span className="ml-0.5 text-rose-500">*</span></Label>
+        <Field>
+          <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.categories.name")}<span className="ml-0.5 text-danger-ink">*</span></Label>
           <Input className="h-10" placeholder={t("inventory.categories.namePlaceholder")} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-        </div>
-        <div>
+        </Field>
+        <Field>
           <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.categories.parent")}</Label>
           <Select value={parentId} onValueChange={setParentId}>
             <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
@@ -334,8 +355,8 @@ function CategoryDialog({
               {parentOptions.map((c) => <SelectItem key={c.id} value={c.id} className="capitalize">{translateCategory(c.name, t)}</SelectItem>)}
             </SelectContent>
           </Select>
-        </div>
-        <div>
+        </Field>
+        <Field>
           <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.col.status")}</Label>
           <Select value={status} onValueChange={(v) => setStatus(v as "active" | "inactive")}>
             <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
@@ -344,7 +365,7 @@ function CategoryDialog({
               <SelectItem value="inactive">{t("inventory.status.inactive")}</SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </Field>
       </div>
 
       <div className="sticky bottom-0 z-10 shrink-0 border-t border-[#eef1f6] bg-white px-5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] pt-3.5 shadow-[0_-12px_30px_rgba(15,35,80,0.06)]">
@@ -378,7 +399,7 @@ function Pagination({ page, totalPages, onChange }: { page: number; totalPages: 
   return (
     <div className="flex items-center gap-1.5 lg:mouse:gap-1">
       <button onClick={() => onChange(Math.max(1, page - 1))} disabled={page <= 1} className="grid h-11 w-11 place-items-center rounded-lg border border-[#e3eaf3] text-[#536383] transition-colors hover:bg-[#f7f9fd] disabled:opacity-40 lg:mouse:h-8 lg:mouse:w-8" aria-label={t("inventory.counts.previous")}><ChevronLeft size={15} /></button>
-      {pages.map((p, i) => p === "…" ? <span key={`e${i}`} className="px-1.5 text-[12px] text-[#9aa6bb]">…</span> : (
+      {pages.map((p, i) => p === "…" ? <span key={`e${i}`} className="px-1.5 text-[12px] text-ink-muted">…</span> : (
         <button key={p} onClick={() => onChange(p)} aria-current={p === page ? "page" : undefined}
             className={`grid h-11 min-w-11 place-items-center rounded-lg px-2 text-[12px] font-bold transition-colors lg:mouse:h-8 lg:mouse:min-w-8 ${p === page ? "bg-[var(--brand)] text-white shadow-[0_4px_10px_rgba(0,87,255,0.25)]" : "border border-[#e3eaf3] text-[#45577a] hover:bg-[#f7f9fd]"}`}>{p}</button>
       ))}

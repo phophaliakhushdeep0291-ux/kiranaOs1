@@ -178,7 +178,7 @@ async function main() {
           city: 'Jodhpur',
           address: 'Visual QA',
           mobile: ${JSON.stringify(mobile)},
-          password: 'Test@12345',
+          password: 'blue-kettle-river-47',
           ownerPin: '2468'
         }),
       });

@@ -77,6 +77,7 @@ export interface SettleWarning {
 }
 
 export interface SettleCheck {
+  requiredForSplit?: boolean;
   id: string;
   /** Null means nothing to say — the sale proceeds without a prompt. */
   run: (context: SettleCheckContext) => Promise<SettleWarning | null>;
@@ -117,4 +118,14 @@ export async function firstSettleWarning(context: SettleCheckContext): Promise<S
 
 export function resetSettleChecks() {
   checks.length = 0;
+}
+
+// A detached guest bill cannot fire a ticket later. Unlike ordinary checkout,
+// require positive confirmation that the table has no unsent dishes.
+export async function canDetachGuest(context: SettleCheckContext) {
+  if (!context.tableId) return true;
+  const required = checks.filter(check => check.requiredForSplit);
+  if (!context.online || !required.length) return false;
+  for (const check of required) if (await check.run(context)) return false;
+  return true;
 }

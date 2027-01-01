@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
-import { Input } from "@/components/ui/input";
+import { Input, useNumericDraft } from "@/components/ui/input";
+import { Field, Label } from "@/components/ui/label";
 import { BillInputBillType, BillPaymentMode } from "@/lib/api/client";
 import { clampAmount, computeChangeDue, suggestCashTenders } from "../billing-calculations";
 import { SPLIT_PAYMENT, type BillTypeSelection, type PaymentSelection } from "../billing-types";
@@ -113,6 +114,11 @@ export function BillingPaymentPanel({
   }, [grandTotal]);
   const changeDue = typeof cashTendered === "number" ? computeChangeDue(cashTendered, grandTotal) : 0;
   const tenderSuggestions = useMemo(() => suggestCashTenders(grandTotal), [grandTotal]);
+  // Zero shows as an empty box, so the typed text has to be kept: drawn from the
+  // number, the "0.0" of "0.05" was wiped and the card was charged ₹5.
+  const giftCardAmountProps = useNumericDraft(giftCardAmount || null, (next) => setGiftCardAmount(next ?? 0), {
+    max: Math.min(giftCardBalance ?? 0, grandTotal), decimals: 2, emptyCommitsNull: true,
+  });
   const upiAmount = paymentMode === SPLIT_PAYMENT ? splitUpi : grandTotal;
   const paymentConfig = getPaymentConfigSync();
   const upiUri = useMemo(() => buildUpiPaymentUri({ ...paymentConfig, amount: upiAmount }), [paymentConfig.upiId, paymentConfig.payeeName, upiAmount]);
@@ -127,39 +133,10 @@ export function BillingPaymentPanel({
       <p className="text-[12px] font-extrabold text-[#3D4354]">{t("billing.pay.method")}</p>
 
       {showPaymentMode ? (
-        <div className="grid grid-cols-3 gap-2">
-          <PayModeBtn
-            testId={`button-payment-${BillPaymentMode.cash}`}
-            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#e9fff0] text-[var(--success-ink)]"><Banknote size={17} /></span>}
-            label={t("billing.pay.cash")}
-            selected={paymentMode === BillPaymentMode.cash}
-            activeClass="border-[#b9f0cb] bg-[#effff5] text-[var(--success-ink)]"
-            onClick={() => setPaymentMode(BillPaymentMode.cash)}
-          />
-          <PayModeBtn
-            testId={`button-payment-${BillPaymentMode.upi}`}
-            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#f3e8ff] text-[#7c3aed]"><QrCode size={17} /></span>}
-            label={t("billing.pay.upi")}
-            selected={paymentMode === BillPaymentMode.upi}
-            activeClass="border-[#e6d5ff] bg-[#faf5ff] text-[#7c3aed]"
-            onClick={() => setPaymentMode(BillPaymentMode.upi)}
-          />
-          <PayModeBtn
-            testId={`button-payment-${BillPaymentMode.credit}`}
-            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#fff3e4] text-[#f97316]"><UserRound size={17} /></span>}
-            label={t("billing.pay.udhar", { credit: words.credit })}
-            selected={paymentMode === BillPaymentMode.credit}
-            activeClass="border-[#fed7aa] bg-[#fff7ed] text-[#f97316]"
-            onClick={() => setPaymentMode(BillPaymentMode.credit)}
-          />
-        </div>
-      ) : null}
-
-      {showPaymentMode ? (
         <div className="rounded-xl border border-[#e5ebf4] bg-[#f8fbff]">
           <button type="button" onClick={() => setShowMorePaymentMethods((value) => !value)} aria-expanded={showMorePaymentMethods} className="flex min-h-11 w-full items-center px-3 text-left text-[11px] font-black text-[#6B6455]">
             {t("billing.pay.moreOptions")}
-            <span className="ml-2 text-[10px] font-semibold text-[#98917F]">{t("billing.pay.moreOptionsHint")}</span>
+            <span className="ml-2 text-[10px] font-semibold text-ink-warm">{t("billing.pay.moreOptionsHint")}</span>
             <ChevronDown size={15} className={`ml-auto transition-transform ${showMorePaymentMethods ? "rotate-180" : ""}`} />
           </button>
           {(showMorePaymentMethods || paymentMode === BillPaymentMode.bank || paymentMode === SPLIT_PAYMENT || paymentMode === BillPaymentMode.gift_card) ? (
@@ -175,8 +152,8 @@ export function BillingPaymentPanel({
       {showPaymentMode && paymentMode === BillPaymentMode.gift_card ? (
         <div className="space-y-3 rounded-xl border border-pink-200 bg-pink-50/60 p-3">
           <div><p className="text-xs font-black text-pink-950">{t("billing.pay.gift.title")}</p><p className="mt-0.5 text-[11px] leading-4 text-pink-700">{t("billing.pay.gift.help")}</p></div>
-          <div className="flex gap-2"><Input value={giftCardCode} onChange={(event) => setGiftCardCode(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 40))} placeholder="KOS-XXXX-XXXX-XXXX" className="h-11 bg-white font-mono text-xs" autoComplete="off" /><button type="button" onClick={onLookupGiftCard} disabled={!isOnline || giftCardCode.replace(/[^A-Z0-9]/g, "").length < 10 || giftCardLoading} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-pink-600 px-3 text-xs font-black text-white disabled:opacity-50">{giftCardLoading ? <Loader2 size={13} className="animate-spin" /> : <ShieldCheck size={13} />}{t("billing.pay.gift.check")}</button></div>
-          {!isOnline ? <p className="text-[11px] font-bold text-amber-700">{t("billing.pay.gift.offline")}</p> : giftCardError ? <p className="text-[11px] font-bold text-rose-700">{giftCardError}</p> : giftCardBalance !== null ? <div className="grid gap-2 sm:grid-cols-2"><div className="rounded-lg bg-white p-2.5"><p className="text-[10px] font-bold uppercase text-slate-500">{t("billing.pay.gift.available")}</p><p className="mt-0.5 text-base font-black text-pink-700">{fmtRs(giftCardBalance)}</p></div><div><label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">{t("billing.pay.gift.useFromCard")}</label><Input type="number" min="0.01" max={Math.min(giftCardBalance, grandTotal)} step="0.01" value={giftCardAmount || ""} onChange={(event) => setGiftCardAmount(clampAmount(Number(event.target.value) || 0, 0, Math.min(giftCardBalance, grandTotal)))} className="h-9 bg-white font-bold" /></div><p className="text-[11px] font-semibold text-slate-600 sm:col-span-2">{giftCardAmount < grandTotal ? t("billing.pay.gift.remainderCash", { amount: fmtRs(grandTotal - giftCardAmount) }) : t("billing.pay.gift.coversBill")}</p></div> : null}
+          <div className="flex gap-2"><Input aria-label={t("billing.pay.giftCard")} value={giftCardCode} onChange={(event) => setGiftCardCode(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 40))} placeholder="KOS-XXXX-XXXX-XXXX" className="h-11 bg-white font-mono text-xs" autoComplete="off" /><button type="button" onClick={onLookupGiftCard} disabled={!isOnline || giftCardCode.replace(/[^A-Z0-9]/g, "").length < 10 || giftCardLoading} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-lg bg-pink-600 px-3 text-xs font-black text-white disabled:opacity-50">{giftCardLoading ? <Loader2 size={13} className="animate-spin" /> : <ShieldCheck size={13} />}{t("billing.pay.gift.check")}</button></div>
+          {!isOnline ? <p className="text-[11px] font-bold text-amber-700">{t("billing.pay.gift.offline")}</p> : giftCardError ? <p className="text-[11px] font-bold text-rose-700">{giftCardError}</p> : giftCardBalance !== null ? <div className="grid gap-2 sm:grid-cols-2"><div className="rounded-lg bg-white p-2.5"><p className="text-[10px] font-bold uppercase text-slate-500">{t("billing.pay.gift.available")}</p><p className="mt-0.5 text-base font-black text-pink-700">{fmtRs(giftCardBalance)}</p></div><Field><Label className="mb-1 block text-[10px] font-bold uppercase text-slate-500">{t("billing.pay.gift.useFromCard")}</Label><Input type="number" min="0.01" max={Math.min(giftCardBalance, grandTotal)} step="0.01" className="h-9 bg-white font-bold" {...giftCardAmountProps} /></Field><p className="text-[11px] font-semibold text-slate-600 sm:col-span-2">{giftCardAmount < grandTotal ? t("billing.pay.gift.remainderCash", { amount: fmtRs(grandTotal - giftCardAmount) }) : t("billing.pay.gift.coversBill")}</p></div> : null}
         </div>
       ) : null}
 
@@ -242,10 +219,10 @@ export function BillingPaymentPanel({
       ) : null}
 
       {showPaymentMode && paymentMode !== SPLIT_PAYMENT && paymentMode !== BillPaymentMode.credit && paymentMode !== BillPaymentMode.gift_card && (showReceivedAmount || typeof paidAmount === "number" || allowAdvancePayment) ? (
-        <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">
+        <Field>
+          <Label className="mb-1 block text-xs font-medium text-muted-foreground">
             {t("billing.pay.amountReceived")}
-          </label>
+          </Label>
           <Input
             data-testid="input-paid-amount"
             type="number"
@@ -280,16 +257,15 @@ export function BillingPaymentPanel({
                 : t("billing.pay.paidOk")}
             </p>
           )}
-        </div>
+        </Field>
       ) : null}
 
       {/* Cash tendered → change due. Informational: does not change the bill. */}
       {showPaymentMode && paymentMode === BillPaymentMode.cash && grandTotal > 0 ? (
-        <div className="rounded-xl border bg-muted/20 p-3" data-testid="cash-change-box">
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">{t("billing.pay.cashFromCustomer")}</label>
+        <Field className="rounded-xl border bg-muted/20 p-3" data-testid="cash-change-box">
+          <Label className="mb-1 block text-xs font-medium text-muted-foreground">{t("billing.pay.cashFromCustomer")}</Label>
           <Input
             data-testid="input-cash-tendered"
-            aria-label={t("billing.pay.cashFromCustomer")}
             type="number"
             inputMode="decimal"
             className="h-10 font-semibold"
@@ -313,7 +289,7 @@ export function BillingPaymentPanel({
             </div>
           ) : null}
           {typeof cashTendered === "number" && cashTendered > 0 ? (
-            <p className={`mt-2 text-sm font-black ${changeDue > 0 ? "text-emerald-600" : "text-muted-foreground"}`} data-testid="text-change-due">
+            <p className={`mt-2 text-sm font-black ${changeDue > 0 ? "text-success-ink" : "text-muted-foreground"}`} data-testid="text-change-due">
               {cashTendered < grandTotal
                 ? t("billing.pay.shortBy", { amount: fmtRs(grandTotal - cashTendered) })
                 : changeDue > 0
@@ -321,7 +297,7 @@ export function BillingPaymentPanel({
                   : t("billing.pay.exactCash")}
             </p>
           ) : null}
-        </div>
+        </Field>
       ) : null}
 
       {/* Udhar full alert */}
@@ -335,8 +311,8 @@ export function BillingPaymentPanel({
       {showPaymentMode && paymentMode === SPLIT_PAYMENT ? (
         <div className="space-y-2 rounded-xl border bg-muted/30 p-3" data-testid="split-payment-box">
           <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">{t("billing.pay.cash")}</label>
+            <Field>
+              <Label className="mb-1 block text-xs font-medium text-muted-foreground">{t("billing.pay.cash")}</Label>
               <Input
                 data-testid="input-split-cash"
                 type="number"
@@ -354,9 +330,9 @@ export function BillingPaymentPanel({
                   }
                 }}
               />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">{t("billing.pay.upi")}</label>
+            </Field>
+            <Field>
+              <Label className="mb-1 block text-xs font-medium text-muted-foreground">{t("billing.pay.upi")}</Label>
               <Input
                 data-testid="input-split-upi"
                 type="number"
@@ -374,14 +350,14 @@ export function BillingPaymentPanel({
                   );
                 }}
               />
-            </div>
+            </Field>
           </div>
           <div className="flex items-center justify-between rounded-lg border bg-background px-3 py-2 text-sm">
             <span className="text-muted-foreground">{t("billing.pay.udharRemaining", { credit: words.credit })}</span>
             <span
               data-testid="text-split-udhar"
               className={
-                splitUdharAmount > 0 ? "font-bold text-amber-600" : "font-bold text-emerald-600"
+                splitUdharAmount > 0 ? "font-bold text-warning-ink" : "font-bold text-success-ink"
               }
             >
               {fmtRs(splitUdharAmount)}
@@ -407,7 +383,7 @@ export function BillingPaymentPanel({
           {creditAmount > 0 && (
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">{t("billing.pay.udhar", { credit: words.credit })}</span>
-              <span className="font-semibold text-amber-600">{fmtRs(creditAmount)}</span>
+              <span className="font-semibold text-warning-ink">{fmtRs(creditAmount)}</span>
             </div>
           )}
           {advanceAmount > 0 && (
@@ -441,7 +417,9 @@ function PayModeBtn({
     <button
       data-testid={testId}
       onClick={onClick}
-      className={`flex h-[62px] flex-col items-center justify-center gap-1.5 rounded-[10px] border text-[12px] font-extrabold transition-all ${
+      type="button"
+      aria-pressed={selected}
+      className={`flex min-h-11 flex-wrap items-center justify-center gap-1 rounded-[10px] border text-[12px] font-extrabold transition-all ${
         selected ? activeClass : "border-[#dfe8f5] bg-white text-[#6B6455] hover:bg-[#FAF7F0]"
       }`}
     >
@@ -451,3 +429,36 @@ function PayModeBtn({
   );
 }
 
+
+export function PrimaryTenders({ paymentMode, setPaymentMode }: Pick<BillingPaymentPanelProps, "paymentMode" | "setPaymentMode">) {
+  const { t } = useAppLanguage();
+  const words = useShopBillingWords();
+  return (
+        <div role="group" aria-label={t("billing.pay.method")} className="mb-2 grid grid-cols-3 gap-1.5">
+          <PayModeBtn
+            testId={`button-payment-${BillPaymentMode.cash}`}
+            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#e9fff0] text-[var(--success-ink)]"><Banknote size={17} /></span>}
+            label={t("billing.pay.cash")}
+            selected={paymentMode === BillPaymentMode.cash}
+            activeClass="border-[#b9f0cb] bg-[#effff5] text-[var(--success-ink)]"
+            onClick={() => setPaymentMode(BillPaymentMode.cash)}
+          />
+          <PayModeBtn
+            testId={`button-payment-${BillPaymentMode.upi}`}
+            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#f3e8ff] text-[#7c3aed]"><QrCode size={17} /></span>}
+            label={t("billing.pay.upi")}
+            selected={paymentMode === BillPaymentMode.upi}
+            activeClass="border-[#e6d5ff] bg-[#faf5ff] text-[#7c3aed]"
+            onClick={() => setPaymentMode(BillPaymentMode.upi)}
+          />
+          <PayModeBtn
+            testId={`button-payment-${BillPaymentMode.credit}`}
+            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#fff3e4] text-warning-ink"><UserRound size={17} /></span>}
+            label={t("billing.pay.udhar", { credit: words.credit })}
+            selected={paymentMode === BillPaymentMode.credit}
+            activeClass="border-[#fed7aa] bg-[#fff7ed] text-warning-ink"
+            onClick={() => setPaymentMode(BillPaymentMode.credit)}
+          />
+        </div>
+  );
+}

@@ -89,6 +89,9 @@ export async function verifyOwnerPinProof({
   route = "/internal/owner-pin",
   method = "INTERNAL",
   metadata = null,
+  // The verify endpoint is asked "is this the PIN?", so it can never answer from
+  // the caller's role the way an action allowed without a PIN can.
+  alwaysCheck = false,
 }) {
   if (!shopId) throw new AppError("Shop context required", 400);
   if (!user) throw new AppError("Not authenticated", 401);
@@ -96,7 +99,7 @@ export async function verifyOwnerPinProof({
   // Production default: every destructive/financial action must prove intent with
   // the owner PIN, even when the current JWT belongs to the owner. Set
   // OWNER_PIN_REQUIRED=false only for trusted development/admin migration flows.
-  if (!env.OWNER_PIN_REQUIRED && user.role === "owner") return true;
+  if (!alwaysCheck && !env.OWNER_PIN_REQUIRED && user.role === "owner") return true;
 
   const attempt = req ?? {
     user,

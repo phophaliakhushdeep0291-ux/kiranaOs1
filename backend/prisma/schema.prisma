@@ -103,6 +103,7 @@ model Shop {
   reportExportJobs                 ReportExportJob[]
   reminderTemplates                ReminderTemplate[]
   reminderLogs                     ReminderLog[]
+  drawerSessions DrawerSession[]
   dailyClosingSnapshots            DailyClosingSnapshot[]
   expenses                         Expense[]
   offers                           Offer[]
@@ -512,6 +513,16 @@ model AuthToken {
   @@index([userId, type, consumedAt])
   @@index([shopId, type, createdAt])
   @@index([expiresAt])
+}
+
+/// Wrong-password counts, one row per account or per known device while its window
+/// is open. `id` is a keyed hash: no phone number or email is stored here.
+model SignInThrottle {
+  id           String   @id
+  failures     Int
+  windowEndsAt DateTime
+
+  @@index([windowEndsAt])
 }
 
 // ─────────────────────────────────────────────
@@ -1035,6 +1046,7 @@ model StoreLocation {
   udharLedger              UdharLedger[]
   purchaseHistory          PurchaseHistory[]
   expenses                 Expense[]
+  drawerSessions DrawerSession[]
   dailyClosings            DailyClosingSnapshot[]
   retailPaymentIntents     RetailPaymentIntent[]
   purchaseOrders           PurchaseOrder[]
@@ -1182,13 +1194,27 @@ model StockCountLine {
   reason          String?
   countedByUserId String?
   countedAt       DateTime?
+  // One line per SIZE for a "per_pack" product: seven M and four L on the shelf
+  // are two counts, and one total cannot say which is short. The *UnitQty columns
+  // hold what was counted, in that size's own pieces; the *BaseQty columns above
+  // stay in base units on every line, so totals and reports read all lines alike.
+  //
+  // The code is "" rather than NULL on an ordinary line because NULLs are distinct
+  // in a unique index, and this one must keep a product from being counted twice.
+  // No foreign key: a finished count is history and must outlive a removed size.
+  sellingUnitCode       String @default("")
+  sellingUnitId         String?
+  sellingUnitName       String?
+  sellingUnitConversion Float?
+  expectedUnitQty       Float?
+  countedUnitQty        Float?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   session StockCountSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   product Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
 
-  @@unique([sessionId, productId])
+  @@unique([sessionId, productId, sellingUnitCode])
   @@index([productId])
 }
 
@@ -1537,7 +1563,8 @@ model StockLedger {
   // the sync echo's sale rows, the assurance context. `billId` was on no index at
   // all, so each of those scanned the shop's whole movement history to find the
   // handful of rows for one sale.
-  @@index([shopId, billId, action])
+  // Match the replay receipt order without scanning every movement in the shop.
+  @@index([shopId, billId, action, createdAt])
   @@index([shopId, actorUserId, createdAt])
   @@index([productId])
   // Sync pull keyset pagination (updatedAt == createdAt for append-only ledger)
@@ -2326,6 +2353,32 @@ model AuditLog {
 // ─────────────────────────────────────────────
 // DAILY CLOSING SNAPSHOT — persisted report snapshot per shop/day
 // ─────────────────────────────────────────────
+model DrawerSession {
+  id             String    @id @default(cuid())
+  shopId         String
+  locationId     String
+  deviceId       String
+  openedBy       String
+  cashierName    String
+  openedAt       DateTime
+  openingPaise   Int
+  requestId      String
+  openDeviceId   String?
+  closedAt       DateTime?
+  closedBy       String?
+  countedPaise   Int?
+  salesPaise     Int?
+  otherInPaise   Int?
+  otherOutPaise  Int?
+  note           String?
+  shop           Shop      @relation(fields: [shopId], references: [id])
+  location       StoreLocation @relation(fields: [locationId], references: [id])
+
+  @@unique([shopId, locationId, openDeviceId])
+  @@unique([shopId, requestId])
+  @@index([shopId, locationId, openedAt])
+}
+
 model DailyClosingSnapshot {
   id                      String    @id @default(cuid())
   shopId                  String
@@ -2521,6 +2574,8 @@ model OfflineSyncEvent {
 
   @@unique([shopId, eventId])
   @@index([shopId, status, createdAt])
+  // Seek directly to recent synced sales during legacy duplicate detection.
+  @@index([shopId, type, status, updatedAt(sort: Desc)])
 }
 
 model SyncConflict {

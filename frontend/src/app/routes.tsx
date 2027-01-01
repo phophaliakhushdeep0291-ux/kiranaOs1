@@ -72,7 +72,7 @@ const Offers = lazy(() => import("@/features/core/offers/pages/OffersPage"));
 const Loyalty = lazy(() => import("@/features/core/loyalty/pages/LoyaltyPage"));
 const GiftCards = lazy(() => import("@/features/core/gift-cards/GiftCardsPage"));
 const Reports = lazy(loadReportsRoute);
-const ChannelSettlements = lazy(() => import("@/features/core/reports/pages/ChannelSettlementsPage"));
+const ChannelSettlements = lazy(cloudPage(() => import("@/features/core/reports/pages/ChannelSettlementsPage")));
 const AccountingPage = lazy(cloudPage(() => import("@/features/core/accounting/pages/AccountingPage")));
 const MoneyStatementPage = lazy(() => import("@/features/core/money-statement/pages/MoneyStatementPage"));
 const DailyClosingPage = lazy(() => import("@/features/core/reports/pages/DailyClosingPage"));
@@ -88,7 +88,7 @@ const SyncSettings = lazy(() => import("@/features/core/settings/pages/SyncSetti
 const UaePilotSettings = lazy(cloudPage(() => import("@/features/core/settings/pages/UaePilotPage")));
 const TaxesSettings = lazy(() => import("@/features/core/settings/pages/TaxesSettingsPage"));
 const SecuritySettings = lazy(() => import("@/features/core/settings/pages/SecuritySettingsPage"));
-const NotificationsSettings = lazy(() => import("@/features/core/settings/pages/NotificationsSettingsPage"));
+const NotificationsSettings = lazy(cloudPage(() => import("@/features/core/settings/pages/NotificationsSettingsPage")));
 const IntegrationsSettings = lazy(cloudPage(() => import("@/features/core/settings/pages/IntegrationsSettingsPage")));
 const AdvancedSettings = lazy(() => import("@/features/core/settings/pages/AdvancedSettingsPage"));
 const SyncStatusPage = lazy(() => import("@/features/core/sync/pages/SyncStatusPage"));
@@ -113,7 +113,10 @@ const AssuranceCasesPage = lazy(cloudPage(() => import("@/features/core/assuranc
 const RecycleBinPage = lazy(() => import("@/features/core/recycle-bin/pages/RecycleBinPage"));
 const SmartToolsPage = lazy(() => import("@/features/core/innovation/pages/SmartToolsPage"));
 const RecoveryModePage = lazy(() => import("@/features/core/recovery/pages/RecoveryModePage"));
-const AppLayout = lazy(() => import("@/components/layout/Layout").then((module) => ({ default: module.Layout })));
+// The barrel, not "@/components/layout/Layout": the barrel is what tells core which
+// trade this shop is (path gate and capabilities). Importing Layout directly renders
+// the same shell while every capability silently reads as "off".
+const AppLayout = lazy(() => import("@/components/layout").then((module) => ({ default: module.Layout })));
 
 /**
  * The trade-specific screens, declared here alongside every other route import

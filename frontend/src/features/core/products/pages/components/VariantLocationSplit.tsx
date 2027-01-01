@@ -55,7 +55,7 @@ export function VariantLocationSplit({ productId }: { productId: string }) {
               {data.locations.map((location) => (
                 <th key={location.id} scope="col" className="px-2 py-1.5 text-right font-black text-[#52627e]">
                   {location.name}
-                  {location.isPrimary && <span className="ml-1 font-semibold text-[#8d9bb5]">{t("products.variantSplit.main")}</span>}
+                  {location.isPrimary && <span className="ml-1 font-semibold text-ink-muted">{t("products.variantSplit.main")}</span>}
                 </th>
               ))}
               <th scope="col" className="py-1.5 pl-2 text-right font-black text-[#13274d]">{t("products.variantSplit.total")}</th>
@@ -78,7 +78,7 @@ export function VariantLocationSplit({ productId }: { productId: string }) {
                           "px-2 py-1.5 text-right font-bold tabular-nums",
                           // A branch that has run out of one size is the thing worth
                           // spotting here, so it should not read like every other cell.
-                          qty <= 0 ? "text-[#b0bbcd]" : "text-[#13274d]",
+                          qty <= 0 ? "text-ink-muted" : "text-[#13274d]",
                         )}
                       >
                         {qty}
@@ -88,7 +88,7 @@ export function VariantLocationSplit({ productId }: { productId: string }) {
                   <td
                     className={cn(
                       "py-1.5 pl-2 text-right font-black tabular-nums",
-                      total <= 0 ? "text-rose-600" : "text-[#13274d]",
+                      total <= 0 ? "text-danger-ink" : "text-[#13274d]",
                     )}
                   >
                     {total}
@@ -100,7 +100,7 @@ export function VariantLocationSplit({ productId }: { productId: string }) {
         </table>
       </div>
 
-      <p className="text-[10px] font-semibold leading-snug text-[#6d7c98]">
+      <p className="text-[10px] font-semibold leading-snug text-ink-muted">
         {t("products.variantSplit.hint")}
       </p>
     </div>

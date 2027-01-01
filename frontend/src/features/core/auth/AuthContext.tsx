@@ -15,6 +15,7 @@ import { clearInstantMemoryCache } from "@/lib/offline/instant-cache";
 import { clearSessionLockState, markAuthenticatedSessionActive } from "@/features/core/settings/SessionLockGate";
 import { offlineDB } from "@/lib/offline/db";
 import { ACTIVITY_EVENTS, flushActivity, resetActivitySession, trackEvent } from "@/lib/activity";
+import { applySessionBusinessType } from "@/features/core/settings/business-type-store";
 import { AuthContext } from "./auth-context";
 import { stashPostLoginRedirect } from "./post-login-redirect";
 
@@ -213,6 +214,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         queryClient.clear();
       }
 
+      if (nextToken && nextUser && currentShopIdRef.current !== nextShopId) {
+        applySessionBusinessType(nextShop?.settingsJson);
+      }
       currentUserIdRef.current = nextUserId;
       currentShopIdRef.current = nextShopId;
       setAccessToken(nextToken);
@@ -295,6 +299,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // user so this user only ever sees their own shop's data (React Query keys aren't shop-scoped).
     clearInstantMemoryCache();
     queryClient.clear();
+    applySessionBusinessType(shopData?.settingsJson);
     // A fresh sign-in is the strongest proof of presence there is. Start the
     // idle clock without making this same navigation look like a cold start.
     markAuthenticatedSessionActive();

@@ -9,8 +9,13 @@ export const createStockCountSchema = z.object({
 export const updateStockCountLinesSchema = z.object({
   lines: z.array(z.object({
     productId: z.string().min(1),
-    countedBaseQty: z.coerce.number().finite().min(0).max(1_000_000_000),
+    // Which size, on a product counted by size; then the count is in its pieces.
+    sellingUnitCode: z.string().trim().max(120).optional(),
+    countedUnitQty: z.coerce.number().finite().min(0).max(1_000_000_000).optional(),
+    countedBaseQty: z.coerce.number().finite().min(0).max(1_000_000_000).optional(),
     reason: z.string().trim().max(300).optional(),
+  }).refine((line) => (line.sellingUnitCode ? line.countedUnitQty : line.countedBaseQty) !== undefined, {
+    message: "Enter the quantity counted",
   })).min(1).max(500),
 });
 

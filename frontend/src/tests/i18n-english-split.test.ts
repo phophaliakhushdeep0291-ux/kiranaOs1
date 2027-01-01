@@ -1,3 +1,4 @@
+import { publicOrderEn } from "@/features/core/settings/translations/public-order";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { EN_CRITICAL_MODULES, englishCriticalTranslations } from "@/features/core/settings/translations/english-critical";
@@ -45,18 +46,18 @@ describe("English critical/deferred split", () => {
     const critical = Object.keys(EN_CRITICAL_MODULES);
     const deferred = Object.keys(EN_DEFERRED_MODULES);
     const cloud = Object.keys(EN_CLOUD_MODULES);
-    const tiers = [critical, deferred, cloud];
+    const tiers = [critical, deferred, cloud, ["publicOrder"]];
     for (const [at, tier] of tiers.entries()) {
       const others = tiers.filter((_, index) => index !== at).flat();
       expect(tier.filter((name) => others.includes(name))).toEqual([]);
     }
-    expect([...critical, ...deferred, ...cloud].sort()).toEqual(Object.keys(EN_MODULES).sort());
+    expect(tiers.flat().sort()).toEqual(Object.keys(EN_MODULES).sort());
   });
 
   it("admits a table to the cloud tier only if no offline screen reads its keys", () => {
     // Check actual keys, not module names: accounting's four offline entry
     // labels are kept separately from its online-only screen dictionary.
-    const reach = ["src/components/layout/Layout.tsx", "src/components/layout/MobileAppChrome.tsx", "src/app/routes.tsx", "src/features/core/reports/pages/ReportsPage.tsx"];
+    const reach = ["src/components/shared/ErrorState.tsx", "src/components/layout/Layout.tsx", "src/components/layout/MobileAppChrome.tsx", "src/app/routes.tsx", "src/features/core/reports/pages/ReportsPage.tsx"];
     for (const table of Object.values(EN_CLOUD_MODULES)) {
       for (const path of reach) {
         const source = readFileSync(path, "utf8");
@@ -66,6 +67,18 @@ describe("English critical/deferred split", () => {
       }
     }
 
+  });
+
+  it("keeps shared errors offline and loads the integrations page with its dictionary", () => {
+    expect("settings.integrations.genericError" in englishDeferredTranslations).toBe(true);
+    expect("settings.integrations.flipkartSafetyHelp" in englishCloudTranslations).toBe(true);
+    expect(readFileSync("src/app/routes.tsx", "utf8")).toContain('const IntegrationsSettings = lazy(cloudPage(');
+  });
+
+  it("keeps the shared Settings label offline and loads the payout screen with its dictionary", () => {
+    expect("reports.settlement.filterOpen" in englishDeferredTranslations).toBe(true);
+    expect("reports.settlement.title" in englishCloudTranslations).toBe(true);
+    expect(readFileSync("src/app/routes.tsx", "utf8")).toContain('const ChannelSettlements = lazy(cloudPage(');
   });
 
   it("keeps accounting entry labels offline and loads screen translations before its page", () => {
@@ -79,7 +92,7 @@ describe("English critical/deferred split", () => {
   });
 
   it("recombines into the same dictionary the app used to hold in one object", () => {
-    expect(englishTranslations).toEqual({ ...englishCriticalTranslations, ...englishDeferredTranslations, ...englishCloudTranslations });
+    expect(englishTranslations).toEqual({ ...englishCriticalTranslations, ...englishDeferredTranslations, ...englishCloudTranslations, ...publicOrderEn });
   });
 
   it("keeps the credit word in the half the till can reach", () => {

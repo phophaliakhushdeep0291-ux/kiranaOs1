@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { setApiBaseUrl, setAuthTokenGetter, apiRequest, ApiClientError } from "@/lib/api/http";
 import { saveAuthSession, clearAuthStorage } from "@/lib/storage/auth-storage";
 import { register, login, setOwnerPin } from "@/features/core/auth/api";
+import { hydrateDeviceIdentity } from "@/lib/device-identity";
 import { activateDevice } from "@/features/core/devices/api";
 import { createProduct, listProducts } from "@/features/core/products/api";
 import { createCustomer, getCustomerKhata } from "@/features/core/customers/api";
@@ -61,7 +62,6 @@ describeLive("frontend live API smoke", () => {
   const ownerPin = "1234";
   const password = "Test@12345";
   const id = suffix();
-  const deviceId = `qa-device-${id}`;
   const mobile = mobileFromSuffix(id);
   let product: Product;
   let customer: Customer;
@@ -83,7 +83,8 @@ describeLive("frontend live API smoke", () => {
     });
 
     setApiBaseUrl(apiBaseUrl);
-    localStorage.setItem("kirana-os:device-id:v1", deviceId);
+    // Use the same cached identity as login and the API request headers.
+    const deviceId = await hydrateDeviceIdentity();
 
     await fetch(`${apiBaseUrl.replace(/\/api$/, "")}/health/ready`).then((response) => {
       if (!response.ok) throw new Error(`Backend health check failed with ${response.status}`);
@@ -103,7 +104,12 @@ describeLive("frontend live API smoke", () => {
     const loggedIn = await login({ mobile, password });
     storeSession(loggedIn);
     await setOwnerPin(ownerPin, password);
-    await activateDevice("Frontend smoke device", deviceId);
+    const { device, license } = await activateDevice("Frontend smoke device");
+    expect(device.deviceId ?? device.device_id).toBe(deviceId);
+    expect(license).toMatchObject({
+      tenant_id: loggedIn.shop?.id, store_id: loggedIn.shop?.id,
+      valid_until: expect.any(String), signature: expect.stringMatching(/.+/),
+    });
   }, 30_000);
 
   afterAll(() => {
@@ -196,7 +202,7 @@ describeLive("frontend live API smoke", () => {
       localLedgerEntryId: `qa-ledger-overpay-${id}`,
       clientLedgerId: `qa-ledger-overpay-${id}`,
     } as never)).rejects.toMatchObject({
-      status: 400,
+      status: 409,
       data: expect.objectContaining({ code: "UDHAR_PAYMENT_EXCEEDS_OUTSTANDING" }),
     } satisfies Partial<ApiClientError>);
 

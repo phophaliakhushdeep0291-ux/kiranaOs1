@@ -335,6 +335,7 @@ export const assuranceEn = {
   "assurance.rule.CLOSING_UPI_FIGURE_STALE.do": "Match the day against the UPI app statement, then redo the closing.",
 
   // Stock
+  "assurance.rule.STOCK_NEGATIVE_BALANCE.packs": "Check the missing quantities for these sizes or packs — {packs}.",
   "assurance.rule.STOCK_NEGATIVE_BALANCE.head": "{name} shows minus stock",
   "assurance.rule.STOCK_NEGATIVE_BALANCE.body":
     "{qty} more was sold than the app knows came in. Usually a purchase that was never entered.",

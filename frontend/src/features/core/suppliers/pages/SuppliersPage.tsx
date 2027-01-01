@@ -9,7 +9,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "@/lib/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Plus, Search, Pencil, Loader2, Phone, MapPin, Trash2, FileText, AlertTriangle, CheckCircle2, RefreshCcw } from "lucide-react";
@@ -179,7 +179,7 @@ export default function Suppliers() {
 
       <div className="relative mb-5">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input data-testid="input-search" className="pl-9" placeholder={t("suppliers.search.placeholder")} value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Input data-testid="input-search" className="pl-9" aria-label={t("suppliers.search.placeholder")} placeholder={t("suppliers.search.placeholder")} value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
       {suppliers.isLoading ? (
@@ -252,25 +252,25 @@ export default function Suppliers() {
             <DialogTitle>{editing ? t("suppliers.form.editTitle", { supplier: singular }) : t("suppliers.form.addTitle", { supplier: singular })}</DialogTitle>
           </DialogHeader>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 mt-2">
-            <div>
+            <Field>
               <Label>{t("suppliers.form.name")}</Label>
               <Input data-testid="input-supplier-name" className="mt-1" placeholder={t("suppliers.form.namePlaceholder")} {...form.register("name")} />
               {form.formState.errors.name && <p className="text-destructive text-xs mt-1">{form.formState.errors.name.message}</p>}
-            </div>
-            <div>
+            </Field>
+            <Field>
               <Label>{t("suppliers.form.mobile")}</Label>
               <Input data-testid="input-supplier-mobile" className="mt-1" placeholder="9876543210" {...form.register("mobile")} />
-            </div>
-            <div>
+            </Field>
+            <Field>
               <Label>{t("suppliers.form.address")}</Label>
               <Input data-testid="input-supplier-address" className="mt-1" placeholder={t("suppliers.form.address")} {...form.register("address")} />
-            </div>
-            <div>
+            </Field>
+            <Field>
               <Label>{t("suppliers.form.gstin")}</Label>
               <Input data-testid="input-supplier-gstin" className="mt-1 uppercase" placeholder="27AAECS1234F1Z5" maxLength={15} {...form.register("gstin")} />
               {form.formState.errors.gstin && <p className="text-destructive text-xs mt-1">{form.formState.errors.gstin.message}</p>}
               <p className="text-muted-foreground text-xs mt-1">{t("suppliers.form.gstinHelp")}</p>
-            </div>
+            </Field>
             <div className="flex gap-3 pt-2">
               <Button type="button" variant="outline" className="flex-1" onClick={() => { setOpen(false); setEditing(null); }}>{t("suppliers.form.cancel")}</Button>
               <Button type="submit" className="flex-1" disabled={createSupplier.isPending || updateSupplier.isPending}>
@@ -318,14 +318,14 @@ export default function Suppliers() {
           ) : statementQuery.data ? (
             <div className="space-y-4">
               <div className="grid gap-3 rounded-xl border bg-muted/20 p-3 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="supplier-statement-from">{t("suppliers.statement.from")}</Label>
-                  <Input id="supplier-statement-from" type="date" className="mt-1" value={statementFrom} max={statementTo || undefined} onChange={(event) => setStatementFrom(event.target.value)} />
-                </div>
-                <div>
-                  <Label htmlFor="supplier-statement-to">{t("suppliers.statement.to")}</Label>
-                  <Input id="supplier-statement-to" type="date" className="mt-1" value={statementTo} min={statementFrom || undefined} onChange={(event) => setStatementTo(event.target.value)} />
-                </div>
+                <Field>
+                  <Label>{t("suppliers.statement.from")}</Label>
+                  <Input type="date" className="mt-1" value={statementFrom} max={statementTo || undefined} onChange={(event) => setStatementFrom(event.target.value)} />
+                </Field>
+                <Field>
+                  <Label>{t("suppliers.statement.to")}</Label>
+                  <Input type="date" className="mt-1" value={statementTo} min={statementFrom || undefined} onChange={(event) => setStatementTo(event.target.value)} />
+                </Field>
               </div>
               <div className={`rounded-xl border p-4 ${statementQuery.data.reconciliationStatus === "balanced" ? "border-emerald-200 bg-emerald-50" : "border-amber-300 bg-amber-50"}`}>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -369,7 +369,7 @@ export default function Suppliers() {
                 ))}
               </div>
 
-              <div className="overflow-x-auto rounded-xl border">
+              <div role="region" aria-label={t("suppliers.statement.title", { name: statementTarget?.name ?? "" })} tabIndex={0} className="overflow-x-auto rounded-xl border">
                 <table className="w-full min-w-[720px] text-sm">
                   <thead className="bg-muted/60 text-left text-xs text-muted-foreground">
                     <tr>

@@ -3,13 +3,13 @@ import type { UseFormReturn } from "react-hook-form";
 import { PanelResizeHandle } from "@/hooks/use-panel-resize";
 import type { Product } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, useNumericDraft } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Loader2, Package, Plus, Scale, ScanLine, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
-import { translateCategory, useBusinessType } from "@/features/core/settings/business-types";
+import { canonicalCategory, translateCategory, useBusinessType } from "@/features/core/settings/business-types";
 import { getShopWorkflow } from "@/features/core/settings/shop-workflows";
 import { useFeature } from "@/features/core/subscription";
 import { getLocalProductAliasSuggestions, splitProductAliases, uniqueProductAliases } from "@/features/core/products/product-reliability";
@@ -283,7 +283,8 @@ export function ProductFormPanel({
   const categories = useMemo(() => {
     const builtIn = def.categories.filter((category) => category !== "all");
     const names = new Map(builtIn.map((category) => [category.toLocaleLowerCase(), category]));
-    for (const category of activeCategoryNames(mergeCategories(cloudCategories, savedCategories))) {
+    for (const saved of activeCategoryNames(mergeCategories(cloudCategories, savedCategories))) {
+      const category = canonicalCategory(saved);
       if (!names.has(category.toLocaleLowerCase())) names.set(category.toLocaleLowerCase(), category);
     }
     return [...names.values()];
@@ -647,7 +648,7 @@ export function ProductFormPanel({
       }
       // Only a category this shop actually files things under: a lookup's own
       // wording would otherwise invent one nobody browses by.
-      const match = categories.find((row) => row.toLowerCase() === String(known.category ?? "").trim().toLowerCase());
+      const match = categories.find((row) => row.toLowerCase() === canonicalCategory(known.category).toLowerCase());
       if (match) fillBlank("category", match);
       // Pack size only while it is still the untouched default, so a size the shop
       // has already described is never replaced by a general-purpose answer.
@@ -693,13 +694,12 @@ export function ProductFormPanel({
 
   // defaultPrice is required on a selling unit, so an emptied box means 0 here
   // rather than null (which would fail validation on save).
-  function updatePackPrice(unitCode: string, raw: string) {
-    const parsed = Number(raw);
+  function updatePackPrice(unitCode: string, price: number | null) {
     form.setValue(
       "sellingUnits",
       sellingUnits.map((row) =>
         row.unitCode === unitCode
-          ? { ...row, defaultPrice: Number.isFinite(parsed) ? parsed : 0 }
+          ? { ...row, defaultPrice: price ?? 0 }
           : row,
       ),
       { shouldDirty: true, shouldValidate: true },
@@ -858,7 +858,7 @@ export function ProductFormPanel({
           <h2 className="font-display text-[17px] font-black tracking-tight text-[var(--brand-ink)]">
             {editing ? t("products.form.editTitle") : t("products.form.addTitle")}
           </h2>
-          <p className="mt-0.5 text-[12px] text-[#6d7c98]">
+          <p className="mt-0.5 text-[12px] text-ink-muted">
             {editing ? t("products.form.editSubtitle") : t("products.form.addSubtitle")}
           </p>
         </div>
@@ -944,7 +944,7 @@ export function ProductFormPanel({
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#e7f0ff] text-[var(--brand)]"><Package size={16} /></span>
                   <div>
                     <p className="text-[12px] font-black text-[#13274d]">{t("products.form.packSizeHint")}</p>
-                    <p className="mt-0.5 text-[10.5px] font-semibold leading-relaxed text-[#6d7c98]">Example: a salt packet sold for Rs 28 contains 1 kg. Billing counts packets; inventory counts grams.</p>
+                    <p className="mt-0.5 text-[10.5px] font-semibold leading-relaxed text-ink-muted">Example: a salt packet sold for Rs 28 contains 1 kg. Billing counts packets; inventory counts grams.</p>
                   </div>
                 </div>
 
@@ -975,7 +975,7 @@ export function ProductFormPanel({
                       {...form.register("packSizeValue")}
                     />
                     <Select value={packSizeUnit} onValueChange={(v) => form.setValue("packSizeUnit", v, { shouldDirty: true, shouldValidate: true })}>
-                      <SelectTrigger data-testid="select-pack-measure" className="h-11 bg-white"><SelectValue /></SelectTrigger>
+                      <SelectTrigger data-testid="select-pack-measure" aria-label={t("products.form.measure")} className="h-11 bg-white"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {packMeasureUnits.map((unit) => <SelectItem key={unit} value={unit}>{unit}</SelectItem>)}
                       </SelectContent>
@@ -985,7 +985,7 @@ export function ProductFormPanel({
                 <div className="mt-2.5 flex items-center justify-between gap-3 rounded-lg border border-[#dce8fb] bg-white px-3 py-2">
                   <div className="min-w-0">
                     <p className="truncate text-[11.5px] font-black text-[#12346b]">Billing unit: {currentSellingUnitName}</p>
-                    <p className="mt-0.5 text-[10px] font-semibold text-[#6d7c98]">1 {selectedUnit} removes {packBaseQuantity || 0} {packBaseUnit} from stock</p>
+                    <p className="mt-0.5 text-[10px] font-semibold text-ink-muted">1 {selectedUnit} removes {packBaseQuantity || 0} {packBaseUnit} from stock</p>
                   </div>
                   <span className="shrink-0 rounded-full bg-[#e9fff0] px-2 py-1 text-[9.5px] font-black uppercase text-[var(--success-ink)]">{t("products.form.exactPack")}</span>
                 </div>
@@ -1007,13 +1007,13 @@ export function ProductFormPanel({
                 {currentAliases.map((a) => (
                   <span key={a} className="inline-flex items-center gap-1 rounded-full bg-[#eef4ff] px-2.5 py-1 text-[11px] font-bold text-[var(--brand)]">
                     {a}
-                    <button type="button" onClick={() => removeAlias(a)} aria-label={`Remove ${a}`} className="tap-target text-[var(--brand)]/60 hover:text-[var(--brand)]"><X size={11} /></button>
+                    <button type="button" onClick={() => removeAlias(a)} aria-label={`Remove ${a}`} className="tap-target text-[var(--brand)] hover:text-[var(--brand)]"><X size={11} /></button>
                   </span>
                 ))}
               </div>
             )}
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold text-[#6d7c98]">{suggestions.length > 0 ? t("products.alias.suggestions") : t("products.alias.generate")}</p>
+              <p className="text-[11px] font-semibold text-ink-muted">{suggestions.length > 0 ? t("products.alias.suggestions") : t("products.alias.generate")}</p>
               <button
                 type="button"
                 onClick={() => void askAi()}
@@ -1067,10 +1067,10 @@ export function ProductFormPanel({
               </Field>
             </div>
             <div className="flex items-center justify-between rounded-[10px] border border-[#e6ecf4] bg-[#f8fafd] px-3 py-2 text-[12px]">
-              <span className="font-semibold text-[#6d7c98]">{t("products.form.avgCost")}</span>
+              <span className="font-semibold text-ink-muted">{t("products.form.avgCost")}</span>
               <span className="font-black text-[#13274d]">₹{cost.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              <span className="font-semibold text-[#6d7c98]">{t("products.form.margin")}</span>
-              <span className={`font-black ${margin < 0 ? "text-rose-600" : "text-emerald-600"}`}>{margin}%</span>
+              <span className="font-semibold text-ink-muted">{t("products.form.margin")}</span>
+              <span className={`font-black ${margin < 0 ? "text-danger-ink" : "text-success-ink"}`}>{margin}%</span>
             </div>
 
             {showVariantGrid && !isLoose && (
@@ -1114,7 +1114,7 @@ export function ProductFormPanel({
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-[12px] font-black text-[#13274d]">{t("products.form.otherPackSizes")}</p>
-                    <p className="mt-0.5 text-[10.5px] font-semibold text-[#6d7c98]">{t("products.form.otherPackSizesHint")}</p>
+                    <p className="mt-0.5 text-[10.5px] font-semibold text-ink-muted">{t("products.form.otherPackSizesHint")}</p>
                   </div>
                   <button
                     type="button"
@@ -1149,7 +1149,7 @@ export function ProductFormPanel({
                         }`}
                       >
                         <span className="block text-[10.5px] font-black text-[#13274d]">{title}</span>
-                        <span className="mt-0.5 block text-[9.5px] font-semibold leading-snug text-[#6d7c98]">{hint}</span>
+                        <span className="mt-0.5 block text-[9.5px] font-semibold leading-snug text-ink-muted">{hint}</span>
                       </button>
                     ))}
                   </div>
@@ -1166,7 +1166,7 @@ export function ProductFormPanel({
                         <div className="flex items-center justify-between gap-3">
                           <div className="min-w-0">
                             <p className="truncate text-[11.5px] font-black text-[#13274d]">{row.name}</p>
-                            <p className="mt-0.5 text-[10px] font-semibold text-[#6d7c98]">removes {row.conversionToBase} {baseUnitFor(row.packSizeUnit ?? packSizeUnit)} · {t("products.form.mrp")} {ceiling > 0 ? `Rs ${ceiling.toLocaleString("en-IN")}` : "—"}{row.maximumPrice == null && ceiling > 0 ? " (auto)" : ""}</p>
+                            <p className="mt-0.5 text-[10px] font-semibold text-ink-muted">removes {row.conversionToBase} {baseUnitFor(row.packSizeUnit ?? packSizeUnit)} · {t("products.form.mrp")} {ceiling > 0 ? `Rs ${ceiling.toLocaleString("en-IN")}` : "—"}{row.maximumPrice == null && ceiling > 0 ? " (auto)" : ""}</p>
                           </div>
                           <button type="button" onClick={() => removeAlternatePack(row.unitCode)} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-rose-600 hover:bg-rose-50" aria-label={`Remove ${row.name}`}><Trash2 size={13} /></button>
                         </div>
@@ -1174,15 +1174,10 @@ export function ProductFormPanel({
                             so a bigger pack is never measured against a smaller one. */}
                         <div className="mt-2 grid grid-cols-3 items-end gap-2 border-t border-[#eef2f7] pt-2">
                           <Field label={t("products.form.sellingPriceRs")}>
-                            <Input
-                              className="h-11"
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={row.defaultPrice ?? ""}
-                              onChange={(event) => updatePackPrice(row.unitCode, event.target.value)}
-                              placeholder="0.00"
-                              aria-label={`${row.name} selling price`}
+                            <PackPriceInput
+                              value={row.defaultPrice ?? null}
+                              onChange={(price) => updatePackPrice(row.unitCode, price)}
+                              label={`${row.name} selling price`}
                             />
                           </Field>
                           {/* Blank is a real answer: it means "cost me the product cost
@@ -1336,8 +1331,8 @@ export function ProductFormPanel({
                         />
                       </Field>
                     </div>
-                    <p className="text-[10px] font-semibold leading-4 text-[#6d7c98]">{t("products.form.packMrpHint")}</p>
-                    <p className="text-[10px] font-semibold leading-4 text-[#6d7c98]">{t("products.form.packCostHint")}</p>
+                    <p className="text-[10px] font-semibold leading-4 text-ink-muted">{t("products.form.packMrpHint")}</p>
+                    <p className="text-[10px] font-semibold leading-4 text-ink-muted">{t("products.form.packCostHint")}</p>
                     <div className="grid grid-cols-2 gap-2">
                       <Field label={t("products.form.packBarcode")}>
                         <Input className="h-11" value={extraPackDraft.barcode} onChange={(event) => setExtraPack((current) => ({ ...current, barcode: event.target.value }))} placeholder={t("products.form.packBarcodePlaceholder")} />
@@ -1355,7 +1350,7 @@ export function ProductFormPanel({
                         />
                       </Field>
                     </div>
-                    <p className="text-[10px] font-semibold leading-4 text-[#6d7c98]">
+                    <p className="text-[10px] font-semibold leading-4 text-ink-muted">
                       How many of this pack you have now. It is added to the product's opening
                       stock — every pack size sells from that one stock.
                     </p>
@@ -1382,7 +1377,7 @@ export function ProductFormPanel({
                   >
                     {variantGridStock}
                   </div>
-                  <p className="mt-1 text-[10px] font-semibold leading-4 text-[#9aa6bb]">{t("products.form.gridStockHint")}</p>
+                  <p className="mt-1 text-[10px] font-semibold leading-4 text-ink-muted">{t("products.form.gridStockHint")}</p>
                 </Field>
               ) : (
                 <Field label={`Opening Stock (${currentSellingUnitName || selectedUnit})`}>
@@ -1480,16 +1475,16 @@ export function ProductFormPanel({
           <Section title={t("products.form.productImage")}>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="grid h-[84px] w-[84px] shrink-0 place-items-center overflow-hidden rounded-[12px] border border-[#e6ecf4] bg-[#f7f9fc]">
-                {imageUrl ? <img src={imageUrl} alt={t("products.col.product")} className="h-full w-full object-contain" /> : <Upload size={20} className="text-[#9aa6bb]" />}
+                {imageUrl ? <img src={imageUrl} alt={t("products.col.product")} className="h-full w-full object-contain" /> : <Upload size={20} className="text-ink-icon" />}
               </div>
               <button type="button" onClick={() => fileRef.current?.click()} className="flex h-[84px] flex-1 flex-col items-center justify-center gap-1 rounded-[12px] border border-dashed border-[#cdd9ea] bg-[#fafbfe] text-center transition-colors hover:border-[var(--brand)]/50">
                 <Upload size={18} className="text-[var(--brand)]" />
                 <span className="text-[12px] font-bold text-[var(--brand)]">{imageUrl ? t("products.form.replaceImage") : t("products.form.uploadImage")}</span>
-                <span className="text-[10px] text-[#9aa6bb]">PNG, JPG up to 2MB</span>
+                <span className="text-[10px] text-ink-muted">PNG, JPG up to 2MB</span>
               </button>
               <input ref={fileRef} type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => void handleFile(e.target.files?.[0])} />
             </div>
-            <p className="mt-1.5 text-[10px] text-[#9aa6bb]">Recommended size: 512x512px{imageUrl ? " · stored on this device and synced." : ""}</p>
+            <p className="mt-1.5 text-[10px] text-ink-muted">Recommended size: 512x512px{imageUrl ? " · stored on this device and synced." : ""}</p>
             {imageUrl && (
               <button type="button" onClick={() => form.setValue("imageUrl", "", { shouldDirty: true })} className="tap-target mt-1 text-[11px] font-semibold text-rose-600 hover:underline">Remove image</button>
             )}
@@ -1504,9 +1499,9 @@ export function ProductFormPanel({
                 maxLength={250}
                 rows={3}
                 placeholder={t(productEntry.notesPlaceholder)}
-                className="w-full resize-none rounded-[10px] border border-[#e3eaf3] bg-white px-3 py-2 text-[13px] text-[var(--brand-ink)] placeholder:text-[#6b7a9a] focus:border-[var(--brand)] focus:outline-none focus:ring-0"
+                className="w-full resize-none rounded-[10px] border border-[#e3eaf3] bg-white px-3 py-2 text-[13px] text-[var(--brand-ink)] placeholder:text-ink-muted focus:border-[var(--brand)] focus:outline-none focus:ring-0"
               />
-              <p className="mt-1 text-right text-[10px] text-[#9aa6bb]">{description.length}/250</p>
+              <p className="mt-1 text-right text-[10px] text-ink-muted">{description.length}/250</p>
             </Field>
           </Section>
         </div>
@@ -1550,13 +1545,20 @@ export function ProductFormPanel({
   );
 }
 
+// A draft, not raw onChange: with the box showing 0, the "." of ".5" was redrawn
+// as 0 and a 50 paise pack was priced at ₹5.
+function PackPriceInput({ value, onChange, label }: { value: number | null; onChange: (next: number | null) => void; label: string }) {
+  const props = useNumericDraft(value, onChange, { decimals: 2, emptyCommitsNull: true });
+  return <Input className="h-11" type="number" min="0" step="0.01" placeholder="0.00" aria-label={label} {...props} />;
+}
+
 function TypeButton({ active, icon, label, onClick }: { active: boolean; icon: React.ReactNode; label: string; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={`flex h-11 items-center justify-center gap-2 rounded-[9px] text-[13px] font-bold transition-all ${
-        active ? "bg-white text-[var(--brand)] shadow-[0_2px_8px_rgba(15,23,42,0.08)]" : "text-[#6d7c98] hover:text-[#13274d]"
+        active ? "bg-white text-[var(--brand)] shadow-[0_2px_8px_rgba(15,23,42,0.08)]" : "text-ink-muted hover:text-[#13274d]"
       }`}
     >
       {icon}
@@ -1596,10 +1598,10 @@ function Field({ label, required, error, children }: { label: string; required?:
   return (
     <div ref={fieldRef} role="group" aria-labelledby={labelId}>
       <span id={labelId} className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">
-        {label}{required && <span className="ml-0.5 text-rose-500" aria-hidden="true">*</span>}
+        {label}{required && <span className="ml-0.5 text-danger-ink" aria-hidden="true">*</span>}
       </span>
       {children}
-      {error && <p id={errorId} role="alert" aria-live="polite" className="mt-1 text-[11px] text-rose-600">{error}</p>}
+      {error && <p id={errorId} role="alert" aria-live="polite" className="mt-1 text-[11px] text-danger-ink">{error}</p>}
     </div>
   );
 }

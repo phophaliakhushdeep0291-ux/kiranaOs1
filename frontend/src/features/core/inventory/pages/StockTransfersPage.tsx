@@ -5,7 +5,7 @@ import { ArrowRight, ArrowRightLeft, BadgeCheck, Building2, CheckCircle2, Clipbo
 import { apiRequest } from "@/lib/api/http";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -452,7 +452,7 @@ export default function StockTransfersPage() {
   const replenishmentSuggestions = replenishmentQ.data?.suggestions ?? [];
   return (
     <div className="space-y-5 pb-10">
-      <section className="overflow-hidden rounded-[24px] border border-blue-100 bg-[radial-gradient(circle_at_top_right,#dbeafe_0,transparent_38%),linear-gradient(135deg,#071a3b,#0b3574)] p-6 text-white shadow-[0_24px_60px_rgba(15,49,104,0.18)] sm:p-8">
+      <section className="overflow-hidden rounded-[24px] border border-blue-100 bg-[radial-gradient(circle_at_top_right,#dbeafe33_0,transparent_38%),linear-gradient(135deg,#071a3b,#0b3574)] p-6 text-white shadow-[0_24px_60px_rgba(15,49,104,0.18)] sm:p-8">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
             <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-bold text-blue-100"><ShieldCheck size={14} /> {t("inventory.transfers.eyebrow")}</div>
@@ -469,10 +469,10 @@ export default function StockTransfersPage() {
       {!isOnline && <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status" data-testid="stock-transfers-offline-readonly"><p className="font-black">{t("inventory.transfers.offlineReadOnly")}</p><p className="mt-1 text-xs leading-5">{t("inventory.transfers.offlineReadOnlyHelp")}</p></div>}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.activeLocations")}</p><p className="mt-2 text-3xl font-black text-slate-900">{usage?.current ?? "—"}<span className="text-base text-slate-400"> / {usage?.maximum ?? "—"}</span></p><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.planEnforced")}</p></div>
+        <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.activeLocations")}</p><p className="mt-2 text-3xl font-black text-slate-900">{usage?.current ?? "—"}<span className="text-base text-ink-muted"> / {usage?.maximum ?? "—"}</span></p><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.planEnforced")}</p></div>
         <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.inTransit")}</p><p className="mt-2 text-3xl font-black text-slate-900">{openShipmentCount}</p><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.completedShown", { count: completedTransferCount })}</p></div>
-        <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.ewayReviews")}</p><div className="mt-2 flex items-center gap-2 text-3xl font-black text-slate-900">{eWayReviewCount > 0 && <TriangleAlert className="text-amber-500" size={24} />}{eWayReviewCount}</div><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.ewayReviewNote")}</p></div>
-        <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.allocationHealth")}</p><div className="mt-2 flex items-center gap-2 text-xl font-black text-slate-900">{allocationWarnings.length ? <><TriangleAlert className="text-amber-500" /> {t("inventory.transfers.review")}</> : <><CheckCircle2 className="text-emerald-500" /> {t("inventory.transfers.balanced")}</>}</div><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.balancedHelp")}</p></div>
+        <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.ewayReviews")}</p><div className="mt-2 flex items-center gap-2 text-3xl font-black text-slate-900">{eWayReviewCount > 0 && <TriangleAlert className="text-warning-ink" size={24} />}{eWayReviewCount}</div><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.ewayReviewNote")}</p></div>
+        <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.allocationHealth")}</p><div className="mt-2 flex items-center gap-2 text-xl font-black text-slate-900">{allocationWarnings.length ? <><TriangleAlert className="text-warning-ink" /> {t("inventory.transfers.review")}</> : <><CheckCircle2 className="text-success-ink" /> {t("inventory.transfers.balanced")}</>}</div><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.balancedHelp")}</p></div>
       </div>
 
       <section className={`${card} overflow-hidden`}>
@@ -581,7 +581,7 @@ export default function StockTransfersPage() {
               )}
             </div>
           ))}
-          {!transfersQ.isLoading && !transfersQ.isError && !(transfersQ.data?.length) && <EmptyState className="border-0 py-10" title={t("inventory.transfers.noTransfers")} description={t("inventory.transfers.noTransfersHelp")} icon={<ArrowRightLeft size={28} className="text-slate-400" />} action={isOnline && locations.length >= 2 ? <Button onClick={() => setTransferOpen(true)}><Plus size={14} /> {t("inventory.transfers.newTransfer")}</Button> : undefined} />}
+          {!transfersQ.isLoading && !transfersQ.isError && !(transfersQ.data?.length) && <EmptyState className="border-0 py-10" title={t("inventory.transfers.noTransfers")} description={t("inventory.transfers.noTransfersHelp")} icon={<ArrowRightLeft size={28} className="text-ink-icon" />} action={isOnline && locations.length >= 2 ? <Button onClick={() => setTransferOpen(true)}><Plus size={14} /> {t("inventory.transfers.newTransfer")}</Button> : undefined} />}
         </div>
       </section>
       <Dialog open={transferOpen} onOpenChange={(open) => { setTransferOpen(open); if (!open && !transferMutation.isPending) resetTransfer(); }}>
@@ -589,8 +589,8 @@ export default function StockTransfersPage() {
           <DialogHeader><DialogTitle>{t("inventory.transfers.dialogTitle")}</DialogTitle><DialogDescription>{t("inventory.transfers.dialogHelp")}</DialogDescription></DialogHeader>
           <div className="space-y-5 py-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-2"><Label htmlFor="transfer-from">{t("inventory.transfers.from")}</Label><Select value={fromId} onValueChange={(value) => { setFromId(value); setProductId(""); setQuantity(""); setDeclaredTaxableValue(""); setDraftLines([]); if (value === toId) setToId(""); }}><SelectTrigger id="transfer-from"><SelectValue placeholder={t("inventory.transfers.sourceLocation")} /></SelectTrigger><SelectContent>{locations.map((row) => <SelectItem key={row.id} value={row.id}>{row.name}</SelectItem>)}</SelectContent></Select></div>
-              <div className="space-y-2"><Label htmlFor="transfer-to">To</Label><Select value={toId} onValueChange={(value) => { setToId(value); setProductId(""); setQuantity(""); setDeclaredTaxableValue(""); setDraftLines([]); }}><SelectTrigger id="transfer-to"><SelectValue placeholder={t("inventory.transfers.destination")} /></SelectTrigger><SelectContent>{locations.filter((row) => row.id !== fromId).map((row) => <SelectItem key={row.id} value={row.id}>{row.name}</SelectItem>)}</SelectContent></Select></div>
+              <Field className="space-y-2"><Label>{t("inventory.transfers.from")}</Label><Select value={fromId} onValueChange={(value) => { setFromId(value); setProductId(""); setQuantity(""); setDeclaredTaxableValue(""); setDraftLines([]); if (value === toId) setToId(""); }}><SelectTrigger><SelectValue placeholder={t("inventory.transfers.sourceLocation")} /></SelectTrigger><SelectContent>{locations.map((row) => <SelectItem key={row.id} value={row.id}>{row.name}</SelectItem>)}</SelectContent></Select></Field>
+              <Field className="space-y-2"><Label>To</Label><Select value={toId} onValueChange={(value) => { setToId(value); setProductId(""); setQuantity(""); setDeclaredTaxableValue(""); setDraftLines([]); }}><SelectTrigger><SelectValue placeholder={t("inventory.transfers.destination")} /></SelectTrigger><SelectContent>{locations.filter((row) => row.id !== fromId).map((row) => <SelectItem key={row.id} value={row.id}>{row.name}</SelectItem>)}</SelectContent></Select></Field>
             </div>
 
             <div className={`rounded-xl border p-4 ${treatmentTone(treatment)}`}>
@@ -600,29 +600,29 @@ export default function StockTransfersPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <button type="button" onClick={() => setFulfillmentMode("shipment")} className={`rounded-xl border p-4 text-left transition ${fulfillmentMode === "shipment" ? "border-blue-400 bg-blue-50 ring-2 ring-blue-100" : "border-slate-200 hover:border-blue-200"}`}>
                 <span className="flex items-center gap-2 text-sm font-black text-slate-900"><Truck size={17} className="text-blue-600" /> {t("inventory.transfers.modeDispatch")}</span>
-                <span className="mt-1 block text-xs leading-5 text-slate-500">{t("inventory.transfers.modeDispatchHelp")}</span>
+                <span className="mt-1 block text-xs leading-5 text-ink-muted">{t("inventory.transfers.modeDispatchHelp")}</span>
               </button>
               <button type="button" onClick={() => setFulfillmentMode("instant")} className={`rounded-xl border p-4 text-left transition ${fulfillmentMode === "instant" ? "border-blue-400 bg-blue-50 ring-2 ring-blue-100" : "border-slate-200 hover:border-blue-200"}`}>
                 <span className="flex items-center gap-2 text-sm font-black text-slate-900"><ArrowRightLeft size={17} className="text-blue-600" /> {t("inventory.transfers.modeInstant")}</span>
-                <span className="mt-1 block text-xs leading-5 text-slate-500">{t("inventory.transfers.modeInstantHelp")}</span>
+                <span className="mt-1 block text-xs leading-5 text-ink-muted">{t("inventory.transfers.modeInstantHelp")}</span>
               </button>
             </div>
 
             {fulfillmentMode === "shipment" && (
               <div className="grid gap-3 rounded-xl border border-blue-100 bg-blue-50/50 p-4 sm:grid-cols-3">
-                <div className="space-y-2"><Label htmlFor="transfer-eta">{t("inventory.transfers.expectedArrival")}</Label><Input id="transfer-eta" type="date" min={today()} value={expectedArrivalDate} onChange={(event) => setExpectedArrivalDate(event.target.value)} /></div>
-                <div className="space-y-2"><Label htmlFor="transfer-carrier">{t("inventory.transfers.carrier")}</Label><Input id="transfer-carrier" value={carrierName} onChange={(event) => setCarrierName(event.target.value)} placeholder={t("inventory.transfers.ownVehicle")} /></div>
-                <div className="space-y-2"><Label htmlFor="transfer-tracking">{t("inventory.transfers.trackingNumber")}</Label><Input id="transfer-tracking" value={trackingNumber} onChange={(event) => setTrackingNumber(event.target.value)} placeholder={t("inventory.transfers.optionalReference")} /></div>
+                <Field className="space-y-2"><Label>{t("inventory.transfers.expectedArrival")}</Label><Input type="date" min={today()} value={expectedArrivalDate} onChange={(event) => setExpectedArrivalDate(event.target.value)} /></Field>
+                <Field className="space-y-2"><Label>{t("inventory.transfers.carrier")}</Label><Input value={carrierName} onChange={(event) => setCarrierName(event.target.value)} placeholder={t("inventory.transfers.ownVehicle")} /></Field>
+                <Field className="space-y-2"><Label>{t("inventory.transfers.trackingNumber")}</Label><Input value={trackingNumber} onChange={(event) => setTrackingNumber(event.target.value)} placeholder={t("inventory.transfers.optionalReference")} /></Field>
               </div>
             )}
 
             <div className="rounded-xl border border-slate-200 p-4">
               <div className="mb-3 flex items-center justify-between"><div><p className="text-sm font-black text-slate-900">{t("inventory.transfers.products")}</p><p className="text-xs text-slate-500">{t("inventory.transfers.productsHelp")}</p></div><Package size={18} className="text-blue-600" /></div>
-              <div className="space-y-2"><Label htmlFor="transfer-product">{t("inventory.col.product")}</Label><Select value={productId} onValueChange={(value) => { setProductId(value); setQuantity(""); setDeclaredTaxableValue(""); }} disabled={!fromId}><SelectTrigger id="transfer-product"><SelectValue placeholder={fromId ? t("inventory.transfers.chooseProduct") : t("inventory.transfers.chooseSourceFirst")} /></SelectTrigger><SelectContent>{(sourceQ.data?.products ?? []).filter((row) => row.stockBaseQty > 0).map((row) => <SelectItem key={row.id} value={row.id}>{row.name} · {row.stockBaseQty} {row.baseUnit}{row.batchTrackingEnabled ? ` · ${t("inventory.transfers.fefoBatch")}` : ""}</SelectItem>)}</SelectContent></Select></div>
+              <Field className="space-y-2"><Label>{t("inventory.col.product")}</Label><Select value={productId} onValueChange={(value) => { setProductId(value); setQuantity(""); setDeclaredTaxableValue(""); }} disabled={!fromId}><SelectTrigger><SelectValue placeholder={fromId ? t("inventory.transfers.chooseProduct") : t("inventory.transfers.chooseSourceFirst")} /></SelectTrigger><SelectContent>{(sourceQ.data?.products ?? []).filter((row) => row.stockBaseQty > 0).map((row) => <SelectItem key={row.id} value={row.id}>{row.name} · {row.stockBaseQty} {row.baseUnit}{row.batchTrackingEnabled ? ` · ${t("inventory.transfers.fefoBatch")}` : ""}</SelectItem>)}</SelectContent></Select></Field>
 
               <div className={`mt-3 grid gap-3 ${registeredTransfer ? "sm:grid-cols-[1fr_1fr_auto]" : "sm:grid-cols-[1fr_auto]"} sm:items-end`}>
-                <div className="space-y-2"><Label htmlFor="transfer-quantity">{t("inventory.transfers.quantityIn", { unit: selectedProduct?.baseUnit || t("inventory.transfers.baseUnitFallback") })}</Label><Input id="transfer-quantity" type="number" min="0" step="any" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></div>
-                {registeredTransfer && <div className="space-y-2"><Label htmlFor="transfer-value">{t("inventory.transfers.taxableLineValue")}</Label><div className="relative"><IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} /><Input id="transfer-value" className="pl-9" type="number" min="0" step="0.01" value={declaredTaxableValue} onChange={(event) => setDeclaredTaxableValue(event.target.value)} placeholder="0.00" /></div></div>}
+                <Field className="space-y-2"><Label>{t("inventory.transfers.quantityIn", { unit: selectedProduct?.baseUnit || t("inventory.transfers.baseUnitFallback") })}</Label><Input type="number" min="0" step="any" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>
+                {registeredTransfer && <Field className="space-y-2"><Label>{t("inventory.transfers.taxableLineValue")}</Label><div className="relative"><IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" size={15} /><Input className="pl-9" type="number" min="0" step="0.01" value={declaredTaxableValue} onChange={(event) => setDeclaredTaxableValue(event.target.value)} placeholder="0.00" /></div></Field>}
                 <Button type="button" variant="outline" onClick={addDraftLine} disabled={!selectedProduct || !(Number(quantity) > 0) || !selectedHsnValid || (registeredTransfer && !(lineTaxableValue > 0))}><Plus size={15} /> {t("inventory.transfers.addLine")}</Button>
               </div>
 
@@ -641,10 +641,10 @@ export default function StockTransfersPage() {
               </div>
             </div>
 
-            {distinctSupply && <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-4"><div className="mb-3 flex items-center gap-2 text-sm font-black text-violet-900"><ReceiptText size={16} /> {t("inventory.transfers.invoiceRef")}</div><div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="transfer-document-number">{t("inventory.transfers.invoiceNumber")}</Label><Input id="transfer-document-number" maxLength={16} value={documentNumber} onChange={(event) => setDocumentNumber(event.target.value.toUpperCase().replace(/[^A-Z0-9/-]/g, "").slice(0, 16))} placeholder="INV/26-27/001" /></div><div className="space-y-2"><Label htmlFor="transfer-document-date">{t("inventory.transfers.invoiceDate")}</Label><Input id="transfer-document-date" type="date" value={documentDate} onChange={(event) => setDocumentDate(event.target.value)} /></div></div></div>}
+            {distinctSupply && <div className="rounded-xl border border-violet-200 bg-violet-50/60 p-4"><div className="mb-3 flex items-center gap-2 text-sm font-black text-violet-900"><ReceiptText size={16} /> {t("inventory.transfers.invoiceRef")}</div><div className="grid gap-3 sm:grid-cols-2"><Field className="space-y-2"><Label>{t("inventory.transfers.invoiceNumber")}</Label><Input maxLength={16} value={documentNumber} onChange={(event) => setDocumentNumber(event.target.value.toUpperCase().replace(/[^A-Z0-9/-]/g, "").slice(0, 16))} placeholder="INV/26-27/001" /></Field><Field className="space-y-2"><Label>{t("inventory.transfers.invoiceDate")}</Label><Input type="date" value={documentDate} onChange={(event) => setDocumentDate(event.target.value)} /></Field></div></div>}
 
-            <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="movement-reason">{t("inventory.transfers.movementReason")}</Label><Select value={movementReason} onValueChange={setMovementReason}><SelectTrigger id="movement-reason"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="branch_transfer">{t("inventory.transfers.reason.branch")}</SelectItem><SelectItem value="own_use">{t("inventory.transfers.reason.ownUse")}</SelectItem><SelectItem value="job_work">{t("inventory.transfers.reason.jobWork")}</SelectItem><SelectItem value="repair">{t("inventory.transfers.reason.repair")}</SelectItem><SelectItem value="other">{t("inventory.transfers.reason.other")}</SelectItem></SelectContent></Select></div><div className="space-y-2"><Label htmlFor="transfer-note">{t("inventory.transfers.noteOptional")}</Label><Input id="transfer-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder={t("inventory.transfers.reasonPlaceholder")} /></div></div>
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4"><Label htmlFor="transfer-pin">{t("inventory.transfers.ownerPinApproval")}</Label><Input id="transfer-pin" className="max-w-[180px] bg-white" inputMode="numeric" type="password" maxLength={4} value={ownerPin} onChange={(event) => setOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={t("inventory.transfers.fourDigits")} /><p className="text-[11px] leading-4 text-slate-500">{t("inventory.transfers.ownerPinHelp")}</p></div>
+            <div className="grid gap-3 sm:grid-cols-2"><Field className="space-y-2"><Label>{t("inventory.transfers.movementReason")}</Label><Select value={movementReason} onValueChange={setMovementReason}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="branch_transfer">{t("inventory.transfers.reason.branch")}</SelectItem><SelectItem value="own_use">{t("inventory.transfers.reason.ownUse")}</SelectItem><SelectItem value="job_work">{t("inventory.transfers.reason.jobWork")}</SelectItem><SelectItem value="repair">{t("inventory.transfers.reason.repair")}</SelectItem><SelectItem value="other">{t("inventory.transfers.reason.other")}</SelectItem></SelectContent></Select></Field><Field className="space-y-2"><Label>{t("inventory.transfers.noteOptional")}</Label><Input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t("inventory.transfers.reasonPlaceholder")} /></Field></div>
+            <Field className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4"><Label>{t("inventory.transfers.ownerPinApproval")}</Label><Input className="max-w-[180px] bg-white" inputMode="numeric" type="password" maxLength={4} value={ownerPin} onChange={(event) => setOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={t("inventory.transfers.fourDigits")} /><p className="text-[11px] leading-4 text-slate-500">{t("inventory.transfers.ownerPinHelp")}</p></Field>
 
             {registeredTransfer && taxableValue > 0 && <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><div className="flex items-center justify-between text-xs text-slate-600"><span>{t("inventory.transfers.taxableValue")}</span><b>{money.format(taxableValue)}</b></div><div className="mt-2 flex items-center justify-between text-xs text-slate-600"><span>{distinctSupply ? `${fromLocation?.gstStateCode === toLocation?.gstStateCode ? "CGST + SGST" : "IGST"} (${Number(selectedProduct?.gstRate || 0)}%)` : "Tax on internal movement"}</span><b>{money.format(estimatedTax)}</b></div><div className="mt-3 flex items-center justify-between border-t border-slate-200 pt-3 text-sm font-black text-slate-900"><span>{t("inventory.transfers.consignmentValue")}</span><span>{money.format(estimatedConsignment)}</span></div>{estimatedConsignment > 50000 && <p className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 p-2 text-[11px] font-semibold leading-4 text-amber-800"><TriangleAlert className="mt-0.5 shrink-0" size={13} /> {t("inventory.transfers.ewayThresholdHelp")}</p>}</div>}
           </div>
@@ -664,13 +664,13 @@ export default function StockTransfersPage() {
               {receiptTransfer?.items.filter((item) => item.remainingBaseQty > 0).map((item) => (
                 <div key={item.id} className="rounded-xl border border-slate-200 p-4">
                   <div className="flex items-start justify-between gap-3"><div><p className="text-sm font-black text-slate-900">{item.productName}</p><p className="mt-1 text-[11px] text-slate-500">{t("inventory.transfers.orderedReceived", { ordered: item.quantityBaseQty, received: item.receivedBaseQty })}<b className="text-amber-700">{t("inventory.transfers.remainingUnits", { qty: item.remainingBaseQty, unit: item.baseUnit })}</b></p></div><Button type="button" variant="ghost" size="sm" onClick={() => setReceiptQuantities((current) => ({ ...current, [item.id]: String(item.remainingBaseQty) }))}>{t("inventory.transfers.receiveAll")}</Button></div>
-                  <div className="mt-3 space-y-2"><Label htmlFor={`receipt-${item.id}`}>{t("inventory.transfers.quantityReceived", { unit: item.baseUnit })}</Label><Input id={`receipt-${item.id}`} type="number" min="0" max={item.remainingBaseQty} step="any" value={receiptQuantities[item.id] ?? ""} onChange={(event) => setReceiptQuantities((current) => ({ ...current, [item.id]: event.target.value }))} /></div>
+                  <Field className="mt-3 space-y-2"><Label>{t("inventory.transfers.quantityReceived", { unit: item.baseUnit })}</Label><Input type="number" min="0" max={item.remainingBaseQty} step="any" value={receiptQuantities[item.id] ?? ""} onChange={(event) => setReceiptQuantities((current) => ({ ...current, [item.id]: event.target.value }))} /></Field>
                   {Number(receiptQuantities[item.id]) > item.remainingBaseQty && <p className="mt-2 text-xs font-bold text-rose-700">{t("inventory.transfers.receiveTooMuch")}</p>}
                 </div>
               ))}
             </div>
-            <div className="space-y-2"><Label htmlFor="receipt-note">{t("inventory.transfers.receiptNote")}</Label><Textarea id="receipt-note" rows={2} maxLength={500} value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} placeholder={t("inventory.transfers.receiptNotePlaceholder")} /></div>
-            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4"><Label htmlFor="receipt-pin">{t("inventory.transfers.ownerPinApproval")}</Label><Input id="receipt-pin" className="max-w-[180px] bg-white" inputMode="numeric" type="password" maxLength={4} value={receiptOwnerPin} onChange={(event) => setReceiptOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={t("inventory.transfers.fourDigits")} /><p className="text-[11px] text-slate-500">{t("inventory.transfers.receiveHelp")}</p></div>
+            <Field className="space-y-2"><Label>{t("inventory.transfers.receiptNote")}</Label><Textarea rows={2} maxLength={500} value={receiptNote} onChange={(event) => setReceiptNote(event.target.value)} placeholder={t("inventory.transfers.receiptNotePlaceholder")} /></Field>
+            <Field className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4"><Label>{t("inventory.transfers.ownerPinApproval")}</Label><Input className="max-w-[180px] bg-white" inputMode="numeric" type="password" maxLength={4} value={receiptOwnerPin} onChange={(event) => setReceiptOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={t("inventory.transfers.fourDigits")} /><p className="text-[11px] text-slate-500">{t("inventory.transfers.receiveHelp")}</p></Field>
           </div>
           <DialogFooter><Button variant="outline" onClick={resetReceipt} disabled={receiveMutation.isPending}>{t("inventory.cancel")}</Button><Button onClick={() => receiveMutation.mutate()} disabled={!receiptReady || receiveMutation.isPending}><ClipboardCheck size={15} /> {receiveMutation.isPending ? t("inventory.transfers.recordingReceipt") : t("inventory.transfers.recordReceipt")}</Button></DialogFooter>
         </DialogContent>
@@ -681,8 +681,8 @@ export default function StockTransfersPage() {
           <DialogHeader><DialogTitle>{t("inventory.transfers.cancelTitle")}</DialogTitle><DialogDescription>{cancelTransfer ? cancelTransfer.documentNumber || cancelTransfer.referenceNo : t("inventory.transfers.shipmentWord")}{t("inventory.transfers.cancelNote")}</DialogDescription></DialogHeader>
           <div className="space-y-4 py-3">
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900"><TriangleAlert className="mr-2 inline" size={15} />{t("inventory.transfers.cancelHelp")}</div>
-            <div className="space-y-2"><Label htmlFor="cancel-transfer-reason">{t("inventory.transfers.cancellationReason")}</Label><Textarea id="cancel-transfer-reason" rows={3} maxLength={500} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder={t("inventory.transfers.cancelReasonPlaceholder")} /><p className="text-right text-[11px] text-slate-500">{cancelReason.trim().length}/500 · minimum 8 characters</p></div>
-            <div className="space-y-2"><Label htmlFor="cancel-transfer-pin">{t("inventory.transfers.ownerPin")}</Label><Input id="cancel-transfer-pin" className="max-w-[180px]" inputMode="numeric" type="password" maxLength={4} value={cancelOwnerPin} onChange={(event) => setCancelOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={t("inventory.transfers.fourDigits")} /></div>
+            <Field className="space-y-2"><Label>{t("inventory.transfers.cancellationReason")}</Label><Textarea rows={3} maxLength={500} value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder={t("inventory.transfers.cancelReasonPlaceholder")} /><p className="text-right text-[11px] text-slate-500">{cancelReason.trim().length}/500 · minimum 8 characters</p></Field>
+            <Field className="space-y-2"><Label>{t("inventory.transfers.ownerPin")}</Label><Input className="max-w-[180px]" inputMode="numeric" type="password" maxLength={4} value={cancelOwnerPin} onChange={(event) => setCancelOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={t("inventory.transfers.fourDigits")} /></Field>
           </div>
           <DialogFooter><Button variant="outline" onClick={resetCancellation} disabled={cancelMutation.isPending}>{t("inventory.transfers.keepOpen")}</Button><Button variant="destructive" onClick={() => cancelMutation.mutate()} disabled={!cancellationReady || cancelMutation.isPending}><X size={15} /> {cancelMutation.isPending ? t("inventory.transfers.cancelling") : t("inventory.transfers.cancelRemainder")}</Button></DialogFooter>
         </DialogContent>
@@ -700,37 +700,37 @@ export default function StockTransfersPage() {
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
               Artha stores this review and audit evidence. It does not verify the e-way bill portal, decide legal applicability, or submit a legal document.
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="eway-review-decision">{t("inventory.transfers.reviewDecision")}</Label>
+            <Field className="space-y-2">
+              <Label>{t("inventory.transfers.reviewDecision")}</Label>
               <Select value={reviewDecision} onValueChange={(value) => setReviewDecision(value as EWayReviewDecision)}>
-                <SelectTrigger id="eway-review-decision"><SelectValue /></SelectTrigger>
+                <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="external_reference_recorded">{t("inventory.transfers.ewayRecorded")}</SelectItem>
                   <SelectItem value="not_required_after_review">{t("inventory.transfers.ewayReviewedNotRequired")}</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
             {reviewDecision === "external_reference_recorded" && (
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="eway-review-number">{t("inventory.transfers.ewayNumber")}</Label>
-                  <Input id="eway-review-number" inputMode="numeric" maxLength={12} value={reviewEWayNumber} onChange={(event) => setReviewEWayNumber(event.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="181000609270" />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="eway-review-date">{t("inventory.transfers.ewayDate")}</Label>
-                  <Input id="eway-review-date" type="date" value={reviewEWayDate} onChange={(event) => setReviewEWayDate(event.target.value)} />
-                </div>
+                <Field className="space-y-2">
+                  <Label>{t("inventory.transfers.ewayNumber")}</Label>
+                  <Input inputMode="numeric" maxLength={12} value={reviewEWayNumber} onChange={(event) => setReviewEWayNumber(event.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="181000609270" />
+                </Field>
+                <Field className="space-y-2">
+                  <Label>{t("inventory.transfers.ewayDate")}</Label>
+                  <Input type="date" value={reviewEWayDate} onChange={(event) => setReviewEWayDate(event.target.value)} />
+                </Field>
               </div>
             )}
-            <div className="space-y-2">
-              <Label htmlFor="eway-review-reason">{t("inventory.transfers.reviewReason")}</Label>
-              <Textarea id="eway-review-reason" rows={3} maxLength={500} value={reviewReason} onChange={(event) => setReviewReason(event.target.value)} placeholder={reviewDecision === "external_reference_recorded" ? t("inventory.transfers.ewayRefPlaceholder") : t("inventory.transfers.ewayNotRequiredPlaceholder")} />
+            <Field className="space-y-2">
+              <Label>{t("inventory.transfers.reviewReason")}</Label>
+              <Textarea rows={3} maxLength={500} value={reviewReason} onChange={(event) => setReviewReason(event.target.value)} placeholder={reviewDecision === "external_reference_recorded" ? t("inventory.transfers.ewayRefPlaceholder") : t("inventory.transfers.ewayNotRequiredPlaceholder")} />
               <p className="text-right text-[11px] text-slate-500">{reviewReason.trim().length}/500 · minimum 8 characters</p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="eway-review-pin">{t("inventory.transfers.ownerPin")}</Label>
-              <Input id="eway-review-pin" inputMode="numeric" type="password" maxLength={4} value={reviewOwnerPin} onChange={(event) => setReviewOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={t("inventory.transfers.fourDigits")} />
-            </div>
+            </Field>
+            <Field className="space-y-2">
+              <Label>{t("inventory.transfers.ownerPin")}</Label>
+              <Input inputMode="numeric" type="password" maxLength={4} value={reviewOwnerPin} onChange={(event) => setReviewOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={t("inventory.transfers.fourDigits")} />
+            </Field>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={resetReview} disabled={reviewMutation.isPending}>{t("inventory.cancel")}</Button>
@@ -744,11 +744,11 @@ export default function StockTransfersPage() {
         <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
           <DialogHeader><DialogTitle>{t("inventory.transfers.addLocationTitle")}</DialogTitle><DialogDescription>{t("inventory.transfers.addLocationHelp")}</DialogDescription></DialogHeader>
           <div className="space-y-4 py-3">
-            <div className="space-y-2"><Label htmlFor="location-name">{t("inventory.transfers.locationName")}</Label><Input id="location-name" value={locationName} onChange={(event) => setLocationName(event.target.value)} placeholder={t("inventory.transfers.branchNamePlaceholder")} /></div>
-            <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="location-code">{t("inventory.transfers.code")}</Label><Input id="location-code" value={locationCode} onChange={(event) => setLocationCode(event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 16))} placeholder="IND01" /></div><div className="space-y-2"><Label htmlFor="location-city">{t("inventory.transfers.city")}</Label><Input id="location-city" value={locationCity} onChange={(event) => setLocationCity(event.target.value)} placeholder={t("inventory.transfers.cityPlaceholder")} /></div></div>
-            <div className="space-y-2"><Label htmlFor="location-address">{t("inventory.transfers.address")}</Label><Input id="location-address" value={locationAddress} onChange={(event) => setLocationAddress(event.target.value)} placeholder={t("inventory.transfers.addressPlaceholder")} /></div>
-            <div className="space-y-2"><Label htmlFor="registration-mode">{t("inventory.transfers.gstRegistration")}</Label><Select value={registrationMode} onValueChange={(value) => setRegistrationMode(value as RegistrationMode)}><SelectTrigger id="registration-mode"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="inherit">{t("inventory.transfers.useMainGstin")}</SelectItem><SelectItem value="distinct">{t("inventory.transfers.useDistinctGstin")}</SelectItem><SelectItem value="unregistered">{t("inventory.transfers.unregistered")}</SelectItem></SelectContent></Select><p className="text-[11px] leading-4 text-slate-500">{t("inventory.transfers.gstinInheritHelp")}</p></div>
-            {registrationMode === "distinct" && <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/60 p-4"><div className="space-y-2"><Label htmlFor="location-gstin">{t("inventory.transfers.gstin")}</Label><Input id="location-gstin" maxLength={15} value={locationGstin} onChange={(event) => setLocationGstin(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 15))} placeholder="29ABCDE1234F1Z5" /><p className="text-[11px] text-blue-700">{t("inventory.transfers.gstinValidationHelp")}</p></div><div className="grid gap-3 sm:grid-cols-2"><div className="space-y-2"><Label htmlFor="location-legal-name">{t("inventory.transfers.legalName")}</Label><Input id="location-legal-name" value={locationLegalName} onChange={(event) => setLocationLegalName(event.target.value)} placeholder={t("inventory.transfers.legalNamePlaceholder")} /></div><div className="space-y-2"><Label htmlFor="location-trade-name">{t("inventory.transfers.tradeName")}</Label><Input id="location-trade-name" value={locationTradeName} onChange={(event) => setLocationTradeName(event.target.value)} placeholder={t("inventory.transfers.tradeNamePlaceholder")} /></div></div></div>}
+            <Field className="space-y-2"><Label>{t("inventory.transfers.locationName")}</Label><Input value={locationName} onChange={(event) => setLocationName(event.target.value)} placeholder={t("inventory.transfers.branchNamePlaceholder")} /></Field>
+            <div className="grid gap-3 sm:grid-cols-2"><Field className="space-y-2"><Label>{t("inventory.transfers.code")}</Label><Input value={locationCode} onChange={(event) => setLocationCode(event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 16))} placeholder="IND01" /></Field><Field className="space-y-2"><Label>{t("inventory.transfers.city")}</Label><Input value={locationCity} onChange={(event) => setLocationCity(event.target.value)} placeholder={t("inventory.transfers.cityPlaceholder")} /></Field></div>
+            <Field className="space-y-2"><Label>{t("inventory.transfers.address")}</Label><Input value={locationAddress} onChange={(event) => setLocationAddress(event.target.value)} placeholder={t("inventory.transfers.addressPlaceholder")} /></Field>
+            <Field className="space-y-2"><Label>{t("inventory.transfers.gstRegistration")}</Label><Select value={registrationMode} onValueChange={(value) => setRegistrationMode(value as RegistrationMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="inherit">{t("inventory.transfers.useMainGstin")}</SelectItem><SelectItem value="distinct">{t("inventory.transfers.useDistinctGstin")}</SelectItem><SelectItem value="unregistered">{t("inventory.transfers.unregistered")}</SelectItem></SelectContent></Select><p className="text-[11px] leading-4 text-slate-500">{t("inventory.transfers.gstinInheritHelp")}</p></Field>
+            {registrationMode === "distinct" && <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/60 p-4"><Field className="space-y-2"><Label>{t("inventory.transfers.gstin")}</Label><Input maxLength={15} value={locationGstin} onChange={(event) => setLocationGstin(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 15))} placeholder="29ABCDE1234F1Z5" /><p className="text-[11px] text-blue-700">{t("inventory.transfers.gstinValidationHelp")}</p></Field><div className="grid gap-3 sm:grid-cols-2"><Field className="space-y-2"><Label>{t("inventory.transfers.legalName")}</Label><Input value={locationLegalName} onChange={(event) => setLocationLegalName(event.target.value)} placeholder={t("inventory.transfers.legalNamePlaceholder")} /></Field><Field className="space-y-2"><Label>{t("inventory.transfers.tradeName")}</Label><Input value={locationTradeName} onChange={(event) => setLocationTradeName(event.target.value)} placeholder={t("inventory.transfers.tradeNamePlaceholder")} /></Field></div></div>}
             {registrationMode === "unregistered" && <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800"><TriangleAlert className="mt-0.5 shrink-0" size={15} /> {t("inventory.transfers.registrationMismatch")}</p>}
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setLocationOpen(false)}>{t("inventory.cancel")}</Button><Button disabled={!locationReady || locationMutation.isPending} onClick={() => locationMutation.mutate()}><Plus size={15} /> {locationMutation.isPending ? t("inventory.transfers.creating") : t("inventory.transfers.createLocation")}</Button></DialogFooter>

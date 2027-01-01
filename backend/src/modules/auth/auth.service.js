@@ -13,6 +13,8 @@ import { AUDIT_MODULES, createAuditLog } from "../audit/audit.service.js";
 import { completeDeviceReplacement, createDeviceBoundLoginSession, withDeviceLifecycleTransaction } from "../devices/devices.service.js";
 import { sendPasswordResetEmail, sendVerificationEmail } from "../../lib/authEmail.js";
 import { verifyGoogleIdToken } from "./google.service.js";
+import { assertNewPasswordAllowed } from "./password-policy.js";
+import { clearEmailPause, confirmCurrentPassword, usersAcceptingPassword } from "./sign-in-throttle.js";
 import { assertBusinessTypeOffered, settingsForBusinessType } from "../shops/businessProfiles.js";
 
 const REFRESH_TOKEN_BYTES = 48;
@@ -113,6 +115,9 @@ export async function registerShop({ shopName, ownerName, city, address, mobile,
     return { ...auth, emailVerification: null };
   }
 
+  // After the replay check: a resent registration signs in to the shop it made.
+  assertNewPasswordAllowed(password, [shopName, ownerName, mobile, email, phone]);
+
   // Mobile numbers are unique per shop, not globally. The same owner/staff mobile
   // may legitimately exist in multiple shop tenants; login handles that safely.
   const passwordHash = await bcrypt.hash(password, 10);
@@ -204,13 +209,7 @@ export async function login({ mobile, email, identifier, password, shopId }, req
     orderBy: { createdAt: "asc" },
   });
 
-  if (users.length === 0) throw new AppError("Invalid credentials", 401);
-
-  const passwordMatches = await Promise.all(
-    users.map((user) => bcrypt.compare(password, user.passwordHash))
-  );
-  const matchingUsers = users.filter((_, index) => passwordMatches[index]);
-
+  const matchingUsers = await usersAcceptingPassword({ loginId, users, password, deviceId: reqMeta.deviceId });
   if (matchingUsers.length === 0) throw new AppError("Invalid credentials", 401);
 
   if (!shopId && matchingUsers.length > 1) {
@@ -362,8 +361,10 @@ export async function requestPasswordReset(input) {
 
 export async function resetPassword({ token, newPassword }, reqMeta = {}) {
   const passwordHash = await bcrypt.hash(newPassword, 10);
-  await serializableTransaction(async (tx) => {
+  const email = await serializableTransaction(async (tx) => {
     const authToken = await consumeAuthToken(token, "password_reset", tx);
+    // Inside the transaction, so a refused password leaves the emailed link usable.
+    await assertPasswordSuits(await tx.user.findUnique({ where: { id: authToken.userId } }), newPassword, tx);
     await tx.user.update({ where: { id: authToken.userId }, data: { passwordHash } });
     const revokedAt = new Date();
     const revoked = await tx.session.updateMany({
@@ -379,7 +380,9 @@ export async function resetPassword({ token, newPassword }, reqMeta = {}) {
       metadata: { sessionsRevoked: revoked.count, authTokenId: authToken.id },
       req: auditReqShim(reqMeta),
     });
+    return authToken.sentToEmail;
   });
+  await clearEmailPause(email);
   return { success: true, sessionsRevoked: true };
 }
 
@@ -591,7 +594,7 @@ export async function setPin(userId, shopId, pin, reqMeta = {}, currentPassword)
   const user = await db.user.findFirst({ where: { id: userId, shopId, disabledAt: null } });
   if (!user) throw new AppError("User not found", 404);
   if (user.role !== "owner") throw new AppError("Only owner can set a PIN", 403);
-  if (typeof currentPassword !== "string" || !currentPassword || !await bcrypt.compare(currentPassword, user.passwordHash)) {
+  if (!await confirmCurrentPassword(user, currentPassword)) {
     throw new AppError("Current login password is incorrect", 403, "OWNER_REAUTH_FAILED");
   }
 
@@ -627,17 +630,6 @@ export async function setPin(userId, shopId, pin, reqMeta = {}, currentPassword)
     throw error;
   }
   return { success: true, message: "PIN set successfully" };
-}
-
-export async function verifyPin(shopId, pin) {
-  // Find the owner for this shop
-  const owner = await db.user.findFirst({ where: { shopId, role: "owner", disabledAt: null } });
-  if (!owner) throw new AppError("Owner not found", 404);
-  if (!owner.pinHash) throw new AppError("Owner PIN not set yet", 400);
-
-  const ok = await bcrypt.compare(pin, owner.pinHash);
-  if (!ok) throw new AppError("Wrong PIN", 403);
-  return { valid: true };
 }
 
 export async function hasPin(shopId) {
@@ -766,6 +758,7 @@ export async function inviteStaff(shopId, { name, mobile, email, password, role 
       },
     });
     if (existing) throw new AppError("A user with this mobile or email already exists in your shop", 409, "STAFF_IDENTITY_EXISTS");
+    await assertPasswordSuits({ shopId, name, mobile, email: normalizedEmail }, password, tx);
 
     const created = await tx.user.create({
       data: { shopId, name, mobile, email: normalizedEmail, passwordHash, role },
@@ -813,6 +806,8 @@ export async function updateStaff(shopId, staffId, input, requestingUserId, reqM
       });
       if (duplicate) throw new AppError("A user with this mobile or email already exists in your shop", 409, "STAFF_IDENTITY_EXISTS");
     }
+
+    if (passwordChanged) await assertPasswordSuits({ ...current, ...data }, input.password, tx);
 
     const changed = await tx.user.update({ where: { id: staffId }, data });
     if (passwordChanged) {
@@ -905,8 +900,8 @@ export async function changePassword(userId, shopId, { currentPassword, newPassw
   const user = await db.user.findFirst({ where: { id: userId, shopId, disabledAt: null } });
   if (!user) throw new AppError("User not found", 404);
 
-  const ok = await bcrypt.compare(currentPassword, user.passwordHash);
-  if (!ok) throw new AppError("Current password is incorrect", 401);
+  if (!await confirmCurrentPassword(user, currentPassword)) throw new AppError("Current password is incorrect", 401);
+  await assertPasswordSuits(user, newPassword);
 
   const passwordHash = await bcrypt.hash(newPassword, 10);
   await serializableTransaction(async (tx) => {
@@ -929,6 +924,12 @@ export async function changePassword(userId, shopId, { currentPassword, newPassw
 }
 
 // ── Helpers ─────────────────────────────────────────────────
+
+/** Refuse a new password that is common, or built from this person's or shop's own details. */
+async function assertPasswordSuits(user, password, client = db) {
+  const shop = await client.shop.findUnique({ where: { id: user.shopId }, select: { name: true, ownerName: true, phone: true } });
+  assertNewPasswordAllowed(password, [user.name, user.mobile, user.email, shop?.name, shop?.ownerName, shop?.phone]);
+}
 
 async function issueAuthResponse(user, shop, reqMeta = {}) {
   // §2 requires a duration on every event. Sign-in cost is also a real support

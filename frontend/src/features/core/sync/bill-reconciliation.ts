@@ -928,17 +928,11 @@ async function reconcileSaleMovements(
   }
 }
 
-export async function reconcileSyncedBillFromPush(
-  event: PendingSyncEvent,
-  result: SyncPushEventResult,
-): Promise<boolean> {
-  if (event.operation_type !== "CREATE_BILL") return false;
-  await dexieDB.open();
-
+function prepareReceipt(event: PendingSyncEvent, result: SyncPushEventResult) {
   const serverBill = getServerEntityFromPushResult(result);
   const serverBillId = getServerBillId(result, serverBill);
   const localBillId = getLocalBillId(event, result, serverBill);
-  if (!serverBillId) return false;
+  if (!serverBillId) return null;
 
   const serverItems = getArrayFrom(serverBill, [
     "items",
@@ -951,6 +945,78 @@ export async function reconcileSyncedBillFromPush(
     "bill_payments",
   ]);
 
+  return async () => {
+    const localBill = await dexieDB.bills.get(localBillId);
+    const existingServerBill =
+      (await dexieDB.bills.get(serverBillId)) ??
+      (await dexieDB.bills
+        .where("server_id")
+        .equals(serverBillId)
+        .first()
+        .catch(() => undefined));
+    const syncedBill = normalizeSyncedBill(
+      localBill,
+      existingServerBill,
+      serverBill,
+      localBillId,
+      serverBillId,
+    );
+
+    await putIdMapping("bill", localBillId, serverBillId);
+    await dexieDB.bills.put(syncedBill as never);
+    if (localBill && localBillId !== serverBillId) {
+      await dexieDB.bills.put(
+        tombstoneMergedRow(localBill, serverBillId) as never,
+      );
+    }
+
+    await reconcileChildRows(
+      "bill_items",
+      localBillId,
+      serverBillId,
+      serverItems,
+      "bill_item",
+    );
+    const protectUdhar = shouldProtectLocalUdhar(localBill, serverBill, serverPayments);
+    await reconcileChildRows(
+      "payments",
+      localBillId,
+      serverBillId,
+      protectUdhar ? [] : serverPayments,
+      "payment",
+    );
+    await reconcileLedgerRows(localBillId, serverBillId, serverBill, result);
+    await reconcileSaleMovements(localBillId, serverBillId);
+  };
+}
+
+export async function reconcileSyncedBillFromPush(
+  event: PendingSyncEvent,
+  result: SyncPushEventResult,
+): Promise<boolean> {
+  const exchange = event.operation_type === "CREATE_EXCHANGE";
+  if (!exchange && event.operation_type !== "CREATE_BILL") return false;
+
+  // A mapping or a single receipt cannot acknowledge both sides of an exchange.
+  const writes: ReturnType<typeof prepareReceipt>[] = [];
+  if (exchange) {
+    const replacement = event.payload.replacement;
+    const refund = result.result?.bill;
+    const debit = result.result?.replacement;
+    const sale = isRecord(debit) && isRecord(debit.bill) ? debit.bill : null;
+    if (!isRecord(replacement) || !isRecord(refund) || !sale
+      || !getStringFrom(refund, ["id"]) || !getStringFrom(sale, ["id"]) || refund.id === sale.id
+      || refund.billType !== "sales_return" || sale.billType !== "normal_sale"
+      || refund.clientBillId !== event.entity_id || refund.clientBillId !== event.payload.localBillId
+      || typeof replacement.localBillId !== "string" || replacement.localBillId === event.entity_id
+      || sale.clientBillId !== replacement.localBillId) return false;
+    writes.push(prepareReceipt(event, { bill: refund }));
+    writes.push(prepareReceipt({ ...event, entity_id: replacement.localBillId, payload: replacement }, { bill: sale }));
+  } else {
+    writes.push(prepareReceipt(event, result));
+  }
+  if (writes.some(write => !write)) return false;
+  await dexieDB.open();
   await dexieDB.transaction(
     "rw",
     [
@@ -962,47 +1028,7 @@ export async function reconcileSyncedBillFromPush(
       dexieDB.id_mappings,
     ],
     async () => {
-      const localBill = await dexieDB.bills.get(localBillId);
-      const existingServerBill =
-        (await dexieDB.bills.get(serverBillId)) ??
-        (await dexieDB.bills
-          .where("server_id")
-          .equals(serverBillId)
-          .first()
-          .catch(() => undefined));
-      const syncedBill = normalizeSyncedBill(
-        localBill,
-        existingServerBill,
-        serverBill,
-        localBillId,
-        serverBillId,
-      );
-
-      await putIdMapping("bill", localBillId, serverBillId);
-      await dexieDB.bills.put(syncedBill as never);
-      if (localBill && localBillId !== serverBillId) {
-        await dexieDB.bills.put(
-          tombstoneMergedRow(localBill, serverBillId) as never,
-        );
-      }
-
-      await reconcileChildRows(
-        "bill_items",
-        localBillId,
-        serverBillId,
-        serverItems,
-        "bill_item",
-      );
-      const protectUdhar = shouldProtectLocalUdhar(localBill, serverBill, serverPayments);
-      await reconcileChildRows(
-        "payments",
-        localBillId,
-        serverBillId,
-        protectUdhar ? [] : serverPayments,
-        "payment",
-      );
-      await reconcileLedgerRows(localBillId, serverBillId, serverBill, result);
-      await reconcileSaleMovements(localBillId, serverBillId);
+      for (const write of writes) await write!();
     },
   );
 
@@ -1116,14 +1142,16 @@ export function dedupeBillsForDisplay<T extends object>(
     );
   });
   const seen = new Set<string>();
-  const seenSyncedContentSignatures = new Set<string>();
+  // A matching basket narrows the search. It cannot prove that a sale is
+  // an echo because it omits scope, mobile and the paid/credit split.
+  const syncedBySignature = new Map<string, MutableRow[]>();
+  const syncedWithoutSignature: MutableRow[] = [];
   const picked: Array<T & { isSynced: boolean; is_synced: boolean }> = [];
   for (const bill of sorted) {
     const record = bill as Record<string, unknown>;
     const keys = billIdentityKeys(record);
     if (keys.some((key) => seen.has(key))) continue;
 
-    const contentSignature = billContentSignature(record);
     const synced = isBillSynced(record);
     // The content/time heuristic is a LEGACY-ONLY fallback. A pending bill that
     // carries a durable client identity was already collapsed against its synced
@@ -1132,15 +1160,26 @@ export function dedupeBillsForDisplay<T extends object>(
     // bill that merely shares a total/time bucket (e.g. the same item sold twice
     // in five minutes). Only bills lacking a clientBillId/idempotencyKey fall back.
     const legacyFallback = !hasDurableClientIdentity(record);
-    if (!synced && legacyFallback && contentSignature && seenSyncedContentSignatures.has(contentSignature)) {
-      continue;
-    }
-    if (!synced && legacyFallback && picked.some((pickedBill) => isLikelySyncedCopyOfPendingBill(record, pickedBill as Record<string, unknown>))) {
-      continue;
+    if (synced) {
+      const signature = billContentSignature(record);
+      if (signature) {
+        const bucket = syncedBySignature.get(signature);
+        if (bucket) bucket.push(record);
+        else syncedBySignature.set(signature, [record]);
+      } else {
+        syncedWithoutSignature.push(record);
+      }
+    } else if (legacyFallback) {
+      const signature = billContentSignature(record);
+      const matches = (candidate: T | MutableRow) =>
+        isLikelySyncedCopyOfPendingBill(record, candidate as MutableRow);
+      // When either side lacks items the legacy time-based fallback still applies.
+      if (signature
+        ? syncedBySignature.get(signature)?.some(matches) || syncedWithoutSignature.some(matches)
+        : picked.some(matches)) continue;
     }
 
     keys.forEach((key) => seen.add(key));
-    if (synced && contentSignature) seenSyncedContentSignatures.add(contentSignature);
     picked.push(bill);
   }
   return picked.sort((a, b) => {

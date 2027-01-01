@@ -6,6 +6,7 @@ import { parseOrThrow, readNumber, roundMoney } from "@/lib/offline/actions/util
 import { ownerPinRequiredActionSchema } from "@/lib/validation";
 import { createBillLocalFirst } from "@/features/core/billing/local-actions";
 import { cancelBillWithOwnerPinLocalFirst } from "@/features/core/bills/local-actions";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import { computeGstBreakdown } from "@/lib/gst";
 
 /**
@@ -185,6 +186,9 @@ export async function editFinalizedBillLocalFirst({
   if ((replacement.items ?? []).some((item) => item.trackedUnitId) || (Array.isArray(original.items) && original.items.some((item) => item.trackedUnitId))) {
     throw new Error("Cancel this serial-linked bill first, then create its replacement in Billing so the serial can be selected again.");
   }
+  // Before the replacement exists, not when the original is cancelled below: a
+  // refusal there would leave the shop with both bills active.
+  await assertOwnerPinBeforeLocalChange(ownerPin);
   const created = await createBillLocalFirst(replacement);
   const cancelled = await cancelBillWithOwnerPinLocalFirst(
     str(original.id) || originalBillId,

@@ -59,3 +59,21 @@ export function subscribeToBusinessType(notify: () => void) {
 export function useBusinessTypeKey(): BusinessType {
   return useSyncExternalStore(subscribeToBusinessType, getStoredBusinessType, getStoredBusinessType);
 }
+
+// Match businessTypeFromSettings on the server. A different shop's last
+// display preference is never evidence of the signed-in shop's trade.
+export function profileBusinessType(raw?: string | null): BusinessType | undefined {
+  try {
+    const settings = JSON.parse(raw || "{}");
+    const canonical = settings?.businessProfile?.businessType;
+    const legacy = settings?.storeProfile?.businessTypeKey;
+    if (isBusinessType(canonical)) return canonical;
+    if (isBusinessType(legacy)) return legacy;
+  } catch { /* A damaged profile must not block sign-in. */ }
+  return undefined;
+}
+
+export function applySessionBusinessType(raw?: string | null) {
+  const next = profileBusinessType(raw) ?? "kirana";
+  if (next !== currentType) saveBusinessType(next);
+}

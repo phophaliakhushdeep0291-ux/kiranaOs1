@@ -209,7 +209,7 @@ export default function PrescriptionsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef2f8] px-5 py-3.5">
             <div>
               <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">Prescription register</h3>
-              <p className="mt-0.5 text-[11.5px] text-[#64748b]">
+              <p className="mt-0.5 text-[11.5px] text-ink-muted">
                 {summary
                   ? `${summary.regulatedThisMonth} Schedule H/H1/X ${summary.regulatedThisMonth === 1 ? "entry" : "entries"} this month, out of ${summary.thisMonth} recorded.`
                   : "Every Schedule H, H1 and X sale, as an inspection would read it."}
@@ -250,10 +250,10 @@ export default function PrescriptionsPage() {
               {SCHEDULES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
             </select>
             <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-[280px]">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
               <Input
                 className="h-11 lg:mouse:h-9 pl-8"
-                placeholder="Patient, doctor, entry no."
+                aria-label={t("billing.summary.shortcutSearch")} placeholder="Patient, doctor, entry no."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -261,14 +261,14 @@ export default function PrescriptionsPage() {
           </div>
 
           {listQ.isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[#64748b]"><Loader2 size={16} className="animate-spin" /> Loading…</div>
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-muted"><Loader2 size={16} className="animate-spin" /> Loading…</div>
           ) : listQ.isError ? (
             <div className="py-12 text-center text-[13px] text-rose-600">Couldn't load the register. Check your connection.</div>
           ) : rows.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Stethoscope size={22} /></span>
               <p className="text-[13px] font-bold text-[var(--brand-ink)]">{all.length === 0 ? "The register is empty" : "Nothing matches this filter"}</p>
-              <p className="max-w-[400px] text-[12px] text-[#64748b]">
+              <p className="max-w-[400px] text-[12px] text-ink-muted">
                 {all.length === 0
                   ? "Record a prescription each time you dispense a Schedule H, H1 or X medicine — the doctor, the patient, and what went out."
                   : "Try another status, another schedule, or clear the search."}
@@ -277,7 +277,7 @@ export default function PrescriptionsPage() {
           ) : (
             <div className="app-table-scroll overflow-x-auto">
               <table className="trade-mobile-table w-full text-[13px]">
-                <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+                <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                   <tr>
                     <th className="px-5 py-2.5 text-left font-bold">Patient</th>
                     <th className="px-5 py-2.5 text-left font-bold">Prescribed by</th>
@@ -305,8 +305,8 @@ export default function PrescriptionsPage() {
                         </td>
                         <td data-label="Prescribed by" className="px-5 py-3 align-top">
                           <p className="font-semibold text-[var(--brand-ink)]">{entry.doctorName}</p>
-                          {entry.doctorRegNo && <p className="mt-0.5 text-[11px] text-[#8492ac]">Reg. {entry.doctorRegNo}</p>}
-                          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[#8492ac]">
+                          {entry.doctorRegNo && <p className="mt-0.5 text-[11px] text-ink-muted">Reg. {entry.doctorRegNo}</p>}
+                          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink-muted">
                             <CalendarClock size={11} /> {fmtDay(entry.prescribedOnKey)}
                           </p>
                         </td>
@@ -316,7 +316,7 @@ export default function PrescriptionsPage() {
                               <li key={item.id ?? idx} className="text-[12px] text-[#344668]">
                                 <span className="font-semibold">{item.qty}</span> × {item.name}
                                 {item.strength ? ` ${item.strength}` : ""}
-                                {item.dosage && <span className="text-[#8492ac]"> · {item.dosage}</span>}
+                                {item.dosage && <span className="text-ink-muted"> · {item.dosage}</span>}
                               </li>
                             ))}
                           </ul>
@@ -422,12 +422,12 @@ function Kpi({ icon, label, value, tone }: {
   const ring =
     tone === "blue" ? "bg-[var(--brand-soft)] text-[var(--brand)]"
       : tone === "violet" ? "bg-violet-50 text-violet-600"
-        : tone === "rose" ? "bg-rose-50 text-rose-600"
-          : "bg-emerald-50 text-emerald-600";
+        : tone === "rose" ? "bg-rose-50 text-danger-ink"
+          : "bg-emerald-50 text-success-ink";
   return (
     <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] font-semibold text-[#64748b]">{label}</p>
+        <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
         <span className={`grid h-11 w-11 place-items-center lg:mouse:h-8 lg:mouse:w-8 rounded-[9px] ${ring}`}>{icon}</span>
       </div>
       <p className="mt-1.5 truncate font-display text-[24px] font-black leading-none text-[var(--brand-ink)]">{value}</p>

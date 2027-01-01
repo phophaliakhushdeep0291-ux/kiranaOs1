@@ -19,7 +19,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OwnerPinModal } from "@/components/security/OwnerPinModal";
 import { UpgradePrompt, useFeature } from "@/features/core/subscription";
@@ -38,6 +37,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { ApiClientError } from "@/lib/api/http";
 import { cn } from "@/lib/utils";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 type FilterStatus = "all" | "unmatched" | "partial" | "matched" | "ignored";
 type AccountFilter = "all" | "bank" | "upi";
@@ -114,6 +114,7 @@ function approvalCopy(approval: Approval | null) {
 }
 
 export function BankReconciliationPanel({ from, to }: { from: string; to: string }) {
+  const { t } = useAppLanguage();
   const feature = useFeature("csv_import_export");
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -300,7 +301,7 @@ export function BankReconciliationPanel({ from, to }: { from: string; to: string
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[9px] bg-[#eaf2ff] text-[var(--brand)]"><Landmark size={19} /></span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-black text-[var(--brand-ink)]">Bank & UPI reconciliation</h2><span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-extrabold text-emerald-800">Owner-confirmed only</span></div>
-              <p className="mt-1 text-[11px] leading-5 text-[#66758f]">Import statement evidence, inspect deterministic candidates, and explicitly link recorded ledger impacts. Suggestions never post a match.</p>
+              <p className="mt-1 text-[11px] leading-5 text-ink-muted">Import statement evidence, inspect deterministic candidates, and explicitly link recorded ledger impacts. Suggestions never post a match.</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -332,7 +333,7 @@ export function BankReconciliationPanel({ from, to }: { from: string; to: string
             <Button className="h-9 rounded-[7px] text-xs font-bold" onClick={requestImport} disabled={!csvFile || busy}><UploadCloud size={14} />Review import</Button>
           </div>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px]">
-            <p className={fileError ? "font-semibold text-red-700" : "text-[#6c7a92]"}>{fileError ?? (csvFile ? `${csvFile.name} · ${(csvFile.size / 1024).toFixed(1)} KB ready for strict validation` : "Accepted dates: YYYY-MM-DD or DD/MM/YYYY · exact two-decimal money · maximum 5,000 rows")}</p>
+            <p className={fileError ? "font-semibold text-red-700" : "text-ink-muted"}>{fileError ?? (csvFile ? `${csvFile.name} · ${(csvFile.size / 1024).toFixed(1)} KB ready for strict validation` : "Accepted dates: YYYY-MM-DD or DD/MM/YYYY · exact two-decimal money · maximum 5,000 rows")}</p>
             <a className="font-bold text-[var(--brand)] hover:underline" download="artha-bank-statement-template.csv" href={"data:text/csv;charset=utf-8," + encodeURIComponent("Date,Description,Reference,Debit,Credit,Balance\n2026-07-01,Customer settlement,UTR123,,1000.00,1000.00")}>Download template</a>
           </div>
           {lastImport ? <div className="mt-3 flex items-start gap-2 rounded-[8px] border border-emerald-200 bg-emerald-50 p-3 text-[11px] text-emerald-900"><FileCheck2 size={15} className="mt-0.5 shrink-0" /><p><strong>{lastImport.idempotentReplay ? "Exact replay detected." : `${lastImport.importedCount} rows imported.`}</strong> {lastImport.duplicateCount} duplicate row{lastImport.duplicateCount === 1 ? "" : "s"} skipped from {lastImport.fileName}. No partial row import was accepted.</p></div> : null}
@@ -361,7 +362,7 @@ export function BankReconciliationPanel({ from, to }: { from: string; to: string
                   <button key={value} type="button" onClick={() => { setStatus(value); setOffset(0); }} className={cn("shrink-0 rounded-[6px] px-3 py-1.5 text-[10px] font-extrabold capitalize transition-colors", status === value ? "bg-[var(--brand)] text-white" : "bg-[#f1f4f9] text-[#52617c] hover:bg-[#e7edf7]")}>{value}</button>
                 ))}
               </div>
-              <select value={accountFilter} onChange={(event) => { setAccountFilter(event.target.value as AccountFilter); setOffset(0); }} className="h-8 rounded-[6px] border border-[#dbe3ee] bg-white px-2 text-[10px] font-bold text-[#425472]">
+              <select aria-label={t("inventory.page.paymentMode")} value={accountFilter} onChange={(event) => { setAccountFilter(event.target.value as AccountFilter); setOffset(0); }} className="h-8 rounded-[6px] border border-[#dbe3ee] bg-white px-2 text-[10px] font-bold text-[#425472]">
                 <option value="all">All accounts</option>
                 <option value="bank">Bank / card</option>
                 <option value="upi">UPI clearing</option>
@@ -384,12 +385,12 @@ export function BankReconciliationPanel({ from, to }: { from: string; to: string
                 onRestore={() => setApproval({ kind: "restore", transaction })}
               />
             )) : (
-              <div className="rounded-[9px] border border-dashed border-[#cfdae9] bg-white p-8 text-center"><CheckCircle2 className="mx-auto text-emerald-600" size={24} /><p className="mt-2 text-sm font-black text-[#1c3157]">No statement rows in this filter</p><p className="mt-1 text-[11px] text-[#718099]">Import a CSV or choose another status, account, or date range.</p></div>
+              <div className="rounded-[9px] border border-dashed border-[#cfdae9] bg-white p-8 text-center"><CheckCircle2 className="mx-auto text-emerald-600" size={24} /><p className="mt-2 text-sm font-black text-[#1c3157]">No statement rows in this filter</p><p className="mt-1 text-[11px] text-ink-muted">Import a CSV or choose another status, account, or date range.</p></div>
             )}
           </section>
 
           <footer className="flex flex-col gap-3 border-t border-[#e7edf5] p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-            <p className="text-[10px] text-[#6c7a92]">Showing {report.pagination.total ? report.pagination.offset + 1 : 0}–{Math.min(report.pagination.offset + report.transactions.length, report.pagination.total)} of {report.pagination.total} · {report.calculationVersion}</p>
+            <p className="text-[10px] text-ink-muted">Showing {report.pagination.total ? report.pagination.offset + 1 : 0}–{Math.min(report.pagination.offset + report.transactions.length, report.pagination.total)} of {report.pagination.total} · {report.calculationVersion}</p>
             <div className="flex items-center gap-2"><Button variant="outline" size="sm" className="h-8 text-[10px]" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}><ChevronLeft size={13} />Previous</Button><Button variant="outline" size="sm" className="h-8 text-[10px]" disabled={!report.pagination.hasMore} onClick={() => setOffset(offset + PAGE_SIZE)}>Next<ChevronRight size={13} /></Button></div>
           </footer>
 
@@ -444,7 +445,7 @@ function TransactionCard({
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-2.5">
               <span className={cn("mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-[7px]", transaction.direction === "credit" ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700")}>{transaction.direction === "credit" ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}</span>
-              <div className="min-w-0"><p className="truncate text-xs font-black text-[var(--brand-ink)]">{transaction.description}</p><p className="mt-1 truncate text-[10px] text-[#718099]">{transaction.reference || "No statement reference"} · {dateLabel(transaction.transactionDate)}</p></div>
+              <div className="min-w-0"><p className="truncate text-xs font-black text-[var(--brand-ink)]">{transaction.description}</p><p className="mt-1 truncate text-[10px] text-ink-muted">{transaction.reference || "No statement reference"} · {dateLabel(transaction.transactionDate)}</p></div>
             </div>
             <span className={cn("shrink-0 rounded-full border px-2 py-1 text-[9px] font-extrabold capitalize", statusTone(transaction.matchStatus))}>{transaction.matchStatus}</span>
           </div>
@@ -452,7 +453,7 @@ function TransactionCard({
             <MiniValue label={transaction.direction === "credit" ? "Money in" : "Money out"} value={money(transaction.amount.amount)} />
             <MiniValue label="Remaining" value={money(transaction.remainingAmount.amount)} alert={transaction.remainingAmount.paise > 0 && transaction.matchStatus !== "ignored"} />
           </div>
-          <p className="mt-2 truncate text-[9px] font-semibold uppercase tracking-wide text-[#8a96aa]">{transaction.import.accountName}{transaction.import.accountLast4 ? ` · •••• ${transaction.import.accountLast4}` : ""} · row {transaction.rowNumber}</p>
+          <p className="mt-2 truncate text-[9px] font-semibold uppercase tracking-wide text-ink-muted">{transaction.import.accountName}{transaction.import.accountLast4 ? ` · •••• ${transaction.import.accountLast4}` : ""} · row {transaction.rowNumber}</p>
           {transaction.allocations.length ? (
             <div className="mt-3 rounded-[7px] border border-emerald-200 bg-emerald-50/70 p-2.5">
               <div className="flex items-center justify-between gap-2"><p className="text-[10px] font-black text-emerald-900">{transaction.allocations.length} active ledger link{transaction.allocations.length === 1 ? "" : "s"}</p><button type="button" onClick={onUnmatch} className="inline-flex items-center gap-1 text-[9px] font-extrabold text-rose-700 hover:underline"><Unlink2 size={11} />Reverse</button></div>
@@ -466,12 +467,12 @@ function TransactionCard({
 
         <div className="min-w-0 rounded-[8px] border border-[#e4eaf3] bg-[#fbfcfe] p-3">
           {transaction.matchStatus === "ignored" ? (
-            <div className="flex h-full min-h-24 items-center justify-center text-center"><div><p className="text-[11px] font-black text-[#53627b]">Excluded with owner reason</p><p className="mt-1 text-[10px] leading-4 text-[#7b879b]">{transaction.ignoredReason}</p></div></div>
+            <div className="flex h-full min-h-24 items-center justify-center text-center"><div><p className="text-[11px] font-black text-[#53627b]">Excluded with owner reason</p><p className="mt-1 text-[10px] leading-4 text-ink-muted">{transaction.ignoredReason}</p></div></div>
           ) : transaction.remainingAmount.paise === 0 ? (
             <div className="flex h-full min-h-24 items-center justify-center text-center"><div><CheckCircle2 className="mx-auto text-emerald-600" size={20} /><p className="mt-2 text-[11px] font-black text-emerald-900">Fully reconciled</p><p className="mt-1 text-[10px] text-emerald-700">Owner-confirmed links equal the statement amount.</p></div></div>
           ) : (
             <>
-              <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-wide text-[#52617c]">Recorded ledger candidates</p><p className="mt-1 text-[9px] leading-4 text-[#7b879b]">Suggestions: exact amount + direction within ±3 days · manual options up to ±30 days</p></div>{top ? <span className={cn("rounded-full px-2 py-1 text-[9px] font-extrabold", top.ambiguous ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-800")}>{top.ambiguous ? "Ambiguous tie" : "Exact candidate"}</span> : null}</div>
+              <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-black uppercase tracking-wide text-[#52617c]">Recorded ledger candidates</p><p className="mt-1 text-[9px] leading-4 text-ink-muted">Suggestions: exact amount + direction within ±3 days · manual options up to ±30 days</p></div>{top ? <span className={cn("rounded-full px-2 py-1 text-[9px] font-extrabold", top.ambiguous ? "bg-amber-100 text-amber-900" : "bg-blue-100 text-blue-800")}>{top.ambiguous ? "Ambiguous tie" : "Exact candidate"}</span> : null}</div>
               {top ? (
                 <div className="mt-2 flex flex-col gap-2 rounded-[7px] border border-blue-200 bg-blue-50/70 p-2.5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0"><p className="truncate text-[10px] font-black text-blue-950">{top.entryType} · {money(top.amount.amount)}</p><p className="mt-0.5 truncate text-[9px] text-blue-800">{top.referenceMatched ? "Reference + amount + direction + date evidence" : "Amount + direction + date evidence"} · {top.dateDeltaDays}d gap</p></div>
@@ -482,12 +483,12 @@ function TransactionCard({
                 {transaction.allocationOptions.slice(0, 6).map((candidate) => (
                   <label key={candidate.ledgerRowId} className="flex cursor-pointer items-center gap-2 rounded-[6px] border border-[#e2e8f1] bg-white p-2 hover:border-blue-300">
                     <Checkbox checked={selected.includes(candidate.ledgerRowId)} onCheckedChange={(checked) => onToggle(candidate.ledgerRowId, checked === true)} aria-label={`Select ${candidate.entryType} ${money(candidate.amount.amount)}`} />
-                    <span className="min-w-0 flex-1"><span className="block truncate text-[10px] font-bold text-[#24385f]">{candidate.entryType} · {candidate.sourceId}</span><span className="block truncate text-[9px] text-[#7b879b]">{dateLabel(candidate.businessDate)} · {candidate.dateDeltaDays}d gap · {candidate.confidence.replaceAll("_", " ")}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate text-[10px] font-bold text-[#24385f]">{candidate.entryType} · {candidate.sourceId}</span><span className="block truncate text-[9px] text-ink-muted">{dateLabel(candidate.businessDate)} · {candidate.dateDeltaDays}d gap · {candidate.confidence.replaceAll("_", " ")}</span></span>
                     <strong className="shrink-0 text-[10px] text-[var(--brand-ink)]">{money(candidate.amount.amount)}</strong>
                   </label>
                 ))}
-                {!transaction.allocationOptions.length ? <div className="rounded-[7px] border border-dashed border-[#ccd7e6] p-3 text-center text-[10px] leading-4 text-[#718099]">No direct recorded bank/UPI impact matches this direction and date window. Record the missing ledger event or review it manually; the app will not invent a match.</div> : null}
-                {transaction.allocationOptions.length > 6 ? <p className="text-[9px] text-[#7b879b]">Showing the first 6 of {transaction.allocationOptions.length} deterministic options. Narrow the date range for a smaller evidence set.</p> : null}
+                {!transaction.allocationOptions.length ? <div className="rounded-[7px] border border-dashed border-[#ccd7e6] p-3 text-center text-[10px] leading-4 text-ink-muted">No direct recorded bank/UPI impact matches this direction and date window. Record the missing ledger event or review it manually; the app will not invent a match.</div> : null}
+                {transaction.allocationOptions.length > 6 ? <p className="text-[9px] text-ink-muted">Showing the first 6 of {transaction.allocationOptions.length} deterministic options. Narrow the date range for a smaller evidence set.</p> : null}
               </div>
               {selected.length ? <div className="mt-2 flex items-center justify-between gap-2 border-t border-[#e4eaf3] pt-2"><p className="text-[9px] font-semibold text-[#63728b]">{selected.length} selected · {money(selectedTotal)}</p><Button size="sm" className="h-7 rounded-[6px] text-[9px]" onClick={onMatchSelected}>Review allocation</Button></div> : null}
             </>
@@ -499,13 +500,13 @@ function TransactionCard({
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="min-w-0"><Label className="text-[9px] font-bold uppercase tracking-wide text-[#6e7c94]">{label}</Label><div className="mt-1">{children}</div></div>;
+  return <label className="block min-w-0"><span className="text-[9px] font-bold uppercase leading-none tracking-wide text-ink-muted">{label}</span><div className="mt-1">{children}</div></label>;
 }
 
 function SummaryStat({ label, value, detail, alert, good }: { label: string; value: string; detail: string; alert?: boolean; good?: boolean }) {
-  return <div className="min-w-0 bg-white p-3"><p className="truncate text-[9px] font-bold uppercase tracking-wide text-[#74819a]">{label}</p><p className={cn("mt-1 truncate text-base font-black", alert ? "text-amber-700" : good ? "text-emerald-700" : "text-[var(--brand-ink)]")}>{value}</p><p className="mt-0.5 truncate text-[10px] text-[#7b89a0]">{detail}</p></div>;
+  return <div className="min-w-0 bg-white p-3"><p className="truncate text-[9px] font-bold uppercase tracking-wide text-ink-muted">{label}</p><p className={cn("mt-1 truncate text-base font-black", alert ? "text-amber-700" : good ? "text-emerald-700" : "text-[var(--brand-ink)]")}>{value}</p><p className="mt-0.5 truncate text-[10px] text-ink-muted">{detail}</p></div>;
 }
 
 function MiniValue({ label, value, alert }: { label: string; value: string; alert?: boolean }) {
-  return <div className="rounded-[6px] bg-[#f4f7fb] p-2"><p className="text-[9px] text-[#74819a]">{label}</p><p className={cn("mt-0.5 truncate text-xs font-black", alert ? "text-amber-700" : "text-[var(--brand-ink)]")}>{value}</p></div>;
+  return <div className="rounded-[6px] bg-[#f4f7fb] p-2"><p className="text-[9px] text-ink-muted">{label}</p><p className={cn("mt-0.5 truncate text-xs font-black", alert ? "text-amber-700" : "text-[var(--brand-ink)]")}>{value}</p></div>;
 }

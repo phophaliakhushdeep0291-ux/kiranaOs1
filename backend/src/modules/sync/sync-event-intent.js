@@ -161,6 +161,30 @@ function createReturnIntent(event) {
   };
 }
 
+/**
+ * An exchange is a return and the sale that replaces it, so both are read as such. Which line
+ * comes back is the till's choice here: the server takes the one that is named.
+ */
+function createExchangeIntent(event) {
+  const payload = getEventPayload(event);
+  const { replacement } = payload;
+  const [back, sale] = [createReturnIntent({ payload }), isRecord(replacement) ? createBillIntent({ payload: replacement }) : null];
+  if (!back || !sale) return null;
+  return {
+    fields: {
+      refund: [back.fields, paise(payload.refundAmount), text(payload.idempotencyKey)],
+      replacement: sale.fields,
+    },
+    whenBothNameIt: sale.whenBothNameIt,
+    records: [
+      ...back.records,
+      { field: "clientBillId", kind: "bill", id: payload.clientBillId },
+      ...payload.items.map((line) => ({ field: "items", kind: "bill_line", id: line.originalBillItemId })),
+      ...sale.records,
+    ],
+  };
+}
+
 /** One event takes back one payment. Which purchase it was for follows from the payment. */
 function reverseSupplierPaymentIntent(event) {
   const { paymentId } = getEventPayload(event);
@@ -173,6 +197,7 @@ function reverseSupplierPaymentIntent(event) {
  */
 const INTENT_BY_TYPE = {
   CREATE_BILL: createBillIntent,
+  CREATE_EXCHANGE: createExchangeIntent,
   REVERSE_SUPPLIER_PAYMENT: reverseSupplierPaymentIntent,
 };
 
@@ -183,6 +208,7 @@ const SAVED_RECORDS = {
     .map((row) => ({ id: row.id, tillId: row.clientProductId })),
   bill: async (client, shopId, ids) => (await client.bill.findMany({ where: { shopId, OR: [{ id: { in: ids } }, { clientBillId: { in: ids } }] }, select: { id: true, clientBillId: true } }))
     .map((row) => ({ id: row.id, tillId: row.clientBillId })),
+  bill_line: async (client, shopId, ids) => client.billItem.findMany({ where: { bill: { shopId }, id: { in: ids } }, select: { id: true } }),
   supplier_payment: async (client, shopId, ids) => (await client.financialLedger.findMany({ where: { shopId, sourceType: "supplier_payment", OR: [{ id: { in: ids } }, { sourceId: { in: ids } }] }, select: { id: true, sourceId: true } }))
     .map((row) => ({ id: row.id, tillId: row.sourceId })),
 };

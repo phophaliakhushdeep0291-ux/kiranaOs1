@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { BookOpen, GripVertical, Loader2, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, useQuantityDraft } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { usePanelResize, PanelResizeHandle } from "@/hooks/use-panel-resize";
 import { cn } from "@/lib/utils";
 import { useListProducts } from "@/features/core/products/queries";
 import type { BookList, BookListInput, BookListOptions } from "@/types/api";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 interface DraftLine {
   productId: string | null;
@@ -29,6 +29,7 @@ export function BookListPanel({ open, editing, saving, options, onClose, onSubmi
   onClose: () => void;
   onSubmit: (data: BookListInput) => void;
 }) {
+  const { t } = useAppLanguage();
   const [schoolName, setSchoolName] = useState("");
   const [className, setClassName] = useState("");
   const [academicYear, setAcademicYear] = useState("");
@@ -159,7 +160,7 @@ export function BookListPanel({ open, editing, saving, options, onClose, onSubmi
           <h2 className="font-display text-[17px] font-black tracking-tight text-[var(--brand-ink)]">
             {editing ? `Edit ${editing.label}` : "New book list"}
           </h2>
-          <p className="mt-0.5 text-[12px] text-[#6d7c98]">Type the school's list once — it answers every parent who asks for it</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">Type the school's list once — it answers every parent who asks for it</p>
         </div>
         <button onClick={onClose} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[#536383] hover:bg-[#f1f4f8] lg:mouse:h-8 lg:mouse:w-8" aria-label="Close"><X size={18} /></button>
       </div>
@@ -209,12 +210,12 @@ export function BookListPanel({ open, editing, saving, options, onClose, onSubmi
             <SectionTitle>What's on the list</SectionTitle>
 
             <div className="relative">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
-              <Input className="h-11 pl-8 lg:mouse:h-10" placeholder="Search your stock to add a line…" value={pick} onChange={(e) => setPick(e.target.value)} />
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
+              <Input className="h-11 pl-8 lg:mouse:h-10" aria-label={t("billing.summary.shortcutSearch")} placeholder="Search your stock to add a line…" value={pick} onChange={(e) => setPick(e.target.value)} />
               {pick.trim() && (
                 <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-[220px] overflow-y-auto rounded-[10px] border border-[#e2e8f0] bg-white shadow-[0_12px_30px_rgba(15,35,80,0.10)]">
                   {matches.length === 0 ? (
-                    <p className="px-3.5 py-4 text-center text-[12px] text-[#8492ac]">
+                    <p className="px-3.5 py-4 text-center text-[12px] text-ink-muted">
                       Nothing matches. Type the name into a line below — a list can name a book you don't stock, and it will show as one to order.
                     </p>
                   ) : (
@@ -225,7 +226,7 @@ export function BookListPanel({ open, editing, saving, options, onClose, onSubmi
                             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[var(--brand-soft)] text-[var(--brand)]"><BookOpen size={15} /></span>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{product.name}</span>
-                              {product.sku && <span className="block truncate text-[11px] text-[#8492ac]">{product.sku}</span>}
+                              {product.sku && <span className="block truncate text-[11px] text-ink-muted">{product.sku}</span>}
                             </span>
                             <Plus size={14} className="shrink-0 text-[#8492ac]" />
                           </button>
@@ -245,8 +246,8 @@ export function BookListPanel({ open, editing, saving, options, onClose, onSubmi
                       wrong way. A thumb gets them side by side at full size; a
                       mouse keeps the compact vertical pair. */}
                   <div className="flex shrink-0 flex-row gap-1 lg:mouse:flex-col lg:mouse:gap-0">
-                    <button type="button" className="grid h-11 w-11 place-items-center rounded-[8px] text-[#a3b0c6] hover:bg-[#f1f4f8] hover:text-[#536583] disabled:opacity-30 lg:mouse:h-4 lg:mouse:w-5 lg:mouse:rounded-none lg:mouse:hover:bg-transparent" onClick={() => move(index, -1)} disabled={index === 0} aria-label={`Move line ${index + 1} up`}>▲</button>
-                    <button type="button" className="grid h-11 w-11 place-items-center rounded-[8px] text-[#a3b0c6] hover:bg-[#f1f4f8] hover:text-[#536583] disabled:opacity-30 lg:mouse:h-4 lg:mouse:w-5 lg:mouse:rounded-none lg:mouse:hover:bg-transparent" onClick={() => move(index, 1)} disabled={index === lines.length - 1} aria-label={`Move line ${index + 1} down`}>▼</button>
+                    <button type="button" className="grid h-11 w-11 place-items-center rounded-[8px] text-ink-muted hover:bg-[#f1f4f8] hover:text-[#536583] disabled:opacity-30 lg:mouse:h-4 lg:mouse:w-5 lg:mouse:rounded-none lg:mouse:hover:bg-transparent" onClick={() => move(index, -1)} disabled={index === 0} aria-label={`Move line ${index + 1} up`}>▲</button>
+                    <button type="button" className="grid h-11 w-11 place-items-center rounded-[8px] text-ink-muted hover:bg-[#f1f4f8] hover:text-[#536583] disabled:opacity-30 lg:mouse:h-4 lg:mouse:w-5 lg:mouse:rounded-none lg:mouse:hover:bg-transparent" onClick={() => move(index, 1)} disabled={index === lines.length - 1} aria-label={`Move line ${index + 1} down`}>▼</button>
                   </div>
                   <Input
                     className="h-9 min-w-[140px] flex-1"
@@ -276,7 +277,7 @@ export function BookListPanel({ open, editing, saving, options, onClose, onSubmi
             <Button type="button" variant="outline" className="h-9 w-full gap-1.5 rounded-[9px] text-[12px] font-bold" onClick={() => setLines((prev) => [...prev, emptyLine()])}>
               <Plus size={14} /> Add a line
             </Button>
-            <p className="flex items-start gap-1.5 text-[11px] text-[#8492ac]">
+            <p className="flex items-start gap-1.5 text-[11px] text-ink-muted">
               <GripVertical size={12} className="mt-[1px] shrink-0" />
               Keep them in the order the school published — the list is read aloud that way at the counter.
             </p>
@@ -291,7 +292,7 @@ export function BookListPanel({ open, editing, saving, options, onClose, onSubmi
               <input type="checkbox" className="mt-[3px] h-4 w-4 accent-[var(--brand)]" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
               <span>
                 <span className="block text-[12.5px] font-bold text-[var(--brand-ink)]">Offer this list at the counter</span>
-                <span className="mt-0.5 block text-[11px] text-[#8492ac]">
+                <span className="mt-0.5 block text-[11px] text-ink-muted">
                   Turn it off for a past year. It stays on the books, and next year's copy can still start from it.
                 </span>
               </span>
@@ -320,16 +321,16 @@ export function BookListPanel({ open, editing, saving, options, onClose, onSubmi
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h3 className="text-[11px] font-black uppercase tracking-wider text-[#8492ac]">{children}</h3>;
+  return <h3 className="text-[11px] font-black uppercase tracking-wider text-ink-muted">{children}</h3>;
 }
 
 function Fld({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div>
-      <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</Label>
+    <label className="block">
+      <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</span>
       {children}
-      {hint && <p className="mt-1 text-[11px] text-[#9aa6bb]">{hint}</p>}
-    </div>
+      {hint && <span className="mt-1 block text-[11px] text-ink-muted">{hint}</span>}
+    </label>
   );
 }
 

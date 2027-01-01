@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { commitExchange, exchangeSchema } from "./exchange.js";
 import { recordSupplierPayment } from "../suppliers/supplierPayments.service.js";
 import { copyPurchaseMoneyToMovement, findPurchaseMovement, settledSinceBuying } from "../suppliers/purchase-money.js";
 import { serializableTransaction } from "../../lib/transactions.js";
@@ -10,7 +11,7 @@ import { AppError } from "../../middleware/error.js";
 import { verifyOwnerPinProof } from "../../middleware/permissions.js";
 import { isReadOnlyRole, roleHasPermission } from "../../core/permissions/rbac.js";
 import { confirmBillSchema } from "../bills/bills.schema.js";
-import { assertSensitiveBillReason, deriveSensitiveBillActions } from "../bills/bill-sensitive-approval.js";
+import { CREDIT_LIMIT_EXCEEDED, assertSensitiveBillReason, deriveSensitiveBillActions, splitUnaskedCreditLimit } from "../bills/bill-sensitive-approval.js";
 import { assertCopyOfSavedBill } from "../bills/saved-bill-copy.js";
 import { BILL_REPLICA_ITEM_COLUMNS, BILL_REPLICA_PAYMENT_SELECT, cancelBill, confirmBill, createSaleReturn, restoreCancelledBill, restoreDeletedBill, softDeleteBill } from "../bills/bills.service.js";
 import { createCustomerSchema, updateCustomerSchema, udharPaymentSchema } from "../customers/customers.schema.js";
@@ -53,6 +54,7 @@ import { postFinancialLedgerRows } from "../finance/general-ledger.service.js";
 import {
   decrementLocationInventory,
   getLocationQuantity,
+  incrementLocationInventory,
   resolveOperationalLocation,
   setLocationInventory,
 } from "../stores/location-context.service.js";
@@ -902,6 +904,9 @@ const purchaseBillLifecyclePayloadSchema = z.object({
   purchasePaymentMode: z.string().optional().nullable(),
   quantity: quantityAmount({ positive: true }).optional(),
   enteredUnit: z.string().trim().min(1).optional(),
+  // The same correction in the size's own pieces, for a product that counts each size apart.
+  sellingUnitQty: quantityAmount({ positive: true }).optional(),
+  sellingUnitCode: z.string().trim().min(1).optional().nullable(),
   locationId: z.string().trim().min(1).optional().nullable(),
   match: z.record(z.any()).optional(),
 }).passthrough();
@@ -1046,6 +1051,8 @@ async function attachSupplierPayments(shopId, purchases) {
   const entries = await db.financialLedger.findMany({
     where: { shopId, purchaseBillId: { in: purchases.map((row) => row.id) }, sourceType: { in: ["supplier_payment", "supplier_payment_reversal"] } },
     orderBy: [{ businessDate: "asc" }, { id: "asc" }],
+    // Only what is sent below. The whole row, with its evidenceJson, is nearly four times as large.
+    select: { id: true, sourceType: true, sourceId: true, purchaseBillId: true, supplierId: true, amountPaise: true, paymentMode: true, businessDate: true, createdAt: true },
   });
   const byPurchase = new Map();
   for (const entry of entries) {
@@ -1770,7 +1777,11 @@ async function processOneSyncEvent(shopId, event, user, context) {
   if (!claim.held) return answerFromStoredEvent(shopId, event, claim.existing);
 
   try {
-    const result = await applySyncEvent(shopId, event, user, context);
+    const result = await applySyncEvent(shopId, event, user, context, claim.held);
+    if (type === SYNC_EVENT_TYPES.CREATE_EXCHANGE) {
+      // Its transaction ended the event and saved the ids together with both receipts.
+      return buildSyncResult({ eventId, type, status: "synced", success: true, serverId: result.billId, result });
+    }
     const safeResult = removeSensitiveSyncFields(result);
 
     const ended = await rememberMappingsFromResult(shopId, event, safeResult, context, (writes) => endSyncEvent(claim.held, {
@@ -1919,7 +1930,7 @@ async function answerForLostEvent(shopId, event, held, context) {
     : answerFromStoredEvent(shopId, event, existing);
 }
 
-async function applySyncEvent(shopId, event, user, context) {
+async function applySyncEvent(shopId, event, user, context, held) {
   assertSyncWriteAllowed(user);
   switch (event.type) {
     case SYNC_EVENT_TYPES.CREATE_BILL:
@@ -1937,6 +1948,9 @@ async function applySyncEvent(shopId, event, user, context) {
     case SYNC_EVENT_TYPES.RESTORE_DELETED_BILL:
       await assertOwnerPermission(shopId, user, getEventOwnerPin(event), context);
       return applyRestoreDeletedBill(shopId, event, user, context);
+    case SYNC_EVENT_TYPES.CREATE_EXCHANGE:
+      await assertOwnerPermission(shopId, user, getEventOwnerPin(event), context);
+      return applyExchange(shopId, event, user, context, held);
     case SYNC_EVENT_TYPES.SALE_RETURN:
       await assertOwnerPermission(shopId, user, getEventOwnerPin(event), context);
       return applyCreateSaleReturn(shopId, event, user, context);
@@ -2059,7 +2073,10 @@ async function applyCreateBill(shopId, event, user, context) {
   await validateBillProductExpectations(shopId, resolvedBillBody.items ?? []);
 
   const parsed = confirmBillSchema.parse(resolvedBillBody);
-  const sensitiveBillActions = await deriveSensitiveBillActions(shopId, parsed);
+  const { actions: sensitiveBillActions, creditLimitUnasked } = splitUnaskedCreditLimit(
+    await deriveSensitiveBillActions(shopId, parsed),
+    parsed.sensitiveActions.includes(CREDIT_LIMIT_EXCEEDED),
+  );
   parsed.sensitiveActions = sensitiveBillActions;
   if (sensitiveBillActions.length > 0) {
     assertSensitiveBillReason(sensitiveBillActions, parsed.reason);
@@ -2078,6 +2095,7 @@ async function applyCreateBill(shopId, event, user, context) {
     allowStockShortfall: true,
     ownerPinVerified: sensitiveBillActions.length > 0,
     sensitiveBillActions,
+    creditLimitUnasked,
     // Preserve the optimistic ledger row identity so push and pull echoes replace
     // that row instead of posting the same udhar effect a second time locally.
     creditLedgerClientId,
@@ -2480,6 +2498,28 @@ async function resolveSaleReturnOriginal(shopId, payload, context) {
   return null;
 }
 
+async function applyExchange(shopId, event, user, context, held) {
+  const { replacement, refundAmount, ...payload } = exchangeSchema.parse(getEventPayload(event));
+  const refund = await resolveBillBodyReferences(shopId, payload, context);
+  refund.returnOfBillId = await resolveSaleReturnOriginal(shopId, payload, context);
+  const sale = await resolveBillBodyReferences(shopId, replacement, context);
+  await validateBillProductExpectations(shopId, sale.items);
+  let names;
+  const result = await commitExchange({
+    shopId, attempt: held.attempts, refund, replacement: sale, refundAmount,
+    // Read and saved inside the transaction: nobody else can see its receipts yet.
+    saveIds: async (tx, saved) => { names = await saveMappings(tx, shopId, event, saved, context); },
+    actor: {
+      userId: user?.userId ?? null, userName: user?.userName ?? user?.userEmail ?? null,
+      deviceId: user?.deviceId ?? null, syncEventId: getClientEventId(event),
+      ownerPinVerified: true, allowStockShortfall: true, isOfflineReplay: true,
+      businessDate: event.client_created_at ?? event.clientCreatedAt ?? event.createdAt ?? new Date().toISOString(),
+    },
+  });
+  await rememberMappings(shopId, event, names, context);
+  return result;
+}
+
 async function applyCreateSaleReturn(shopId, event, user, context) {
   const payload = getEventPayload(event);
   // Resolve client product/customer ids to server ids (reuses the CREATE_BILL resolver).
@@ -2492,6 +2532,10 @@ async function applyCreateSaleReturn(shopId, event, user, context) {
   }, {
     userId: user?.userId ?? null,
     deviceId: pickString(payload.sourceDeviceId, payload.source_device_id, user?.deviceId) || null,
+    // Use the same validated till timestamp as the sale and exchange paths.
+    // A late refund changes its original closing, not today's drawer.
+    isOfflineReplay: true,
+    businessDate: event.client_created_at ?? event.clientCreatedAt ?? event.createdAt ?? new Date().toISOString(),
     syncEventId: getClientEventId(event),
   });
 
@@ -3632,6 +3676,29 @@ async function purchaseEditHistory(tx, purchase) {
   }));
 }
 
+/**
+ * The size a purchase received, and how many of it the owner says there really were.
+ *
+ * The size is the one this movement recorded, never one the till picks: correcting a
+ * delivery of M must not move L. Its conversion is the one it was received at.
+ */
+async function purchaseSizeCorrection(tx, shopId, product, stockLedger, payload, review) {
+  const sellingUnit = stockLedger.sellingUnitId
+    ? await tx.productSellingUnit.findFirst({ where: { id: stockLedger.sellingUnitId, shopId, productId: product.id } })
+    : null;
+  if (!sellingUnit) throw review("This older purchase does not record which size it added, so its quantity cannot be changed here. Correct the size in Stock counts.", 409, "PURCHASE_SIZE_UNCLEAR");
+  const newQty = round2(Number(payload.sellingUnitQty ?? 0));
+  const named = pickString(payload.sellingUnitCode);
+  if (!(newQty > 0) || (named && named.toLowerCase() !== sellingUnit.unitCode.toLowerCase())) {
+    throw review("This change does not say how many of which size were bought.", 409, "PURCHASE_SIZE_UNCLEAR");
+  }
+  const oldBase = round2(Number(stockLedger.changeBaseQty ?? 0));
+  const recordedQty = Number(stockLedger.sellingUnitQty ?? 0);
+  const conversion = recordedQty > 0 ? oldBase / recordedQty : Number(sellingUnit.conversionToBase);
+  const oldQty = recordedQty > 0 ? recordedQty : round2(oldBase / conversion);
+  return { sellingUnit, newQty, qtyDelta: round2(newQty - oldQty), newBase: round2(newQty * conversion) };
+}
+
 async function applyPurchaseBillLifecycle(shopId, event, user, context, { deleted = false } = {}) {
   const payload = purchaseBillLifecyclePayloadSchema.parse(getEventPayload(event));
   // Optional quantity correction (editing a purchase's quantity). We SET the ledger to the new
@@ -3666,7 +3733,10 @@ async function applyPurchaseBillLifecycle(shopId, event, user, context, { delete
       const product = await tx.product.findFirst({ where: { id: currentStockLedger.productId, shopId, deletedAt: null } });
       if (product) {
         const enteredUnit = pickString(payload.enteredUnit, payload.unit) ?? product.baseUnit;
-        const newBase = round2(toBaseQty(newQuantity, enteredUnit, product.baseUnit));
+        const size = product.packagingMode === "per_pack"
+          ? await purchaseSizeCorrection(tx, shopId, product, currentStockLedger, payload, review)
+          : null;
+        const newBase = size?.newBase ?? round2(toBaseQty(newQuantity, enteredUnit, product.baseUnit));
         const oldBase = round2(Number(currentStockLedger.changeBaseQty ?? 0));
         const delta = round2(newBase - oldBase);
         if (delta !== 0) {
@@ -3676,13 +3746,28 @@ async function applyPurchaseBillLifecycle(shopId, event, user, context, { delete
             tx,
             { allowInactive: true },
           );
-          const currentLocationStock = await getLocationQuantity(tx, shopId, location, product);
-          moveStock = () => setLocationInventory(tx, {
-            shopId,
-            location,
-            product,
-            newStockBaseQty: round2(currentLocationStock + delta),
-          });
+          if (size) {
+            const move = {
+              shopId,
+              location,
+              product,
+              quantityBase: Math.abs(delta),
+              packs: new Map([[size.sellingUnit.id, { sellingUnit: size.sellingUnit, qty: Math.abs(size.qtyDelta) }]]),
+            };
+            // Some of the delivery may be sold already. The correction still says what
+            // really arrived, so a shortfall shows as one rather than refusing it.
+            moveStock = () => (delta > 0
+              ? incrementLocationInventory(tx, move)
+              : decrementLocationInventory(tx, { ...move, allowShortfall: true }));
+          } else {
+            const currentLocationStock = await getLocationQuantity(tx, shopId, location, product);
+            moveStock = () => setLocationInventory(tx, {
+              shopId,
+              location,
+              product,
+              newStockBaseQty: round2(currentLocationStock + delta),
+            });
+          }
           // A ledger row describes stock immediately before and after this historical
           // purchase. Later sales must not change that history, so preserve
           // old + corrected movement = new instead of writing today's on-hand value.
@@ -3690,6 +3775,7 @@ async function applyPurchaseBillLifecycle(shopId, event, user, context, { delete
             ...stockLedgerData,
             changeBaseQty: newBase,
             newStockBaseQty: round2(Number(currentStockLedger.oldStockBaseQty ?? 0) + newBase),
+            ...(size ? { sellingUnitQty: size.newQty } : {}),
           };
         }
       }
@@ -3751,6 +3837,7 @@ async function applyPurchaseBillLifecycle(shopId, event, user, context, { delete
         stockLedger: currentStockLedger ? {
           id: currentStockLedger.id,
           changeBaseQty: currentStockLedger.changeBaseQty,
+          sellingUnitQty: currentStockLedger.sellingUnitQty,
           purchaseBillAmount: currentStockLedger.purchaseBillAmount,
           purchasePaidAmount: currentStockLedger.purchasePaidAmount,
           purchaseDueAmount: currentStockLedger.purchaseDueAmount,
@@ -4333,6 +4420,7 @@ const isHeldBack = (context, entityType, localId) => Boolean(context?.heldBack.h
 /** The records each of these events makes, by the field its result names them in. */
 const RECORDS_MADE_BY = {
   CREATE_BILL: { billId: SYNC_ENTITY_TYPES.BILL },
+  CREATE_EXCHANGE: { billId: SYNC_ENTITY_TYPES.BILL, replacement: SYNC_ENTITY_TYPES.BILL },
   SALE_RETURN: { billId: SYNC_ENTITY_TYPES.BILL },
   CREATE_PRODUCT: { productId: SYNC_ENTITY_TYPES.PRODUCT },
   CREATE_CUSTOMER: { customerId: SYNC_ENTITY_TYPES.CUSTOMER },
@@ -4350,7 +4438,7 @@ const RECORDS_MADE_BY = {
 function holdBackIdsOf(context, event) {
   const made = RECORDS_MADE_BY[event?.type];
   if (!made) return;
-  const notSaved = Object.fromEntries(Object.keys(made).map((field) => [field, "not saved"]));
+  const notSaved = Object.fromEntries(Object.keys(made).map((field) => [field, field === "replacement" ? { billId: "not saved" } : "not saved"]));
   for (const { entityType, localId } of mappingsFromResult(event, notSaved)) context.heldBack.add(mappingKey(entityType, localId));
   if (event.entity_id) for (const entityType of Object.values(made)) context.heldBack.add(mappingKey(entityType, event.entity_id));
 }
@@ -4386,6 +4474,12 @@ function exportContextMappings(context) {
 function mappingsFromResult(event, result) {
   const payload = getEventPayload(event);
   const mappings = [];
+
+  // An exchange makes two receipts: the return, below, and the sale that replaces it.
+  if (event.type === SYNC_EVENT_TYPES.CREATE_EXCHANGE && result?.replacement) {
+    const localId = result.replacement.localBillId ?? payload.replacement?.localBillId;
+    if (localId) mappings.push({ entityType: SYNC_ENTITY_TYPES.BILL, localId, serverId: result.replacement.billId });
+  }
 
   if (result?.productId) {
     const localProductId = result.localProductId ?? payload.localProductId ?? payload.product?.localId ?? payload.localId;
@@ -4471,33 +4565,51 @@ function mappingsFromResult(event, result) {
  */
 async function rememberMappingsFromResult(shopId, event, result, context, save, { savedBefore = false } = {}) {
   const deviceId = context?.user?.deviceId ?? null;
-  const mappings = mappingsFromResult(event, result).map((mapping) => ({ ...mapping, localId: String(mapping.localId), serverId: String(mapping.serverId) }));
   for (let tries = 1; ; tries += 1) {
-    const plans = await planMappings(shopId, mappings, deviceId, savedBefore);
+    const plans = await planMappings(db, shopId, event, result, deviceId, savedBefore);
     const writing = plans.filter((plan) => plan.create || plan.change);
     let saved;
     try {
-      saved = await save(writing.map((plan) => writeMapping(shopId, event, plan, deviceId)));
+      saved = await save(writing.map((plan) => writeMapping(db, shopId, event, plan, deviceId)));
     } catch (error) {
       if (isUniqueConstraintError(error) && tries < 3) continue;
       throw error;
     }
     if (!saved) return null;
-
-    for (const plan of plans) {
-      // Another request changed the row after it was read. What that one wrote stands.
-      const overtaken = saved[writing.indexOf(plan)]?.count === 0;
-      if (plan.unclear || overtaken) context?.heldBack.add(mappingKey(plan.entityType, plan.localId));
-      else if (plan.means) rememberMappingInContext(context, plan.entityType, plan.localId, plan.serverId);
-      if (plan.clash && !overtaken) await auditIdClash(shopId, event, plan, context);
-    }
+    await rememberMappings(shopId, event, { plans, writing, saved }, context);
     return saved;
   }
 }
 
-/** One plan for each mapping: what to write for it, and whether the id then means its record. */
-async function planMappings(shopId, mappings, deviceId, savedBefore) {
-  const names = await readIdNames(db, {
+/**
+ * The same inside a transaction that makes the records as well, for `rememberMappings` once it
+ * has committed. When another till saves the same id in between, the transaction fails as a
+ * whole and the till sends the event again.
+ */
+async function saveMappings(tx, shopId, event, result, context) {
+  const deviceId = context?.user?.deviceId ?? null;
+  const plans = await planMappings(tx, shopId, event, result, deviceId);
+  const writing = plans.filter((plan) => plan.create || plan.change);
+  const saved = [];
+  for (const plan of writing) saved.push(await writeMapping(tx, shopId, event, plan, deviceId));
+  return { plans, writing, saved };
+}
+
+/** Lets the rest of the push and the till have the ids that are saved now. */
+async function rememberMappings(shopId, event, { plans, writing, saved }, context) {
+  for (const plan of plans) {
+    // Another request changed the row after it was read. What that one wrote stands.
+    const overtaken = saved[writing.indexOf(plan)]?.count === 0;
+    if (plan.unclear || overtaken) context?.heldBack.add(mappingKey(plan.entityType, plan.localId));
+    else if (plan.means) rememberMappingInContext(context, plan.entityType, plan.localId, plan.serverId);
+    if (plan.clash && !overtaken) await auditIdClash(shopId, event, plan, context);
+  }
+}
+
+/** One plan for each id of an event: what to write for it, and whether it then means its record. */
+async function planMappings(client, shopId, event, result, deviceId, savedBefore = false) {
+  const mappings = mappingsFromResult(event, result).map((mapping) => ({ ...mapping, localId: String(mapping.localId), serverId: String(mapping.serverId) }));
+  const names = await readIdNames(client, {
     shopId,
     deviceId,
     entityTypes: [...new Set(mappings.map((mapping) => mapping.entityType))],
@@ -4505,20 +4617,20 @@ async function planMappings(shopId, mappings, deviceId, savedBefore) {
   });
   const plans = [];
   for (const { entityType, localId, serverId } of mappings) {
-    const isThere = (id) => entityExists(shopId, entityType, id);
+    const isThere = (id) => entityExists(shopId, entityType, id, { client });
     const plan = await planIdName(names(entityType, localId), { entityType, localId, serverId }, deviceId, isThere);
     // A restore of an older backup can take the record away and leave the event.
-    const isGone = savedBefore && plan.means && plan.create && !await entityExists(shopId, entityType, serverId, { evenDeleted: true });
+    const isGone = savedBefore && plan.means && plan.create && !await entityExists(shopId, entityType, serverId, { client, evenDeleted: true });
     plans.push({ entityType, localId, serverId, ...(isGone ? { means: false } : plan) });
   }
   return plans;
 }
 
-/** The write itself, not yet sent. */
-function writeMapping(shopId, event, { create, change }, deviceId) {
+/** The write itself, not sent until it is awaited. */
+function writeMapping(client, shopId, event, { create, change }, deviceId) {
   const evidence = { sourceEventId: getClientEventId(event) || null, deviceId };
-  if (create) return db.syncIdMapping.create({ data: { shopId, ...create, ...evidence } });
-  return db.syncIdMapping.updateMany({ where: { id: change.row.id, serverId: change.row.serverId }, data: { serverId: change.serverId, ...evidence } });
+  if (create) return client.syncIdMapping.create({ data: { shopId, ...create, ...evidence } });
+  return client.syncIdMapping.updateMany({ where: { id: change.row.id, serverId: change.row.serverId }, data: { serverId: change.serverId, ...evidence } });
 }
 
 function auditIdClash(shopId, event, { entityType, localId, serverId, clash, first, unclear = false }, context) {
@@ -4596,31 +4708,31 @@ async function resolveEntityReference(shopId, entityType, rawId, context, { requ
   return id;
 }
 
-async function entityExists(shopId, entityType, id, { evenDeleted = false } = {}) {
+async function entityExists(shopId, entityType, id, { client = db, evenDeleted = false } = {}) {
   const notDeleted = evenDeleted ? {} : { deletedAt: null };
   if (entityType === SYNC_ENTITY_TYPES.PRODUCT) {
-    return Boolean(await db.product.findFirst({ where: { shopId, id, ...notDeleted }, select: { id: true } }));
+    return Boolean(await client.product.findFirst({ where: { shopId, id, ...notDeleted }, select: { id: true } }));
   }
   if (entityType === SYNC_ENTITY_TYPES.CUSTOMER) {
-    return Boolean(await db.customer.findFirst({ where: { shopId, id, ...notDeleted }, select: { id: true } }));
+    return Boolean(await client.customer.findFirst({ where: { shopId, id, ...notDeleted }, select: { id: true } }));
   }
   if (entityType === SYNC_ENTITY_TYPES.BILL) {
-    return Boolean(await db.bill.findFirst({ where: { shopId, id }, select: { id: true } }));
+    return Boolean(await client.bill.findFirst({ where: { shopId, id }, select: { id: true } }));
   }
   if (entityType === SYNC_ENTITY_TYPES.SUPPLIER) {
-    return Boolean(await db.supplier.findFirst({ where: { shopId, id, ...notDeleted }, select: { id: true } }));
+    return Boolean(await client.supplier.findFirst({ where: { shopId, id, ...notDeleted }, select: { id: true } }));
   }
   if (entityType === SYNC_ENTITY_TYPES.EXPENSE) {
-    return Boolean(await db.expense.findFirst({ where: { shopId, id, ...notDeleted }, select: { id: true } }));
+    return Boolean(await client.expense.findFirst({ where: { shopId, id, ...notDeleted }, select: { id: true } }));
   }
   if (entityType === SYNC_ENTITY_TYPES.LEDGER_ENTRY) {
-    return Boolean(await db.udharLedger.findFirst({ where: { shopId, id }, select: { id: true } }));
+    return Boolean(await client.udharLedger.findFirst({ where: { shopId, id }, select: { id: true } }));
   }
   if (entityType === SYNC_ENTITY_TYPES.PURCHASE_HISTORY) {
-    return Boolean(await db.purchaseHistory.findFirst({ where: { shopId, id }, select: { id: true } }));
+    return Boolean(await client.purchaseHistory.findFirst({ where: { shopId, id }, select: { id: true } }));
   }
   if (entityType === SYNC_ENTITY_TYPES.STOCK_LEDGER) {
-    return Boolean(await db.stockLedger.findFirst({ where: { shopId, id }, select: { id: true } }));
+    return Boolean(await client.stockLedger.findFirst({ where: { shopId, id }, select: { id: true } }));
   }
   return false;
 }

@@ -31,7 +31,7 @@ import { reapplyBillOfferRedemption, redeemOfferInTransaction, reverseBillOfferR
 import { sendTransactionalEmail } from "../../lib/authEmail.js";
 import { createAuditLog } from "../audit/audit.service.js";
 import { dispatchIntegrationDeliveries, stageIntegrationEvent } from "../integrations/integrations.service.js";
-import { assertSensitiveBillReason, deriveSensitiveBillActions } from "./bill-sensitive-approval.js";
+import { assertSensitiveBillReason, deriveSensitiveBillActions, splitUnaskedCreditLimit } from "./bill-sensitive-approval.js";
 import { findReturnedLine, refundModeOf, returnLineKey } from "./return-request.js";
 import { assertCopyOfSavedBill } from "./saved-bill-copy.js";
 import { stockLedgerProvenance } from "../inventory/stock-ledger-provenance.js";
@@ -405,9 +405,13 @@ export async function restoreDeletedBill(shopId, billId, actor = {}) {
 // transactionContext composes a sale with another server-owned operation. Its
 // caller must dispatch returned integrations only after its transaction commits.
 export async function confirmBill(shopId, body, actor = {}, fulfilment = null, transactionContext = null) {
-  const sensitiveActions = Array.isArray(actor.sensitiveBillActions)
-    ? [...new Set(actor.sensitiveBillActions)]
-    : await deriveSensitiveBillActions(shopId, body, transactionContext?.tx ?? db);
+  // A caller that brings no decision is another server operation invoicing goods it
+  // has already dispatched, with nobody at a counter to ask about a credit limit.
+  const derived = Array.isArray(actor.sensitiveBillActions)
+    ? null
+    : splitUnaskedCreditLimit(await deriveSensitiveBillActions(shopId, body, transactionContext?.tx ?? db), actor.ownerPinVerified === true);
+  const sensitiveActions = derived?.actions ?? [...new Set(actor.sensitiveBillActions)];
+  const creditLimitUnasked = derived?.creditLimitUnasked ?? actor.creditLimitUnasked === true;
   assertSensitiveBillReason(sensitiveActions, body.reason);
   if (sensitiveActions.length > 0 && actor.ownerPinVerified !== true) {
     throw new AppError("Owner PIN required for this sensitive bill action", 403, "OWNER_PIN_REQUIRED");
@@ -458,7 +462,7 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
   const businessDate = resolveBillBusinessDate(actor, transactionContext?.businessDate ?? null);
   // Offline-origin bills (replayed from a device's sync queue) represent sales that
   // already physically happened, so they must never be dropped for being stock-short.
-  // The online counter path leaves this false and still rejects overselling live.
+  // Both sync and live counters opt in. Strict callers still reject a shortfall.
   const allowStockShortfall = actor?.allowStockShortfall === true;
   // Estimates (kacha bills) are full sales in everything but their number series: they move
   // stock, record tender, track udhar, and count in sales/cash reports — only the separate
@@ -555,35 +559,16 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
       throw error;
     }
 
-    // One read for every product on the bill. This is the snapshot the shortfall
-    // guard below compares against, and it was already taken once, here, before
-    // any stock moves — batching changes only the query count, not when it is
-    // read or what it says.
-    const locationStockByProduct = await getLocationQuantitiesByProduct(tx, shopId, location, dbProducts);
+    // Only strict callers consult the pre-sale snapshot. Counter sales and
+    // offline receipts derive the actual deficit from each atomic decrement.
+    const locationStockByProduct = allowStockShortfall
+      ? null
+      : await getLocationQuantitiesByProduct(tx, shopId, location, dbProducts);
     const dbSellingUnits = productIds.length > 0
       ? await tx.productSellingUnit.findMany({ where: { shopId, productId: { in: productIds }, isActive: true } })
       : [];
-    const sellingUnitById = new Map(dbSellingUnits.map((unit) => [unit.id, unit]));
-    const sellingUnitByCode = new Map(dbSellingUnits.map((unit) => [`${unit.productId}:${unit.unitCode}`, unit]));
-    const defaultSellingUnitByProduct = new Map();
-    for (const unit of dbSellingUnits) {
-      const current = defaultSellingUnitByProduct.get(unit.productId);
-      if (!current || unit.isDefault) defaultSellingUnitByProduct.set(unit.productId, unit);
-    }
-
-    // Which packaging a line sells in, and therefore how much base stock it moves.
-    // Shared with the item loop below so the batch ceiling is resolved against the
-    // same quantity that will actually be allocated — a pack line converts by
-    // conversionToBase, a loose line by its entered unit, and reading one with the
-    // other's rule walks the wrong batches.
-    const resolveSellingUnit = (item, product) => fulfilledStock
-      ? (item.sellingUnitId ? sellingUnitById.get(item.sellingUnitId) ?? null : null)
-      : (product
-      ? (item.sellingUnitId ? sellingUnitById.get(item.sellingUnitId) : null)
-        ?? (item.sellingUnitCode ? sellingUnitByCode.get(`${product.id}:${item.sellingUnitCode}`) : null)
-        ?? defaultSellingUnitByProduct.get(product.id)
-        ?? null
-      : null);
+    const { resolve: resolveSellingUnit, defaults: defaultSellingUnitByProduct } =
+      indexBillUnits(dbSellingUnits, Boolean(fulfilledStock));
     const baseQtyForItem = (item, product) => {
       const unit = resolveSellingUnit(item, product);
       if (unit) return round2(item.quantity * unit.conversionToBase);
@@ -632,12 +617,6 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
       }
 
       const sellingUnit = resolveSellingUnit(item, product);
-      if (sellingUnit && sellingUnit.productId !== product?.id) {
-        throw new AppError("Selling unit does not belong to the selected product", 400);
-      }
-      if (product && (item.sellingUnitId || item.sellingUnitCode) && !sellingUnit) {
-        throw new AppError(`Selling unit is unavailable for "${product.name}". Refresh product pricing and try again.`, 409);
-      }
 
       // Determine units from product if productId given, else use what's passed
       const baseUnit = product?.baseUnit ?? item.enteredUnit;
@@ -1028,6 +1007,18 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
       // Record the actual stock removed so the ledger stays internally consistent
       // (old + change == new), including negative after-stock.
       const removedBaseQty = round2(stockResult.oldStock - stockResult.newStock);
+      // These are shop-wide unit balances read in the serializable sale
+      // transaction. Keep them separate from the location's base-unit count.
+      const shortages = [];
+      if (stockResult.shortfallBaseQty > 0) {
+        shortages.push(`Offline sale recorded with ${stockResult.shortfallBaseQty} ${product.baseUnit} stock shortfall`);
+      }
+      if (product.packagingMode === "per_pack") {
+        for (const { sellingUnit, qty } of sellingUnitQtyById.values()) {
+          const missing = round2(qty - Number(sellingUnit.onHandQty ?? 0));
+          if (missing > 0) shortages.push(`Shop stock shortfall for ${sellingUnit.name || sellingUnit.unitCode} (${sellingUnit.unitCode}): ${missing}`);
+        }
+      }
       saleLedgerEntries.push({
         shopId,
         locationId: location.id,
@@ -1047,9 +1038,7 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
         // `note` is nullable with no default, so an explicit null is what leaving
         // it out already meant. Stated here because createMany fills a column the
         // same way for every row in the batch.
-        note: stockResult.shortfallBaseQty > 0
-          ? `Offline sale recorded with ${stockResult.shortfallBaseQty} ${product.baseUnit} stock shortfall — reconcile inventory`
-          : null,
+        note: shortages.length ? `${shortages.join(" · ")} — reconcile inventory` : null,
       });
     }
     if (saleLedgerEntries.length > 0) {
@@ -1132,7 +1121,28 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
       large_discount: "BILL_LARGE_DISCOUNT_APPROVED",
       selling_below_minimum_price: "BILL_BELOW_MINIMUM_PRICE_APPROVED",
       loyalty_redemption: "BILL_LOYALTY_REDEMPTION_APPROVED",
+      credit_limit_exceeded: "BILL_CREDIT_LIMIT_APPROVED",
     };
+    if (creditLimitUnasked) {
+      await writeRequiredBillAudit({
+        shopId,
+        userId: createdByUserId,
+        deviceId: deviceId ?? billIdentity.sourceDeviceId ?? null,
+        action: "BILL_CREDIT_LIMIT_EXCEEDED",
+        entityType: "Bill",
+        entityId: bill.id,
+        after: { billNo: bill.billNo, creditAmount: bill.creditAmount, grandTotal: bill.grandTotal },
+        metadata: {
+          billNo: bill.billNo,
+          customerId: bill.customerId ?? null,
+          customerName: bill.customerName ?? null,
+          locationId: bill.locationId,
+          ownerApproved: false,
+          offlineSyncEventId: actor.syncEventId ?? null,
+        },
+        req: actor.req ?? null,
+      }, tx);
+    }
     for (const sensitiveAction of sensitiveActions) {
       await writeRequiredBillAudit({
         shopId,
@@ -1500,22 +1510,22 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
       // shows and what the till sends, every standalone return of a packaged product
       // was refused by the server AFTER the screen said "Return recorded" — the
       // operation parked in sync_conflicts for a human. Resolved the same way here.
-      const returnSellingUnits = productIds.length > 0
+      // Linked lines use the sale's recorded pack. Check what actually left
+      // inventory instead of trusting a later tracking flag on an assembled item.
+      // Dispatched orders own their stock and old receipts may lack movements.
+      const movements = original && !fulfilment
+        ? await tx.stockLedger.findMany({
+            where: { shopId, billId: original.id, action: { in: ["sale", "recipe_use"] } },
+            select: { productId: true, action: true },
+          })
+        : [];
+      const soldProducts = movements.length
+        ? new Set(movements.filter(row => row.action === "sale").map(row => row.productId))
+        : null;
+      const returnSellingUnits = !original && productIds.length > 0
         ? await tx.productSellingUnit.findMany({ where: { shopId, productId: { in: productIds }, isActive: true } })
         : [];
-      const returnSellingUnitById = new Map(returnSellingUnits.map((unit) => [unit.id, unit]));
-      const returnSellingUnitByCode = new Map(returnSellingUnits.map((unit) => [`${unit.productId}:${unit.unitCode}`, unit]));
-      const returnDefaultSellingUnit = new Map();
-      for (const unit of returnSellingUnits) {
-        const current = returnDefaultSellingUnit.get(unit.productId);
-        if (!current || unit.isDefault) returnDefaultSellingUnit.set(unit.productId, unit);
-      }
-      const resolveReturnPack = (item, product) => (product
-        ? (item.sellingUnitId ? returnSellingUnitById.get(item.sellingUnitId) : null)
-          ?? (item.sellingUnitCode ? returnSellingUnitByCode.get(`${product.id}:${item.sellingUnitCode}`) : null)
-          ?? returnDefaultSellingUnit.get(product.id)
-          ?? null
-        : null);
+      const { resolve: resolveReturnPack } = indexBillUnits(returnSellingUnits);
 
       let subtotal = 0;
       let totalGst = 0;
@@ -1616,6 +1626,15 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
           err.code = "RETURN_LINE_NOT_ON_ORIGINAL_SALE";
           throw err;
         }
+        // Offline product references have been resolved by sync. A receipt
+        // line alone is sufficient, but never silently substitute another SKU.
+        if (originalItem && item.productId != null && item.productId !== originalItem.productId) {
+          throw new AppError(
+            "The returned product does not match the original receipt line. Reopen the sale and select the item again.",
+            409,
+            "RETURN_PRODUCT_MISMATCH",
+          );
+        }
         const effectiveProductId = originalItem?.productId ?? item.productId ?? null;
         const product = effectiveProductId ? productMap[effectiveProductId] : null;
         if (effectiveProductId && !product) throw new AppError(`Product not found: ${effectiveProductId}`, 404);
@@ -1709,13 +1728,14 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
           // Carry the packaging the sale recorded onto the return line. Without it a
           // return bill cannot say which size came back, and any later reversal or
           // per-size report would have only base units to work from.
-          sellingUnitId: originalItem?.sellingUnitId ?? null,
-          sellingUnitCode: originalItem?.sellingUnitCode ?? null,
-          sellingUnitLabel: originalItem?.sellingUnitLabel ?? null,
+          sellingUnitId: originalItem?.sellingUnitId ?? returnPack?.id ?? null,
+          sellingUnitCode: originalItem?.sellingUnitCode ?? returnPack?.unitCode ?? null,
+          sellingUnitLabel: originalItem?.sellingUnitLabel ?? returnPack?.name ?? null,
+          conversionToBase: originalItem?.conversionToBase ?? returnPack?.conversionToBase ?? null,
           ...moneyShadows({ ratePerRateUnit: authoritativeRate, costPerRateUnit, lineDiscount: -lineDiscount, lineTotal: -lineTotal, lineCost: -lineCost, lineProfit: -lineProfit }),
         });
 
-        if (product && product.stockTrackingEnabled !== false) {
+        if (product && product.stockTrackingEnabled !== false && (!soldProducts || soldProducts.has(product.id))) {
           restockPlan.push({
             product,
             qtyInBase: round2(qtyInBase),
@@ -1757,7 +1777,10 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
         ? await tx.customer.findFirst({ where: { id: resolvedCustomerId, shopId, deletedAt: null } })
         : null;
 
-      const billNo = await generateBillNo(shopId, tx, { billType: "sales_return" });
+      // Offline returns and exchanges belong to the original till day, even
+      // if the device reconnects after midnight or in the next calendar year.
+      const businessDate = resolveBillBusinessDate(actor);
+      const billNo = await generateBillNo(shopId, tx, { billType: "sales_return", businessDate });
       const paymentRows = isCashLike
         ? [{
             shopId,
@@ -1790,6 +1813,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
           ...marketSnapshot,
           locationId: location.id,
           billNo,
+          businessDate,
           billType: "sales_return",
           status: "active",
           customerId: resolvedCustomerId,
@@ -1887,6 +1911,9 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
             ? new Map([[sellingUnitId, { sellingUnit: { id: sellingUnitId }, qty: round2(sellingUnitQty) }]])
             : null,
         });
+        // All lines for this product share the transaction's product snapshot.
+        // Primary location stock is computed from it, including for damaged lines.
+        product.stockBaseQty = round2(product.stockBaseQty + qtyInBase);
         await tx.stockLedger.create({
           data: {
             shopId,
@@ -1926,6 +1953,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
             amount: refundAmount,
             ...moneyShadows({ amount: refundAmount }),
             mode: "return",
+            businessDate: returnBill.businessDate,
             billId: returnBill.id,
             billNo: returnBill.billNo,
             clientLedgerId: buildChildIdempotencyKey(billIdentity.clientBillId, "udhar:return"),
@@ -2175,6 +2203,32 @@ export async function restoreCancelledBill(shopId, billId, { reason = "Offline b
   });
 }
 
+
+function indexBillUnits(units, dispatched = false) {
+  const byId = new Map(units.map(unit => [unit.id, unit]));
+  const byCode = new Map(units.map(unit => [`${unit.productId}:${unit.unitCode}`, unit]));
+  const defaults = new Map();
+  for (const unit of units) {
+    if (unit.isDefault || !defaults.has(unit.productId)) defaults.set(unit.productId, unit);
+  }
+  function resolve(item, product) {
+    if (!product) return null;
+    // A dispatched invoice already carries its base quantity. Never infer a pack.
+    if (!item.sellingUnitId && !item.sellingUnitCode) return dispatched ? null : defaults.get(product.id) ?? null;
+    const selected = item.sellingUnitId && byId.get(item.sellingUnitId);
+    if (selected && selected.productId !== product.id) {
+      throw new AppError("Selling unit does not belong to the selected product", 400);
+    }
+    // A device-local ID can change during sync. Only the same product's exact
+    // code can recover the selection. Never substitute the default size.
+    const unit = selected || (!dispatched && item.sellingUnitCode && byCode.get(`${product.id}:${item.sellingUnitCode}`));
+    if (!unit || (item.sellingUnitCode && unit.unitCode !== item.sellingUnitCode)) {
+      throw new AppError(`Selling unit is unavailable for "${product.name}". Refresh product pricing and try again.`, 409, "SELLING_UNIT_UNAVAILABLE");
+    }
+    return unit;
+  }
+  return { resolve, defaults };
+}
 
 // Rebuilds the pack breakdown for a reversal from what the sale stored on the bill
 // item. BillItem.quantity is already in the chosen pack's own units (the sale

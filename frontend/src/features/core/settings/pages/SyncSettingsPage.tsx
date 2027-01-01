@@ -16,6 +16,7 @@ import {
   listShopBackups,
   previewShopBackupRestore,
   restoreShopBackup,
+  RestoreQueueError,
   saveBackupBlob,
   type BackupArtifact,
   type BackupRestorePreview,
@@ -98,6 +99,10 @@ export default function SyncSettingsPage() {
         setRestorePreview(result.preview);
         toast({ title: t("settings.sync.backupVerified") });
       } else if (backupApproval.type === "restore" && backupApproval.artifact) {
+        if (!allSynced) {
+          setBackupActionError(restoreBlockedReason);
+          return;
+        }
         await restoreShopBackup(backupApproval.artifact.id, restoreConfirmation, ownerPin);
         await resetDeviceAfterCloudRestore();
         window.location.assign("/login?restored=1");
@@ -106,7 +111,8 @@ export default function SyncSettingsPage() {
       setBackupApproval(null);
       await loadBackups();
     } catch (error) {
-      setBackupActionError(error instanceof Error ? error.message : t("settings.sync.backupFailed"));
+      setBackupActionError(error instanceof RestoreQueueError ? t(error.key)
+        : error instanceof Error ? error.message : t("settings.sync.backupFailed"));
     } finally {
       setBackupActionLoading(false);
     }
@@ -114,7 +120,11 @@ export default function SyncSettingsPage() {
   const hasPending = pendingCount > 0;
   const hasFailed = failedCount > 0;
   const hasConflict = conflictCount > 0;
-  const allSynced = queueStatus === "ready" && !isSyncing && isOnline && !hasPending && !hasFailed && !hasConflict;
+  const hasUnresolvedWork = pendingCount > 0 || failedCount > 0 || conflictCount > 0;
+  const allSynced = queueStatus === "ready" && !isSyncing && isOnline && !hasUnresolvedWork;
+  const restoreBlockedReason = queueStatus === "error" ? t("sync.local.unavailableBody")
+    : queueStatus === "checking" ? t("sync.local.checking")
+      : hasUnresolvedWork ? t("settings.sync.resolveFirst") : t("settings.sync.waitForSync");
   const backupStatusLabel = queueStatus !== "ready" ? t(queueStatus === "error" ? "sync.local.unavailable" : "sync.local.checking") : isOnline
     ? (isSyncing ? "Syncing" : hasFailed || hasConflict ? "Review sync" : hasPending ? "Pending backup" : "Synced")
     : isBrowserOnline
@@ -161,7 +171,7 @@ export default function SyncSettingsPage() {
               <div key={i} className={`flex items-center gap-3 py-2.5 ${i < arr.length - 1 ? "border-b border-[#eef2f8]" : ""}`}>
                 <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${a.ok ? "bg-emerald-500" : "bg-amber-500"}`} />
                 <p className="flex-1 text-[12px] font-medium text-[#344668]">{a.text}</p>
-                <span className="shrink-0 text-[11px] text-[#9aa6bb]">{a.time}</span>
+                <span className="shrink-0 text-[11px] text-ink-muted">{a.time}</span>
               </div>
             ))}
           </div>
@@ -175,7 +185,7 @@ export default function SyncSettingsPage() {
               <div className="flex flex-col items-center gap-2 py-6 text-center">
                 <span className="grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600"><CheckCircle2 size={22} /></span>
                 <p className="text-[13px] font-bold text-[var(--brand-ink)]">{t("settings.sync.allSynced")}</p>
-                <p className="text-[11px] text-[#64748b]">{t("settings.sync.nothingWaiting")}</p>
+                <p className="text-[11px] text-ink-muted">{t("settings.sync.nothingWaiting")}</p>
               </div>
             ) : (
               <div className="space-y-2">
@@ -261,19 +271,19 @@ export default function SyncSettingsPage() {
                   {restorePreview.record_count.toLocaleString("en-IN")} records verified; credentials preserved. A recovery snapshot is created first and every device must sign in again.
                 </p>
                 <div>
-                  <b>{t("settings.sync.type")} <code>RESTORE {restorePreview.artifact_id.slice(-6)}</code> {t("settings.sync.toContinue")}</b>
-                  <Input value={restoreConfirmation} onChange={(event) => setRestoreConfirmation(event.target.value)} placeholder={`RESTORE ${restorePreview.artifact_id.slice(-6)}`} />
+                  <b id="restore-confirm">{t("settings.sync.type")} <code>RESTORE {restorePreview.artifact_id.slice(-6)}</code> {t("settings.sync.toContinue")}</b>
+                  <Input aria-labelledby="restore-confirm" value={restoreConfirmation} onChange={(event) => setRestoreConfirmation(event.target.value)} placeholder={`RESTORE ${restorePreview.artifact_id.slice(-6)}`} />
                   <Button
                     type="button"
                     variant="destructive"
                     className="restore-submit"
-                    disabled={pendingCount > 0 || failedCount > 0 || conflictCount > 0 || restoreConfirmation.trim() !== `RESTORE ${restorePreview.artifact_id.slice(-6)}`}
+                    disabled={!allSynced || restoreConfirmation.trim() !== `RESTORE ${restorePreview.artifact_id.slice(-6)}`}
                     onClick={() => {
                       const artifact = backups.find((row) => row.id === restorePreview.artifact_id);
                       if (artifact) { setBackupActionError(null); setBackupApproval({ type: "restore", artifact }); }
                     }}
                   >{t("settings.sync.restoreVerifiedSnapshot")}</Button>
-                  {(pendingCount > 0 || failedCount > 0 || conflictCount > 0) && <p className="restore-blocked">{t("settings.sync.resolveFirst")}</p>}
+                  {!allSynced && <p className="restore-blocked">{restoreBlockedReason}</p>}
                 </div>
               </div>
             )}

@@ -144,7 +144,7 @@ export default function KitchenPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-[#64748b]">
+      <div className="flex min-h-[50vh] items-center justify-center text-ink-muted">
         <Loader2 className="mr-2 animate-spin" size={18} /> {t("restaurant.kitchen.loading")}
       </div>
     );
@@ -158,7 +158,7 @@ export default function KitchenPage() {
           <p className="text-[13px] text-[#52627e]">
             {t("restaurant.kitchen.subtitle")}
           </p>
-          <p className="mt-0.5 text-[12px] text-[#8494ad]">{t("restaurant.kitchen.sharedNote")}</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">{t("restaurant.kitchen.sharedNote")}</p>
         </div>
         <Button variant="outline" className="h-11 lg:mouse:h-10 gap-2 rounded-[10px] font-bold" onClick={() => navigate("/tables")}>
           <LayoutGrid size={15} /> {t("restaurant.kitchen.tables")}
@@ -173,9 +173,9 @@ export default function KitchenPage() {
 
       {open.length === 0 && !refreshFailed ? (
         <div className="rounded-2xl border border-dashed p-12 text-center">
-          <ChefHat className="mx-auto mb-2 text-[#94a3b8]" size={26} />
+          <ChefHat className="mx-auto mb-2 text-ink-icon" size={26} />
           <p className="text-[14px] font-bold text-[var(--brand-ink)]">{t("restaurant.kitchen.empty")}</p>
-          <p className="text-[13px] text-[#64748b]">{t("restaurant.kitchen.emptyHelp")}</p>
+          <p className="text-[13px] text-ink-muted">{t("restaurant.kitchen.emptyHelp")}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -184,7 +184,7 @@ export default function KitchenPage() {
             return (
               <section key={column.status} className="space-y-3" data-testid={`kot-column-${column.status}`}>
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="flex items-center gap-2 text-[12px] font-black uppercase tracking-wider text-[#64748b]">
+                  <h2 className="flex items-center gap-2 text-[12px] font-black uppercase tracking-wider text-ink-muted">
                     {t(column.labelKey)}
                     <span className={cn("rounded-full px-2 py-0.5 text-[10px]", CHIP_TONES[column.tone])}>{rows.length}</span>
                   </h2>
@@ -203,7 +203,7 @@ export default function KitchenPage() {
                     <TicketCard key={ticket.id} ticket={ticket} actionLabel={t(column.actionKey)} busy={updatingIds.has(ticket.id)} updatingLabel={t("restaurant.kitchen.updating")} onAdvance={() => void advance(ticket)} />
                   ))}
                   {rows.length === 0 ? (
-                    <div className="rounded-xl border border-dashed p-5 text-center text-[12px] text-[#94a3b8]">{t("restaurant.kitchen.emptyShort")}</div>
+                    <div className="rounded-xl border border-dashed p-5 text-center text-[12px] text-ink-muted">{t("restaurant.kitchen.emptyShort")}</div>
                   ) : null}
                 </div>
               </section>
@@ -214,7 +214,7 @@ export default function KitchenPage() {
 
       {served.length > 0 ? (
         <section className="space-y-2">
-          <h2 className="flex items-center gap-2 text-[12px] font-black uppercase tracking-wider text-[#64748b]">
+          <h2 className="flex items-center gap-2 text-[12px] font-black uppercase tracking-wider text-ink-muted">
             <CheckCheck size={13} /> {t("restaurant.kitchen.served")}
           </h2>
           <div className="flex flex-wrap gap-2">
@@ -244,7 +244,7 @@ function TicketCard({ ticket, actionLabel, busy, updatingLabel, onAdvance }: { t
           <div className="font-display text-[16px] font-black text-[var(--brand-ink)]">
             #{ticket.ticketNo} · {ticket.tableName}
           </div>
-          <div className={cn("flex items-center gap-1 text-[11px] font-bold", late ? "text-[#ef4444]" : "text-[#64748b]")}>
+          <div className={cn("flex items-center gap-1 text-[11px] font-bold", late ? "text-danger-ink" : "text-ink-muted")}>
             {late ? <Flame size={11} /> : <Clock size={11} />}
             {minutes === 0 ? "just now" : `${minutes}m`}
             {late ? " · running late" : ""}
@@ -260,7 +260,7 @@ function TicketCard({ ticket, actionLabel, busy, updatingLabel, onAdvance }: { t
           <li key={line.key} className="flex items-start justify-between gap-2 text-[13px]">
             <span className="min-w-0">
               <span className="font-bold text-[var(--brand-ink)]">{line.name}</span>
-              {line.note ? <span className="block text-[11px] font-semibold text-[#ea580c]">{line.note}</span> : null}
+              {line.note ? <span className="block text-[11px] font-semibold text-warning-ink">{line.note}</span> : null}
             </span>
             <span className="shrink-0 font-black tabular-nums text-[var(--brand-ink)]">
               {line.qty}{line.unit && line.unit !== "piece" ? ` ${line.unit}` : ""}

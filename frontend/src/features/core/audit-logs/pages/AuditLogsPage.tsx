@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { offlineDB } from "@/lib/offline/db";
 import type { AuditLogRow } from "@/features/core/audit-logs/local-actions";
 import { DataTableCard, EmptyState, FilterBar, PageHeader, PageShell, SearchInputWithIcon, SyncBadge } from "@/components/shared";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 type AuditFilter = "all" | "bills" | "payments" | "customers" | "products" | "inventory" | "staff" | "owner_pin" | "subscription" | "device" | "conflicts" | "pending_sync";
 
@@ -90,6 +91,7 @@ function useAuditRows() {
 }
 
 export default function AuditLogsPage() {
+  const { t } = useAppLanguage();
   const { data: rows = [], isLoading, refetch } = useAuditRows();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<AuditFilter>("all");
@@ -141,7 +143,7 @@ export default function AuditLogsPage() {
       <FilterBar actions={<Button variant="outline" onClick={() => void refetch()}><RefreshCcw size={15} className="mr-1" />Refresh</Button>}>
         <SearchInputWithIcon label="Search audit logs" placeholder="Search action, user, entity, reason..." value={search} onChange={(event) => setSearch(event.target.value)} />
         <Select value={filter} onValueChange={(value) => setFilter(value as AuditFilter)}>
-          <SelectTrigger className="w-full sm:w-60"><SelectValue placeholder="Filter logs" /></SelectTrigger>
+          <SelectTrigger aria-label={t("inventory.col.action")} className="w-full sm:w-60"><SelectValue placeholder="Filter logs" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All actions</SelectItem>
             <SelectItem value="bills">Bills</SelectItem>

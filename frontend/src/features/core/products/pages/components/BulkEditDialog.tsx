@@ -2,9 +2,10 @@ import { useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input, useNumericDraft } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { patchProductLocalFirst } from "@/features/core/products/local-actions";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import { computeBulkPatch, intentHasEffect, type BulkEditIntent, type BulkPriceMode, type BulkStockMode } from "@/features/core/products/bulk-edit";
 import { useToast } from "@/hooks/use-toast";
 import type { Product } from "@/types/api";
@@ -66,6 +67,13 @@ export function BulkEditDialog({ open, onOpenChange, products, requiresOwnerPin,
     let changed = 0;
     let failed = 0;
     try {
+      // One wrong PIN is one message, not "could not be updated" against every row.
+      try {
+        if (ownerPin) await assertOwnerPinBeforeLocalChange(ownerPin);
+      } catch (error) {
+        toast({ title: t("products.bulk.ownerPinRequired"), description: error instanceof Error ? error.message : t("products.bulk.ownerPinHint"), variant: "destructive" });
+        return;
+      }
       for (const product of products) {
         const { patch, noop } = computeBulkPatch(product, intent);
         if (noop) continue;
@@ -100,7 +108,7 @@ export function BulkEditDialog({ open, onOpenChange, products, requiresOwnerPin,
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="rounded-lg border p-3">
+          <Field className="rounded-lg border p-3">
             <Label className="text-xs font-bold uppercase text-muted-foreground">Selling price</Label>
             <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
               <Select value={intent.priceMode} onValueChange={(v) => setIntent((s) => ({ ...s, priceMode: v as BulkPriceMode }))}>
@@ -115,6 +123,7 @@ export function BulkEditDialog({ open, onOpenChange, products, requiresOwnerPin,
                 </SelectContent>
               </Select>
               <Input
+                aria-label={t("customers.statement.amount")}
                 data-testid="bulk-price-value"
                 type="number"
                 inputMode="decimal"
@@ -124,9 +133,9 @@ export function BulkEditDialog({ open, onOpenChange, products, requiresOwnerPin,
                 {...priceProps}
               />
             </div>
-          </div>
+          </Field>
 
-          <div className="rounded-lg border p-3">
+          <Field className="rounded-lg border p-3">
             <Label className="text-xs font-bold uppercase text-muted-foreground">Stock (base units)</Label>
             <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
               <Select value={intent.stockMode} onValueChange={(v) => setIntent((s) => ({ ...s, stockMode: v as BulkStockMode }))}>
@@ -139,6 +148,7 @@ export function BulkEditDialog({ open, onOpenChange, products, requiresOwnerPin,
                 </SelectContent>
               </Select>
               <Input
+                aria-label={t("inventory.col.quantity")}
                 data-testid="bulk-stock-value"
                 type="number"
                 inputMode="decimal"
@@ -148,14 +158,14 @@ export function BulkEditDialog({ open, onOpenChange, products, requiresOwnerPin,
                 {...stockProps}
               />
             </div>
-          </div>
+          </Field>
 
           {requiresOwnerPin && (
-            <div>
-              <Label className="text-xs" htmlFor="bulk-owner-pin">Owner PIN</Label>
-              <Input id="bulk-owner-pin" data-testid="bulk-owner-pin" type="password" inputMode="numeric" maxLength={4} value={ownerPin} placeholder="4-digit" onChange={(e) => setOwnerPin(e.target.value.replace(/\D/g, "").slice(0, 4))} />
+            <Field>
+              <Label className="text-xs">Owner PIN</Label>
+              <Input data-testid="bulk-owner-pin" type="password" inputMode="numeric" maxLength={4} value={ownerPin} placeholder="4-digit" onChange={(e) => setOwnerPin(e.target.value.replace(/\D/g, "").slice(0, 4))} />
               <p className="mt-1 text-[11px] text-muted-foreground">Required because some selling prices are near their minimum.</p>
-            </div>
+            </Field>
           )}
 
           <div className="rounded-lg bg-muted/40 px-3 py-2 text-sm" data-testid="bulk-preview">

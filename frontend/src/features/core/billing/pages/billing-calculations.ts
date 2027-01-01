@@ -1,5 +1,5 @@
 import { applyRoundOff, roundMoney, roundToRupee } from "@/lib/money";
-import type { Product, ProductSellingUnit } from "@/lib/api/client";
+import type { Customer, Product, ProductSellingUnit } from "@/lib/api/client";
 import { addonUnitPrice, type CartItem } from "./billing-types";
 import { sellingUnitMaxPrice } from "@/features/core/products/pages/product-pricing";
 
@@ -99,7 +99,7 @@ export function productSearchText(product: Product): string {
  *
  * A USB barcode scanner types the code and presses Enter, so the fast path is
  * an exact barcode (or SKU) match — that wins even when several products are
- * on screen. Failing that, if the current filter narrows to exactly one
+ * on screen. Only for a typed name, if the current filter narrows to exactly one
  * product, Enter adds it (type-a-few-letters-and-hit-enter). Anything else is
  * ambiguous and returns null so nothing is added by accident.
  */
@@ -113,6 +113,9 @@ export function resolveScanMatch(rawSearch: string, filtered: Product[]): Produc
       (product.sku && String(product.sku).trim().toLowerCase() === lower),
   );
   if (exact) return exact;
+  // A scanner can send Enter before the grid catches up. Never treat the
+  // previous search's sole item as a match for an unrecognised label.
+  if (looksLikeScannedBarcode(term)) return null;
   return filtered.length === 1 ? filtered[0] : null;
 }
 
@@ -348,9 +351,34 @@ export function billingDiscountApprovalSummary(cart: CartItem[], billDiscount: n
   };
 }
 
-/** Exact commercial state an owner approved; any later edit must prompt again. */
-export function billingSensitiveApprovalFingerprint(cart: CartItem[], billDiscount: number, loyaltyPoints: number): string {
+export interface CreditLimitBreach {
+  customerId: string;
+  limit: number;
+  balance: number;
+  credit: number;
+  nextBalance: number;
+}
+
+/**
+ * The customer's udhar limit, when this bill's credit would take them past it.
+ * No limit set (blank or 0) means the owner has not asked for one.
+ */
+export function creditLimitBreach(customer: Pick<Customer, "id"> & Partial<Pick<Customer, "udharAmount" | "totalUdhar" | "udharLimit">> | null | undefined, credit: number): CreditLimitBreach | null {
+  const limit = Number(customer?.udharLimit) || 0;
+  if (!customer || limit <= 0 || credit <= 0) return null;
+  const balance = roundMoney(Number(customer.udharAmount ?? customer.totalUdhar) || 0);
+  const nextBalance = roundMoney(balance + credit);
+  return nextBalance > limit + 0.005 ? { customerId: customer.id, limit, balance, credit, nextBalance } : null;
+}
+
+/**
+ * Exact commercial state an owner approved; any later edit must prompt again.
+ * Credit is part of it only when it breaks a limit: the owner allowed that customer
+ * that much, not the next one picked.
+ */
+export function billingSensitiveApprovalFingerprint(cart: CartItem[], billDiscount: number, loyaltyPoints: number, breach?: CreditLimitBreach | null): string {
   return JSON.stringify({
+    ...(breach ? { creditLimit: breach } : {}),
     discount: roundMoney(billDiscount),
     loyaltyPoints: Math.max(0, Math.floor(Number(loyaltyPoints) || 0)),
     lines: cart.map((item) => ({
@@ -409,7 +437,7 @@ export function cartItemProfit(item: CartItem): number {
 
 export function profitClass(value: number): string {
   if (value < 0) return "text-destructive";
-  if (value > 0) return "text-emerald-600";
+  if (value > 0) return "text-success-ink";
   return "text-muted-foreground";
 }
 

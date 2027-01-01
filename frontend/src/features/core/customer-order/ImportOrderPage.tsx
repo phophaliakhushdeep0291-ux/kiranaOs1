@@ -138,7 +138,7 @@ export default function ImportOrderPage() {
             <span
               key={n}
               className={`grid h-7 w-7 place-items-center rounded-full text-[11px] font-black ${
-                n <= have ? "bg-[var(--brand)] text-white" : "border border-[#d6e0ee] text-[#94a3b8]"
+                n <= have ? "bg-[var(--brand)] text-white" : "border border-[#d6e0ee] text-ink-muted"
               }`}
             >
               {n}
@@ -181,7 +181,7 @@ export default function ImportOrderPage() {
         <Icon tone="blue"><ScanLine size={22} /></Icon>
         <div>
           <h1 className="font-display text-xl font-black text-[var(--brand-ink)]">Customer order</h1>
-          <p className="text-[12px] font-semibold text-[#6b7a93]">Review the scanned items, then add to billing.</p>
+          <p className="text-[12px] font-semibold text-ink-muted">Review the scanned items, then add to billing.</p>
         </div>
       </div>
 
@@ -236,7 +236,7 @@ export default function ImportOrderPage() {
         </>
       )}
 
-      <p className="mt-4 text-center text-[11px] leading-relaxed text-[#8595ac]">
+      <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-muted">
         Prices are taken from your current products — the customer’s QR is only a request. Nothing is billed until you
         confirm in Billing.
       </p>
@@ -249,7 +249,7 @@ function Centered({ children }: { children: React.ReactNode }) {
 }
 
 function Icon({ tone, children }: { tone: "blue" | "rose"; children: React.ReactNode }) {
-  const cls = tone === "blue" ? "bg-[#eaf2ff] text-[var(--brand)]" : "bg-[#fff1f2] text-[#e11d48]";
+  const cls = tone === "blue" ? "bg-[#eaf2ff] text-[var(--brand)]" : "bg-[#fff1f2] text-danger-ink";
   return <div className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${cls}`}>{children}</div>;
 }
 

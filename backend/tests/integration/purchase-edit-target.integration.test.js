@@ -488,6 +488,85 @@ if (ctx.skip) {
     });
   }
 
+  describe("a product that counts each size on its own", () => {
+    async function sizes({ location = "main" } = {}) {
+      const shop = await counter();
+      const productId = shop.product.id;
+      await db.product.update({ where: { id: productId }, data: { packagingMode: "per_pack" } });
+      const units = {};
+      for (const [unitCode, conversionToBase] of [["m", 1], ["l", 1], ["six", 6]]) {
+        units[unitCode] = await db.productSellingUnit.create({ data: { shopId: shop.shopId, productId, name: unitCode.toUpperCase(), unitType: "variant", unitCode, conversionToBase, onHandQty: 0, isDefault: unitCode === "m", defaultPrice: 500, defaultPricePaise: 50000n } });
+      }
+      const buy = (unitCode, qty) => shop.buy(localMovement(), {
+        quantity: qty * units[unitCode].conversionToBase, sellingUnitCode: unitCode, sellingUnitQty: qty,
+        ...(location === "branch" ? { locationId: shop.branch.id } : {}),
+      });
+      const stock = async () => ({
+        total: await totalStock(productId),
+        ...Object.fromEntries((await db.productSellingUnit.findMany({ where: { productId } })).map((unit) => [unit.unitCode, unit.onHandQty])),
+      });
+      const correct = (mine, unitCode, qty, overrides = {}) => edit(shop, purchaseRow(mine.id), { quantity: qty * units[unitCode].conversionToBase, sellingUnitCode: unitCode, sellingUnitQty: qty, ...overrides });
+      return { shop, units, buy, stock, correct };
+    }
+
+    test("correcting one size moves only that size, once", async () => {
+      const { shop, units, buy, stock, correct } = await sizes();
+      const medium = await buy("m", 7);
+      await buy("l", 7);
+      assert.deepEqual(await stock(), { total: 14, m: 7, l: 7, six: 0 });
+
+      const event = correct(medium, "m", 5);
+      const [applied] = await shop.push(event);
+      assert.equal(applied.status, "synced", JSON.stringify(applied));
+      assert.deepEqual(await stock(), { total: 12, m: 5, l: 7, six: 0 });
+      const movement = await db.stockLedger.findUniqueOrThrow({ where: { id: medium.stockId } });
+      assert.deepEqual([movement.changeBaseQty, movement.sellingUnitQty, movement.sellingUnitId, movement.newStockBaseQty], [5, 5, units.m.id, 5]);
+
+      await shop.push(event, again(event));
+      assert.deepEqual(await stock(), { total: 12, m: 5, l: 7, six: 0 }, "sending it again moves nothing more");
+
+      await shop.push(seeing(correct(medium, "m", 9), { billAmount: 1500, purchaseDueAmount: 1500 }));
+      assert.deepEqual(await stock(), { total: 16, m: 9, l: 7, six: 0 });
+    });
+
+    test("a pack is corrected in packs, at the branch that received it", async () => {
+      const { shop, units, buy, stock, correct } = await sizes({ location: "branch" });
+      const packs = await buy("six", 4);
+      const [applied] = await shop.push(correct(packs, "six", 3));
+      assert.equal(applied.status, "synced", JSON.stringify(applied));
+      assert.deepEqual(await stock(), { total: 18, m: 0, l: 0, six: 3 });
+      const held = await db.locationStock.findFirstOrThrow({ where: { locationId: shop.branch.id, sellingUnitId: units.six.id } });
+      assert.deepEqual([held.stockBaseQty, await branchStock(shop, shop.product.id)], [3, 18]);
+    });
+
+    test("a delivery already sold is still corrected, and the shortfall shows", async () => {
+      const { shop, units, buy, stock, correct } = await sizes();
+      const medium = await buy("m", 7);
+      await db.product.update({ where: { id: shop.product.id }, data: { stockBaseQty: 1 } });
+      await db.productSellingUnit.update({ where: { id: units.m.id }, data: { onHandQty: 1 } });
+      const [applied] = await shop.push(correct(medium, "m", 5));
+      assert.equal(applied.status, "synced", JSON.stringify(applied));
+      assert.deepEqual(await stock(), { total: -1, m: -1, l: 0, six: 0 });
+    });
+
+    for (const [name, change, spoil] of [
+      ["another size than the one received", { sellingUnitCode: "l" }],
+      ["no size quantity", { sellingUnitQty: undefined }],
+      ["a purchase that never recorded its size", {}, (mine) => db.stockLedger.update({ where: { id: mine.stockId }, data: { sellingUnitId: null, sellingUnitQty: null } })],
+    ]) {
+      test(`${name} goes to review and moves nothing`, async () => {
+        const { shop, buy, stock, correct } = await sizes();
+        const medium = await buy("m", 7);
+        await spoil?.(medium);
+        const before = await books(shop.shopId);
+        const event = correct(medium, "m", 5, change);
+        await assertInReview(shop.shopId, event, (await shop.push(event))[0], "PURCHASE_SIZE_UNCLEAR", /size/);
+        assert.deepEqual(await books(shop.shopId), before);
+        assert.deepEqual(await stock(), { total: 7, m: 7, l: 0, six: 0 });
+      });
+    }
+  });
+
   describe("id mappings", () => {
     test("the product's id is never saved as one purchase's movement", async () => {
       const shop = await counter();

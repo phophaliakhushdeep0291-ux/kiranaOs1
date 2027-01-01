@@ -73,7 +73,7 @@ export function BatchPicker({
         aria-label={t("billing.batch.chooseFor", { name: productName })}
         className={cn(
           "inline-flex items-center gap-1 rounded-[6px] px-1 py-[1px] text-[10px] font-bold leading-none -ml-1 transition-colors hover:bg-[#eef4ff]",
-          selected ? "text-[var(--brand)]" : "text-[#9aa7bd] hover:text-[var(--brand)]",
+          selected ? "text-[var(--brand)]" : "text-ink-muted hover:text-[var(--brand)]",
         )}
       >
         <Layers size={10} aria-hidden="true" />
@@ -91,11 +91,11 @@ export function BatchPicker({
           </button>
 
           {query.isLoading ? (
-            <p className="px-2 py-2 text-[10px] text-[#9aa7bd]">{t("billing.batch.loading")}</p>
+            <p className="px-2 py-2 text-[10px] text-ink-muted">{t("billing.batch.loading")}</p>
           ) : query.isError && batches.length === 0 ? (
             <p className="px-2 py-2 text-[10px] font-semibold text-amber-700" role="status">{t("inventory.lots.offlineReadOnlyHelp")}</p>
           ) : batches.length === 0 ? (
-            <p className="px-2 py-2 text-[10px] text-[#9aa7bd]">{t("billing.batch.empty")}</p>
+            <p className="px-2 py-2 text-[10px] text-ink-muted">{t("billing.batch.empty")}</p>
           ) : (
             batches.map((batch) => {
               const days = daysLeft(batch.expiresOn);
@@ -112,11 +112,11 @@ export function BatchPicker({
                   )}
                 >
                   <span className="font-mono font-bold text-[#3D4354]">{batch.batchNumber}</span>
-                  {batch.mrp ? <span className="ml-1 font-semibold text-[#1a8a4e]">{t("billing.batch.mrp", { amount: batch.mrp.toLocaleString("en-IN") })}</span> : null}
-                  <span className={cn("ml-1 font-semibold", days <= 30 ? "text-amber-700" : "text-[#7C7566]")}>
+                  {batch.mrp ? <span className="ml-1 font-semibold text-success-ink">{t("billing.batch.mrp", { amount: batch.mrp.toLocaleString("en-IN") })}</span> : null}
+                  <span className={cn("ml-1 font-semibold", days <= 30 ? "text-amber-700" : "text-ink-warm")}>
                     {days < 0 ? t("billing.batch.expiredAgo", { days: Math.abs(days) }) : t("billing.batch.daysLeft", { days })}
                   </span>
-                  <span className="ml-1 text-[#9aa7bd]">{batch.availableBaseQty} {baseUnit}</span>
+                  <span className="ml-1 text-ink-muted">{batch.availableBaseQty} {baseUnit}</span>
                   {batch.pendingSync ? <span className="ml-1 font-semibold text-amber-700">{t("dashboard.pendingSync")}</span> : null}
                 </button>
               );

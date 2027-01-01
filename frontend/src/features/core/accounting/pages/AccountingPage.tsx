@@ -63,7 +63,7 @@ function useLedgerError(error: unknown) {
 }
 
 function Money({ paise, tone }: { paise: number; tone?: "positive" | "negative" | "muted" }) {
-  const colour = tone === "negative" ? "text-rose-600" : tone === "positive" ? "text-emerald-700" : tone === "muted" ? "text-slate-500" : "text-slate-900";
+  const colour = tone === "negative" ? "text-danger-ink" : tone === "positive" ? "text-emerald-700" : tone === "muted" ? "text-slate-500" : "text-slate-900";
   return <span className={`tabular-nums font-bold ${colour}`}>{money(paise)}</span>;
 }
 
@@ -193,7 +193,7 @@ export default function AccountingPage() {
 
   return (
     <div className="space-y-5 pb-12">
-      <section className="overflow-hidden rounded-[24px] border border-indigo-100 bg-[radial-gradient(circle_at_top_right,#c7d2fe_0,transparent_36%),linear-gradient(135deg,#172554,#312e81)] p-6 text-white shadow-[0_24px_64px_rgba(30,41,110,0.24)] sm:p-8">
+      <section className="overflow-hidden rounded-[24px] border border-indigo-100 bg-[radial-gradient(circle_at_top_right,#c7d2fe33_0,transparent_36%),linear-gradient(135deg,#172554,#312e81)] p-6 text-white shadow-[0_24px_64px_rgba(30,41,110,0.24)] sm:p-8">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="min-w-0 max-w-3xl">
             <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-bold text-indigo-100"><BookOpenCheck size={14} /> {t("accounting.note.version")}</div>

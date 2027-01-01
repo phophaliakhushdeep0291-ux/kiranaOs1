@@ -37,8 +37,16 @@ export async function sendNetworkRaw(buffer, { host, port = 9100, timeoutMs = 8_
   return new Promise((resolve, reject) => {
     const socket = net.createConnection({ host, port: Number(port) });
     const timer = setTimeout(() => socket.destroy(new Error("Printer connection timed out")), timeoutMs);
-    socket.once("connect", () => socket.end(buffer));
-    socket.once("error", (error) => { clearTimeout(timer); reject(error); });
+    let submitted = false;
+    socket.once("connect", () => {
+      submitted = true;
+      socket.end(buffer);
+    });
+    socket.once("error", (error) => {
+      clearTimeout(timer);
+      if (submitted) error.deliveryUncertain = true;
+      reject(error);
+    });
     socket.once("close", (hadError) => { clearTimeout(timer); if (!hadError) resolve(); });
   });
 }
@@ -51,7 +59,14 @@ export async function sendWindowsRaw(buffer, { printerName }) {
   const scriptPath = fileURLToPath(new URL("../scripts/windows-raw-print.ps1", import.meta.url));
   try {
     await writeFile(payloadPath, buffer, { mode: 0o600 });
-    await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath, "-PrinterName", printerName, "-PayloadPath", payloadPath]);
+    try {
+      await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath, "-PrinterName", printerName, "-PayloadPath", payloadPath]);
+    } catch (error) {
+      // Once the spooler helper starts, a timeout or nonzero exit can
+      // occur after WritePrinter has already accepted some or all bytes.
+      if (error.code !== "ENOENT") error.deliveryUncertain = true;
+      throw error;
+    }
   } finally {
     await rm(directory, { recursive: true, force: true }).catch(() => {});
   }

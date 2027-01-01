@@ -6,9 +6,11 @@
  * is asserted here instead.
  */
 import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { verifyOwnerPin } from "@/features/core/settings/api";
-import { canVerifyCounterPinOffline } from "@/lib/storage/counter-pin-offline";
+import { setOwnerPin } from "@/features/core/auth/api";
+import { canVerifyCounterPinOffline, verifyCounterPinOffline } from "@/lib/storage/counter-pin-offline";
 import { saveAuthSession } from "@/lib/storage/auth-storage";
 
 const mocks = vi.hoisted(() => ({ request: vi.fn() }));
@@ -61,6 +63,33 @@ describe("an online PIN confirmation arms offline unlock", () => {
     mocks.request.mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(verifyOwnerPin("2468")).rejects.toThrow("Failed to fetch");
     expect(canVerifyCounterPinOffline()).toBe(false);
+  });
+
+  it("trusts a changed PIN at once, and no longer the old one", async () => {
+    mocks.request.mockResolvedValue({ valid: true });
+    await verifyOwnerPin("2468");
+    await vi.waitFor(() => expect(canVerifyCounterPinOffline()).toBe(true));
+    mocks.request.mockResolvedValue({ success: true });
+    await setOwnerPin("1357", "Owner@Password");
+    await vi.waitFor(() => expect(canVerifyCounterPinOffline()).toBe(true));
+    await expect(verifyCounterPinOffline("1357")).resolves.toBeUndefined();
+    await expect(verifyCounterPinOffline("2468")).rejects.toThrow("did not match");
+  });
+
+  it("keeps the old PIN when the server did not take the new one", async () => {
+    mocks.request.mockResolvedValue({ valid: true });
+    await verifyOwnerPin("2468");
+    await vi.waitFor(() => expect(canVerifyCounterPinOffline()).toBe(true));
+    mocks.request.mockResolvedValue({ success: false });
+    await expect(setOwnerPin("1357", "Owner@Password")).rejects.toThrow("did not confirm");
+    await expect(verifyCounterPinOffline("2468")).resolves.toBeUndefined();
+  });
+
+  it("arms a newly registered counter, after the session it is tied to exists", () => {
+    const page = readFileSync("src/features/core/auth/pages/RegisterPage.tsx", "utf8");
+    const signedIn = page.indexOf("auth.login(");
+    expect(signedIn).toBeGreaterThan(-1);
+    expect(page.indexOf("rememberCounterPin(String(variables.data.ownerPin")).toBeGreaterThan(signedIn);
   });
 
   it("still returns the server's answer to its caller", async () => {

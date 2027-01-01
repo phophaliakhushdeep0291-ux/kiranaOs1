@@ -59,6 +59,7 @@ export const SHARED_TRANSLATION_VALUES = new Set<string>([
   // Numeric and format-only values: nothing in them is a word.
   "₹ 0",
   "{tier} · ",
+  "{size} · ₹{price}",
   "{action} · {amount}",
   // The till's credit tender, which is a bare slot in both catalogues. The word
   // that fills it is the shop's own — "Udhar", "Tab", "मरीज़ का खाता" — and it is

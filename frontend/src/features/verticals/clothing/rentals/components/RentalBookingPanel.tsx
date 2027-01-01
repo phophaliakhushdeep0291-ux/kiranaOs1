@@ -221,7 +221,7 @@ export function RentalBookingPanel({ open, editing, saving, width, onResizeStart
           <h2 className="font-display text-[17px] font-black tracking-tight text-[var(--brand-ink)]">
             {editing ? `Edit ${editing.bookingNumber}` : "New Rental Booking"}
           </h2>
-          <p className="mt-0.5 text-[12px] text-[#6d7c98]">Who is taking it, where they live, and for which days</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">Who is taking it, where they live, and for which days</p>
         </div>
         <button onClick={onClose} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[#536383] hover:bg-[#f1f4f8] lg:mouse:h-8 lg:mouse:w-8" aria-label="Close"><X size={18} /></button>
       </div>
@@ -292,7 +292,7 @@ export function RentalBookingPanel({ open, editing, saving, width, onResizeStart
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{item.name}</p>
-                      <p className="text-[11px] text-[#8492ac]">{inr(item.ratePerDay)}/day × {days} day{days === 1 ? "" : "s"}</p>
+                      <p className="text-[11px] text-ink-muted">{inr(item.ratePerDay)}/day × {days} day{days === 1 ? "" : "s"}</p>
                     </div>
                     <div className="flex items-center gap-1 rounded-[8px] border border-[#e2e8f0]">
                       <button type="button" className="grid h-8 w-8 place-items-center text-[#536583] hover:bg-[#f1f4f8]" onClick={() => setQty(item.productId, item.qty - 1)} aria-label={`Reduce ${item.name}`}><Minus size={13} /></button>
@@ -323,19 +323,19 @@ export function RentalBookingPanel({ open, editing, saving, width, onResizeStart
             )}
 
             <div className="relative">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
-              <Input className="h-11 pl-8 lg:mouse:h-10" placeholder="Search your catalogue…" value={itemSearch} onChange={(e) => setItemSearch(e.target.value)} />
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
+              <Input className="h-11 pl-8 lg:mouse:h-10" aria-label={t("billing.summary.shortcutSearch")} placeholder="Search your catalogue…" value={itemSearch} onChange={(e) => setItemSearch(e.target.value)} />
             </div>
 
             <div className="max-h-[290px] overflow-y-auto rounded-[12px] border border-[#e7edf7]">
               {!validWindow ? (
-                <p className="px-3.5 py-6 text-center text-[12px] text-[#8492ac]">Pick the dates first to see what is free.</p>
+                <p className="px-3.5 py-6 text-center text-[12px] text-ink-muted">Pick the dates first to see what is free.</p>
               ) : availabilityQ.isLoading ? (
-                <p className="flex items-center justify-center gap-2 px-3.5 py-6 text-[12px] text-[#64748b]"><Loader2 size={14} className="animate-spin" /> Checking what's free…</p>
+                <p className="flex items-center justify-center gap-2 px-3.5 py-6 text-[12px] text-ink-muted"><Loader2 size={14} className="animate-spin" /> Checking what's free…</p>
               ) : availabilityQ.isError ? (
                 <p className="px-3.5 py-6 text-center text-[12px] text-rose-600">Couldn't check availability. Check your connection.</p>
               ) : visible.length === 0 ? (
-                <p className="px-3.5 py-6 text-center text-[12px] text-[#8492ac]">
+                <p className="px-3.5 py-6 text-center text-[12px] text-ink-muted">
                   {catalogue.length === 0 ? "No products in your catalogue yet." : "Nothing matches that search."}
                 </p>
               ) : (
@@ -353,7 +353,7 @@ export function RentalBookingPanel({ open, editing, saving, width, onResizeStart
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{row.name}</p>
-                          <p className="text-[11px] text-[#8492ac]">
+                          <p className="text-[11px] text-ink-muted">
                             {row.owned === 0
                               ? "No stock — add it to inventory first"
                               : soldOut
@@ -424,16 +424,16 @@ export function RentalBookingPanel({ open, editing, saving, width, onResizeStart
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h3 className="text-[11px] font-black uppercase tracking-wider text-[#8492ac]">{children}</h3>;
+  return <h3 className="text-[11px] font-black uppercase tracking-wider text-ink-muted">{children}</h3>;
 }
 
 function Fld({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div>
-      <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</Label>
+    <label className="block">
+      <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</span>
       {children}
-      {hint && <p className="mt-1 text-[11px] text-[#9aa6bb]">{hint}</p>}
-    </div>
+      {hint && <span className="mt-1 block text-[11px] text-ink-muted">{hint}</span>}
+    </label>
   );
 }
 

@@ -133,7 +133,7 @@ export default function AssuranceDashboardPage() {
           label={t("assurance.stat.urgent")}
           value={data?.totals.criticalFindings ?? 0}
           hint={t("assurance.stat.urgentHint")}
-          tone={(data?.totals.criticalFindings ?? 0) > 0 ? "text-[#ef4444]" : undefined}
+          tone={(data?.totals.criticalFindings ?? 0) > 0 ? "text-danger-ink" : undefined}
         />
         <StatCard
           label={t("assurance.stat.proof")}
@@ -296,7 +296,7 @@ export default function AssuranceDashboardPage() {
           </span>
         </div>
         {(data?.totals.criticalFindings ?? 0) > 0 ? (
-          <p className="mt-3 flex items-start gap-2 rounded-md bg-[#fdebeb] p-3 text-xs text-[#ef4444]">
+          <p className="mt-3 flex items-start gap-2 rounded-md bg-[#fdebeb] p-3 text-xs text-danger-ink">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             {data?.totals.criticalFindings} critical finding(s) are open. Review these first — they are the ones most likely to
             mean real money or a data problem.

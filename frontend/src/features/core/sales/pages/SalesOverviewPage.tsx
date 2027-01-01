@@ -1,3 +1,5 @@
+import { MissingCostNote } from "@/features/core/finance/components/MissingCostNote";
+import { knownMarginPct } from "@/features/core/finance/profit-confidence";
 import { LocalDataUnavailable } from "@/features/core/sync/LocalDataUnavailable";
 import { useDataExport } from "@/features/core/reports/DataExportProvider";
 import { roundMoney } from "@/lib/money";
@@ -34,7 +36,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageShell, SyncBadge } from "@/components/shared";
@@ -215,10 +217,10 @@ function paymentMode(bill: LocalBill) {
 
 function modeMeta(mode: string) {
   if (mode === "upi") return { label: "UPI", color: PURPLE, chip: "border-[#ddd3ff] bg-[#f4efff] text-[#7146eb]" };
-  if (mode === "card") return { label: "Card", color: ORANGE, chip: "border-[#ffdda8] bg-[#fff2df] text-[#db7f00]" };
-  if (mode === "udhar") return { label: "Udhar", color: ORANGE, chip: "border-[#ffdda8] bg-[#fff2df] text-[#db7f00]" };
+  if (mode === "card") return { label: "Card", color: ORANGE, chip: "border-[#ffdda8] bg-[#fff2df] text-warning-ink" };
+  if (mode === "udhar") return { label: "Udhar", color: ORANGE, chip: "border-[#ffdda8] bg-[#fff2df] text-warning-ink" };
   if (mode === "split") return { label: "Split", color: BLUE, chip: "border-[#c9dcff] bg-[#eef4ff] text-[var(--brand)]" };
-  return { label: "Cash", color: GREEN, chip: "border-[#c9efd5] bg-[#eaf9ef] text-[#13964a]" };
+  return { label: "Cash", color: GREEN, chip: "border-[#c9efd5] bg-[#eaf9ef] text-success-ink" };
 }
 
 async function loadBills(): Promise<LocalBill[]> {
@@ -329,8 +331,12 @@ export default function SalesOverviewPage() {
     .reduce((sum, bill) => sum + Math.abs(billTotal(bill)), 0);
   const avgOrderValue = selected?.bills ? roundMoney(selected.sales / selected.bills) : 0;
   const previousAvgOrderValue = previous?.bills ? roundMoney(previous.sales / previous.bills) : 0;
-  const profitMargin = selected?.sales ? roundMoney(((selected.profitEstimate ?? 0) / selected.sales) * 100) : 0;
-  const previousProfitMargin = previous?.sales ? roundMoney(((previous.profitEstimate ?? 0) / previous.sales) * 100) : 0;
+  const marginOf = (window: typeof selected) => (window
+    ? knownMarginPct({ sales: window.sales, profit: window.profitEstimate, uncostedRevenue: window.uncostedRevenue })
+    : 0);
+  const profitMargin = marginOf(selected);
+  const previousProfitMargin = marginOf(previous);
+  const profitMarginText = profitMargin === null ? "—" : `${profitMargin.toFixed(2)}%`;
 
   const dailyOrderCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -407,12 +413,12 @@ export default function SalesOverviewPage() {
   const kpis = [
     { label: "Total Sales", value: money(selected?.sales), current: selected?.sales ?? 0, previous: previous?.sales ?? 0, icon: <IndianRupee size={16} />, iconClass: "bg-[var(--brand-soft)] text-[var(--brand)]", color: BLUE, spark: snapshot?.dailyTrend.map((point) => point.sales) ?? [] },
     { label: "Total Orders", value: String(selected?.bills ?? 0), current: selected?.bills ?? 0, previous: previous?.bills ?? 0, icon: <ShoppingCart size={16} />, iconClass: "bg-[#eaf9ef] text-[var(--success-ink)]", color: GREEN, spark: snapshot?.dailyTrend.map((point) => point.collection) ?? [] },
-    { label: "Average Order Value", value: money(avgOrderValue), current: avgOrderValue, previous: previousAvgOrderValue, icon: <Tag size={16} />, iconClass: "bg-[#fff3e8] text-[#ff8a00]", color: ORANGE, spark: snapshot?.dailyTrend.map((point) => {
+    { label: "Average Order Value", value: money(avgOrderValue), current: avgOrderValue, previous: previousAvgOrderValue, icon: <Tag size={16} />, iconClass: "bg-[#fff3e8] text-warning-ink", color: ORANGE, spark: snapshot?.dailyTrend.map((point) => {
       const bills = dailyOrderCounts.get(point.date) ?? 0;
       return bills > 0 ? point.sales / bills : 0;
     }) ?? [] },
-    { label: "Gross Profit", value: money(selected?.profitEstimate), current: selected?.profitEstimate ?? 0, previous: previous?.profitEstimate ?? 0, icon: <CircleDollarSign size={16} />, iconClass: "bg-[#f3edff] text-[#7c3df0]", color: PURPLE, spark: snapshot?.dailyTrend.map((point) => point.profit) ?? [] },
-    { label: "Profit Margin", value: `${profitMargin.toFixed(2)}%`, current: profitMargin, previous: previousProfitMargin, icon: <Percent size={16} />, iconClass: "bg-[#ffedf5] text-[#ff3b8d]", color: PINK, spark: snapshot?.dailyTrend.map((point) => point.sales ? (point.profit / point.sales) * 100 : 0) ?? [] },
+    { label: "Gross Profit", value: profitMargin === null ? "—" : money(selected?.profitEstimate), current: selected?.profitEstimate ?? 0, previous: previous?.profitEstimate ?? 0, icon: <CircleDollarSign size={16} />, iconClass: "bg-[#f3edff] text-[#7c3df0]", color: PURPLE, spark: snapshot?.dailyTrend.map((point) => point.profit) ?? [] },
+    { label: "Profit Margin", value: profitMarginText, current: profitMargin ?? 0, previous: previousProfitMargin ?? 0, icon: <Percent size={16} />, iconClass: "bg-[#ffedf5] text-[#be185d]", color: PINK, spark: snapshot?.dailyTrend.map((point) => point.sales ? (point.profit / point.sales) * 100 : 0) ?? [] },
     { label: "Refunds", value: money(refundTotal), current: refundTotal, previous: previousRefundTotal, icon: <RefreshCw size={16} />, iconClass: "bg-[var(--brand-soft)] text-[var(--brand)]", color: BLUE, spark: snapshot?.dailyTrend.map((point) => returnsByDate.get(point.date) ?? 0) ?? [], positiveIsBad: true },
   ];
   const primaryKpis = kpis.filter((kpi) => ["Total Sales", "Total Orders", "Gross Profit", "Refunds"].includes(kpi.label));
@@ -437,7 +443,7 @@ export default function SalesOverviewPage() {
       <section className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-center gap-2 text-[11px]">
           <SyncBadge status={snapshot?.hasUnsyncedOperations ? "estimate" : "synced"} label={snapshot?.hasUnsyncedOperations ? "Local estimate" : "Synced"} />
-          <span className="text-[#7b879b]">Just now</span>
+          <span className="text-ink-muted">Just now</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Popover open={dateOpen} onOpenChange={setDateOpen}>
@@ -449,8 +455,8 @@ export default function SalesOverviewPage() {
             </PopoverTrigger>
             <PopoverContent align="end" className="w-[320px] rounded-[8px] border-[#dfe7f2] p-3">
               <div className="grid grid-cols-2 gap-2">
-                <div><Label className="text-[10px] font-bold uppercase text-[#74819a]">From</Label><Input type="date" value={from} onChange={(event) => { setPeriod("custom"); setFrom(event.target.value); }} className="mt-1 h-9 rounded-[6px]" /></div>
-                <div><Label className="text-[10px] font-bold uppercase text-[#74819a]">To</Label><Input type="date" value={to} onChange={(event) => { setPeriod("custom"); setTo(event.target.value); }} className="mt-1 h-9 rounded-[6px]" /></div>
+                <Field><Label className="text-[10px] font-bold uppercase text-ink-muted">From</Label><Input type="date" value={from} onChange={(event) => { setPeriod("custom"); setFrom(event.target.value); }} className="mt-1 h-9 rounded-[6px]" /></Field>
+                <Field><Label className="text-[10px] font-bold uppercase text-ink-muted">To</Label><Input type="date" value={to} onChange={(event) => { setPeriod("custom"); setTo(event.target.value); }} className="mt-1 h-9 rounded-[6px]" /></Field>
               </div>
             </PopoverContent>
           </Popover>
@@ -473,10 +479,12 @@ export default function SalesOverviewPage() {
         {primaryKpis.map((kpi) => <MetricCard key={kpi.label} {...kpi} loading={loading} />)}
       </section>
 
+      <MissingCostNote products={selected?.uncostedProducts ?? 0} revenue={selected?.uncostedRevenue ?? 0} />
+
       <section aria-label="Supporting sales metrics" className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-[9px] border border-[#e1e8f3] bg-[#f8fbff] px-4 py-3 text-xs">
-        <div><span className="font-semibold text-[#6f7f9b]">Average order</span><strong className="ml-2 text-[var(--brand-ink)]">{loading ? "—" : money(avgOrderValue)}</strong></div>
-        <div><span className="font-semibold text-[#6f7f9b]">Profit margin</span><strong className="ml-2 text-[var(--brand-ink)]">{loading ? "—" : `${profitMargin.toFixed(2)}%`}</strong></div>
-        <span className="ml-auto hidden font-semibold text-[#7b879b] sm:inline">{rangeLabel(range)}</span>
+        <div><span className="font-semibold text-ink-muted">Average order</span><strong className="ml-2 text-[var(--brand-ink)]">{loading ? "—" : money(avgOrderValue)}</strong></div>
+        <div><span className="font-semibold text-ink-muted">Profit margin</span><strong className="ml-2 text-[var(--brand-ink)]">{loading ? "—" : profitMarginText}</strong></div>
+        <span className="ml-auto hidden font-semibold text-ink-muted sm:inline">{rangeLabel(range)}</span>
       </section>
 
       <section className="grid items-stretch gap-3 xl:grid-cols-[1.35fr_0.9fr]">
@@ -526,7 +534,7 @@ export default function SalesOverviewPage() {
 
       <button type="button" onClick={() => setDetailsOpen((value) => !value)} aria-expanded={detailsOpen} className="flex min-h-11 w-full items-center rounded-[9px] border border-[#dfe7f2] bg-[#f8fbff] px-4 text-left text-xs font-black text-[#34486e] hover:bg-[#f2f6fc]">
         Detailed analysis
-        <span className="ml-2 font-semibold text-[#7b879b]">Category, store and hourly comparisons</span>
+        <span className="ml-2 font-semibold text-ink-muted">Category, store and hourly comparisons</span>
         <ChevronDown size={15} className={cn("ml-auto transition-transform", detailsOpen && "rotate-180")} />
       </button>
 
@@ -595,12 +603,12 @@ function MetricCard({ label, value, current, previous, icon, iconClass, color, s
   const change = pctChange(current, previous);
   const bad = positiveIsBad ? change > 0 : change < 0;
   const comparison = Math.abs(current) < 0.005 && Math.abs(previous) < 0.005
-    ? { label: "No change", tone: "text-[#64748b]" }
+    ? { label: "No change", tone: "text-ink-muted" }
     : Math.abs(previous) < 0.005
-      ? { label: "New activity", tone: positiveIsBad ? "text-[#ff314f]" : "text-[var(--success-ink)]" }
+      ? { label: "New activity", tone: positiveIsBad ? "text-danger-ink" : "text-[var(--success-ink)]" }
       : Math.abs(current) < 0.005
-        ? { label: "No activity this period", tone: positiveIsBad ? "text-[var(--success-ink)]" : "text-[#ff314f]" }
-        : { label: `${Math.abs(change)}%`, tone: bad ? "text-[#ff314f]" : "text-[var(--success-ink)]" };
+        ? { label: "No activity this period", tone: positiveIsBad ? "text-[var(--success-ink)]" : "text-danger-ink" }
+        : { label: `${Math.abs(change)}%`, tone: bad ? "text-danger-ink" : "text-[var(--success-ink)]" };
   const points = spark.length > 1 ? spark.map((item, index) => ({ index, value: item })) : [{ index: 0, value: previous }, { index: 1, value: current }];
   const gradientId = `sales-kpi-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
@@ -611,7 +619,7 @@ function MetricCard({ label, value, current, previous, icon, iconClass, color, s
           <p className="mt-3 text-[22px] font-black leading-none text-[var(--brand-ink)]">{value}</p>
           <div className="mt-2 flex items-center gap-1 text-[10px]">
             <span className={cn("inline-flex items-center gap-0.5 font-black", comparison.tone)}>{Math.abs(previous) >= 0.005 && Math.abs(current) >= 0.005 ? (change >= 0 ? <ArrowUpRight size={10} /> : <ArrowDownRight size={10} />) : null}{comparison.label}</span>
-            <span className="font-medium text-[#7a879f]">vs last week</span>
+            <span className="font-medium text-ink-muted">vs last week</span>
           </div>
           <div className="mt-2 h-[28px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -636,7 +644,7 @@ function ChartFrame({ loading, empty, children }: { loading: boolean; empty: boo
 }
 
 function EmptyState({ label }: { label: string }) {
-  return <div className="grid h-full min-h-[130px] place-items-center text-center text-[11px] font-semibold text-[#8290a8]">{label}</div>;
+  return <div className="grid h-full min-h-[130px] place-items-center text-center text-[11px] font-semibold text-ink-muted">{label}</div>;
 }
 
 function PeriodPill({ value, onChange }: { value: SalesPeriod; onChange: (period: Exclude<SalesPeriod, "custom">) => void }) {
@@ -665,21 +673,23 @@ function DonutPanel({ title, total, rows, centerLabel }: { title: string; total:
     <Panel title={title}>
       <div className="grid min-h-[224px] items-center gap-3 px-4 pb-4 sm:grid-cols-[184px_1fr]">
         <div className="relative mx-auto h-[176px] w-[176px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={chartRows} dataKey="value" nameKey="name" innerRadius={56} outerRadius={84} paddingAngle={1} stroke="#fff" strokeWidth={2} isAnimationActive animationBegin={80} animationDuration={800}>
-                {chartRows.map((row) => <Cell key={row.name} fill={row.color} />)}
-              </Pie>
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="pointer-events-none absolute inset-0 grid place-items-center text-center"><div><p className="text-[15px] font-black text-[#13244a]">{money(total)}</p><p className="mt-1 text-[10px] font-medium text-[#7886a0]">{centerLabel}</p></div></div>
+          <div aria-hidden="true" className="h-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie rootTabIndex={-1} data={chartRows} dataKey="value" nameKey="name" innerRadius={56} outerRadius={84} paddingAngle={1} stroke="#fff" strokeWidth={2} isAnimationActive animationBegin={80} animationDuration={800}>
+                  {chartRows.map((row) => <Cell key={row.name} fill={row.color} />)}
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="pointer-events-none absolute inset-0 grid place-items-center text-center"><div><p className="text-[15px] font-black text-[#13244a]">{money(total)}</p><p className="mt-1 text-[10px] font-medium text-ink-muted">{centerLabel}</p></div></div>
         </div>
         <div className="space-y-3">
-          {rows.length === 0 ? <p className="text-center text-[11px] text-[#8290a8]">No breakdown yet</p> : rows.map((row) => (
+          {rows.length === 0 ? <p className="text-center text-[11px] text-ink-muted">No breakdown yet</p> : rows.map((row) => (
             <div key={row.name} className="grid grid-cols-[10px_1fr_auto] items-center gap-2 text-[11px]">
               <span className="h-2 w-2 rounded-full" style={{ background: row.color }} />
               <span className="font-semibold text-[#2c3f64]">{row.label ?? row.name}</span>
-              <span className="font-black text-[#15264b]">{money(row.value)} <em className="font-normal not-italic text-[#75839d]">({total ? ((row.value / total) * 100).toFixed(1) : 0}%)</em></span>
+              <span className="font-black text-[#15264b]">{money(row.value)} <em className="font-normal not-italic text-ink-muted">({total ? ((row.value / total) * 100).toFixed(1) : 0}%)</em></span>
             </div>
           ))}
         </div>
@@ -693,7 +703,7 @@ function SmallTable({ title, action, actionHref, headers, loading, empty, childr
     <article className={cn(PANEL, "h-full")}>
       <header className="flex h-11 items-center justify-between gap-3 px-4"><h2 className="truncate text-[13px] font-black text-[var(--brand-ink)]">{title}</h2><Link href={actionHref} className="tap-target shrink-0 text-[10px] font-bold text-[var(--brand)]">{action}</Link></header>
       {loading ? <Skeleton className="m-3 h-36" /> : empty ? <EmptyState label="No records in this period" /> : (
-        <div className="overflow-x-auto px-2 pb-3">
+        <div role="region" aria-label={title} tabIndex={0} className="overflow-x-auto px-2 pb-3">
           <table className="w-full min-w-[520px] border-collapse text-[10px]">
             <thead><tr className="border-y border-[#e5ebf3] bg-[#f7f9fc] text-[#52617c]">{headers.map((header, index) => <th key={header} className={cn("px-3 py-2 text-left font-black", index > 1 && "text-right")}>{header}</th>)}</tr></thead>
             <tbody className="divide-y divide-[#e8edf4]">{children}</tbody>

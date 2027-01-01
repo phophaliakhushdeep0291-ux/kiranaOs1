@@ -52,6 +52,12 @@ export interface OfflineLicenseToken {
   offline_grace_until: string;
   signature: string;
   issued_at?: string;
+  afterFreeAccess?: {
+    from: string;
+    planCode: PlanCode;
+    features: FeatureName[];
+    maxDevices: number;
+  };
 }
 
 export interface LicenseEvaluation {
@@ -160,6 +166,22 @@ export function parseOfflineLicenseToken(
 
   if (!validUntil || !offlineGraceUntil || signature.length === 0) return null;
 
+  let afterFreeAccess: OfflineLicenseToken["afterFreeAccess"];
+  if (value.afterFreeAccess !== undefined) {
+    const next = value.afterFreeAccess;
+    if (!isRecord(next)) return null;
+    const from = normalizeIso(next.from);
+    if (!from || typeof next.planCode !== "string" || !Object.hasOwn(PLAN_DEFINITIONS, next.planCode)
+      || !Array.isArray(next.features) || typeof next.maxDevices !== "number"
+      || !Number.isSafeInteger(next.maxDevices) || next.maxDevices < 1) return null;
+    afterFreeAccess = {
+      from,
+      planCode: normalizePlan(next.planCode),
+      features: next.features.filter(isKnownFeatureName),
+      maxDevices: next.maxDevices,
+    };
+  }
+
   return {
     tenant_id: tenantId,
     store_id: storeId,
@@ -173,6 +195,7 @@ export function parseOfflineLicenseToken(
     offline_grace_until: offlineGraceUntil,
     signature,
     issued_at: normalizeIso(value.issued_at ?? value.issuedAt) ?? undefined,
+    ...(afterFreeAccess && { afterFreeAccess }),
   };
 }
 
@@ -220,7 +243,12 @@ export function evaluateOfflineLicenseToken(
   }
 
   const nowMs = now.getTime();
-  if (nowMs <= validUntilMs) {
+  const next = token.afterFreeAccess;
+  const promotionEnded = next && nowMs >= Date.parse(next.from);
+  if (promotionEnded) {
+    token = { ...token, plan: next.planCode, features: next.features, max_devices: next.maxDevices };
+  }
+  if (nowMs < validUntilMs || (nowMs === validUntilMs && next?.from !== token.valid_until)) {
     return {
       state: "valid",
       token,

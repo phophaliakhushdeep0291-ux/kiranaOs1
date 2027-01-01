@@ -6,13 +6,13 @@ import { Input, useQuantityDraft } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { replacementIsCurrent, replacementTotal, returnProductKey, returnProducts, type ReturnProduct } from "../return-products";
 import { roundMoney } from "@/lib/money";
 import { createSaleReturnLocalFirst, type RefundMode } from "@/features/core/returns/local-actions";
-import { createBillLocalFirst } from "@/features/core/billing/local-actions";
+import { createExchangeLocalFirst } from "../exchange";
 import { useListProducts } from "@/features/core/products/queries";
 import { apiRequest } from "@/lib/api/http";
 import { useOfflineStatus } from "@/features/core/sync";
-import { BillPaymentMode, type BillInput } from "@/types/api";
 import { ArrowLeftRight, Copy, Gift, Plus, Trash2 } from "lucide-react";
 import { consumeReturnLine, linkedReturnRefundTotal, remainingReturnQuantity, returnPreviewQuantity, unlinkedReturnLineAmount, type ReturnLineBalance } from "@/features/core/returns/return-math";
 
@@ -20,14 +20,7 @@ type ReturnRefundMode = RefundMode | "gift_card";
 /** Exchanges settle in immediate tender only — udhar/store-credit stay plain returns. */
 type ExchangeSettleMode = "cash" | "upi" | "bank";
 
-interface ExchangeLine {
-  productId: string;
-  name: string;
-  enteredUnit: string;
-  ratePerRateUnit: number;
-  gstRate: number;
-  quantity: number;
-}
+type ExchangeLine = ReturnProduct & { quantity: number };
 
 interface IssuedReturnGiftCard {
   id: string;
@@ -96,6 +89,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
   const [exchangeOpen, setExchangeOpen] = useState(false);
   const [exchangeLines, setExchangeLines] = useState<ExchangeLine[]>([]);
   const [exchangeProductId, setExchangeProductId] = useState("");
+  const [exchangeChoiceKey, setExchangeChoiceKey] = useState("");
 
   const getQty = (i: number) => {
     const requested = qty[i] ?? 0;
@@ -126,12 +120,16 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
   );
   const hasCustomer = Boolean(customerId);
   const selectedCount = lines.filter((_, i) => getQty(i) > 0).length;
-  const products = productsQuery.data ?? [];
+  const choices = useMemo(() => exchangeOpen ? returnProducts(productsQuery.data ?? []) : [], [exchangeOpen, productsQuery.data]);
+  const exchangeProduct = productsQuery.data?.find(product => product.id === exchangeProductId);
+  const variants = choices.filter(choice => choice.productId === exchangeProductId);
+  const selectedVariant = variants.length === 1 ? variants[0] : variants.find(item => returnProductKey(item) === exchangeChoiceKey);
+  function chooseProduct(id: string) {
+    setExchangeProductId(id);
+    setExchangeChoiceKey("");
+  }
   const isExchange = exchangeOpen && exchangeLines.some((line) => line.quantity > 0);
-  const exchangeTotal = useMemo(
-    () => roundMoney(exchangeLines.reduce((sum, line) => sum + line.quantity * line.ratePerRateUnit, 0)),
-    [exchangeLines],
-  );
+  const exchangeTotal = useMemo(() => replacementTotal(exchangeLines, gstMode), [exchangeLines, gstMode]);
   // Positive = customer pays the shop; negative = shop refunds the customer.
   const exchangeDifference = roundMoney(exchangeTotal - refundTotal);
   // Both documents settle fully in the SAME immediate tender; the drawer nets to
@@ -144,21 +142,15 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
   }
 
   function addExchangeLine() {
-    const product = products.find((item) => item.id === exchangeProductId);
-    if (!product) return;
-    setExchangeLines((current) => current.some((line) => line.productId === product.id) ? current : [...current, {
-      productId: product.id,
-      name: product.name,
-      enteredUnit: String(product.displayUnit ?? product.unit ?? product.rateUnit ?? "piece"),
-      ratePerRateUnit: roundMoney(Number(product.defaultPricePerRateUnit ?? product.sellingPrice ?? product.mrp ?? 0)),
-      gstRate: Number(product.gstRate ?? 0),
-      quantity: 1,
-    }]);
-    setExchangeProductId("");
+    const choice = selectedVariant;
+    if (!choice) return;
+    setExchangeLines(current => current.some(line => returnProductKey(line) === returnProductKey(choice))
+      ? current : [...current, { ...choice, quantity: 1 }]);
+    chooseProduct("");
   }
 
-  function setExchangeQty(productId: string, value: number) {
-    setExchangeLines((current) => current.map((line) => line.productId === productId ? { ...line, quantity: Math.max(0, roundMoney(value)) } : line));
+  function setExchangeQty(key: string, value: number) {
+    setExchangeLines((current) => current.map((line) => returnProductKey(line) === key ? { ...line, quantity: Math.max(0, roundMoney(value)) } : line));
   }
 
   function resetForm() {
@@ -169,7 +161,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
     setReason("");
     setExchangeLines([]);
     setExchangeOpen(false);
-    setExchangeProductId("");
+    chooseProduct("");
   }
 
   async function submit() {
@@ -211,6 +203,10 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
       return;
     }
     const activeExchangeLines = isExchange ? exchangeLines.filter((line) => line.quantity > 0) : [];
+    if (activeExchangeLines.some(line => !replacementIsCurrent(line, choices))) {
+      toast({ title: t("workflow.register.replacementChanged"), variant: "destructive" });
+      return;
+    }
     if (activeExchangeLines.length > 0 && exchangeTotal <= 0) {
       toast({ title: "Replacement items have no value", description: "Set a price on the new items, or remove them to record a plain return.", variant: "destructive" });
       return;
@@ -218,47 +214,10 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
     setBusy(true);
     try {
       if (activeExchangeLines.length > 0) {
-        // Exchange = the return + a replacement sale, each fully settled in the
-        // same tender. The customer only handles the difference at the counter;
-        // the drawer nets to exactly that difference.
-        const returned = await createSaleReturnLocalFirst({
-          items,
-          refundMode: settleMode,
-          gstMode,
-          customerId,
-          customerName,
-          originalBillId,
-          ownerPin,
-          reason: reason.trim() || "Exchange",
-        });
-        try {
-          const paymentMode = settleMode === "upi" ? BillPaymentMode.upi : settleMode === "bank" ? BillPaymentMode.bank : BillPaymentMode.cash;
-          await createBillLocalFirst({
-            billType: "normal_sale",
-            gstMode,
-            customerId,
-            customerName: customerName ?? "Walk-in",
-            items: activeExchangeLines.map((line) => ({
-              productId: line.productId,
-              name: line.name,
-              quantity: line.quantity,
-              enteredUnit: line.enteredUnit,
-              ratePerRateUnit: line.ratePerRateUnit,
-              gstRate: line.gstRate,
-            })),
-            payments: [{ mode: paymentMode, amount: exchangeTotal }],
-          } as BillInput);
-        } catch (saleError) {
-          toast({
-            title: "Return saved, new items NOT billed",
-            description: `${returned.billNo} recorded the return, but the replacement sale failed: ${saleError instanceof Error ? saleError.message : "unknown error"}. Bill the new items from the Billing page.`,
-            variant: "destructive",
-          });
-          onOpenChange(false);
-          resetForm();
-          onDone?.();
-          return;
-        }
+        await createExchangeLocalFirst({
+          items, refundMode: settleMode, gstMode, customerId, customerName, originalBillId,
+          ownerPin, reason: reason.trim() || "Exchange",
+        }, activeExchangeLines, returnIdentity.current, refundTotal);
         toast({
           title: "Exchange recorded",
           description: exchangeDifference > 0
@@ -347,13 +306,14 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
                     <div className="truncate text-sm font-semibold">{line.name}</div>
                     {line.note && <p className="text-xs text-muted-foreground">{line.note}</p>}
                     <div className="text-xs text-muted-foreground">
-                      ₹{Number(line.ratePerRateUnit).toLocaleString("en-IN")}/{line.enteredUnit}
+                      ₹{Number(line.ratePerRateUnit).toLocaleString("en-IN")}/{line.sellingUnitLabel ?? line.enteredUnit}
                       {max > 0 ? ` · sold ${max}` : ""}
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setLineQty(i, getQty(i) - 1, max, line.linkedToOriginal === true)}>−</Button>
                     <ReturnLineQuantity
+                      label={t("billing.cart.quantityFor", { name: line.name })}
                       quantity={getQty(i)}
                       max={line.linkedToOriginal === true || max > 0 ? max : undefined}
                       onChange={(quantity) => setLineQty(i, quantity, max, line.linkedToOriginal === true)}
@@ -390,37 +350,56 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
               <div className="space-y-2 border-t px-3 py-3">
                 <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
                   <select
-                    data-testid="exchange-product-select"
+                    aria-label={t("inventory.col.product")} data-testid="exchange-product-select"
                     value={exchangeProductId}
-                    onChange={(event) => setExchangeProductId(event.target.value)}
+                    onChange={(event) => chooseProduct(event.target.value)}
                     className="h-9 w-full rounded-lg border bg-white px-2 text-sm"
                   >
                     <option value="">Add replacement product...</option>
-                    {products.map((product) => (
-                      <option key={product.id} value={product.id}>
-                        {product.name} — ₹{Number(product.defaultPricePerRateUnit ?? product.sellingPrice ?? 0).toLocaleString("en-IN")}
-                      </option>
+                    {productsQuery.data?.map(product => (
+                      <option key={product.id} value={product.id}>{product.name}</option>
                     ))}
                   </select>
-                  <Button type="button" size="sm" className="h-9 gap-1" onClick={addExchangeLine} disabled={!exchangeProductId}><Plus size={14} />Add</Button>
+                  <Button type="button" size="sm" className="h-9 gap-1" onClick={addExchangeLine} disabled={!selectedVariant}><Plus size={14} />Add</Button>
                 </div>
+                {exchangeProduct && variants.length > 0 && (
+                  <select
+                    data-testid="exchange-size-select"
+                    aria-label={t("returns.exchange.chooseSize")}
+                    value={selectedVariant ? returnProductKey(selectedVariant) : ""}
+                    disabled={variants.length === 1}
+                    onChange={(event) => setExchangeChoiceKey(event.target.value)}
+                    className="h-9 w-full rounded-lg border bg-white px-2 text-sm"
+                  >
+                    <option value="">{t("returns.exchange.chooseSize")}</option>
+                    {variants.map(choice => {
+                      const key = returnProductKey(choice);
+                      const unit = exchangeProduct.sellingUnits?.find(item => item.unitCode === choice.sellingUnitCode);
+                      const option = { size: choice.sellingUnitLabel ?? choice.enteredUnit, price: choice.ratePerRateUnit.toLocaleString("en-IN"), count: Number(unit?.onHandQty ?? 0) };
+                      return <option key={key} value={key}>
+                        {unit && exchangeProduct.packagingMode === "per_pack" ? t("returns.exchange.sizeWithStock", option) : t("returns.exchange.size", option)}
+                      </option>;
+                    })}
+                  </select>
+                )}
                 {exchangeLines.length === 0 ? (
                   <p className="rounded-md border border-dashed p-2.5 text-center text-xs text-muted-foreground">No replacement items yet.</p>
                 ) : exchangeLines.map((line) => (
-                  <div key={line.productId} className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2">
+                  <div key={returnProductKey(line)} className="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">{line.name}</p>
-                      <p className="text-xs text-muted-foreground">₹{line.ratePerRateUnit.toLocaleString("en-IN")}/{line.enteredUnit}</p>
+                      <p className="text-xs text-muted-foreground">₹{line.ratePerRateUnit.toLocaleString("en-IN")}/{line.sellingUnitLabel ?? line.enteredUnit}</p>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setExchangeQty(line.productId, line.quantity - 1)}>−</Button>
+                      <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setExchangeQty(returnProductKey(line), line.quantity - 1)}>−</Button>
                       <ReturnLineQuantity
+                        label={t("billing.cart.quantityFor", { name: line.name })}
                         quantity={line.quantity}
                         widthClass="w-14"
-                        onChange={(quantity) => setExchangeQty(line.productId, quantity)}
+                        onChange={(quantity) => setExchangeQty(returnProductKey(line), quantity)}
                       />
-                      <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setExchangeQty(line.productId, line.quantity + 1)}>+</Button>
-                      <button type="button" title={`Remove ${line.name}`} onClick={() => setExchangeLines((current) => current.filter((item) => item.productId !== line.productId))} className="ml-1 text-rose-600 hover:text-rose-700"><Trash2 size={14} /></button>
+                      <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setExchangeQty(returnProductKey(line), line.quantity + 1)}>+</Button>
+                      <button type="button" title={`Remove ${line.name}`} onClick={() => setExchangeLines((current) => current.filter((item) => returnProductKey(item) !== returnProductKey(line)))} className="ml-1 text-rose-600 hover:text-rose-700"><Trash2 size={14} /></button>
                     </div>
                   </div>
                 ))}
@@ -429,7 +408,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
           </div>
 
           <div>
-            <Label className="text-xs">{isExchange ? "Settle difference via" : "Refund via"}</Label>
+            <span className="text-xs font-medium">{isExchange ? "Settle difference via" : "Refund via"}</span>
             <div className="mt-1 grid grid-cols-3 gap-2">
               {(isExchange ? modes.filter((mode) => mode.key === "cash" || mode.key === "upi" || mode.key === "bank") : modes).map((mode) => (
                 <button
@@ -528,11 +507,13 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
 // the "0" of "0.5" as it was typed and made loose quantities unreachable. The
 // draft keeps the raw text instead.
 function ReturnLineQuantity({
+  label,
   quantity,
   onChange,
   max,
   widthClass = "w-16",
 }: {
+  label: string;
   quantity: number;
   onChange: (next: number) => void;
   max?: number;
@@ -543,6 +524,7 @@ function ReturnLineQuantity({
     <Input
       type="number"
       inputMode="decimal"
+      aria-label={label}
       className={cn("h-8 text-center", widthClass)}
       placeholder="0"
       {...props}

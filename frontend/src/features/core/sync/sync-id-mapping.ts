@@ -168,6 +168,9 @@ export async function applyIdMappingsFromResponse(
   idMappings: unknown,
 ): Promise<number> {
   if (!isRecord(idMappings)) return 0;
+  // Flushed once below, like every other merge loop. This one was missed, so each
+  // item the server accepted cost its own walk of all twelve tables.
+  const mergedIds = new Map<string, string>();
   let applied = 0;
   for (const [rawEntityType, mappings] of Object.entries(idMappings)) {
     if (!isRecord(mappings)) continue;
@@ -176,10 +179,11 @@ export async function applyIdMappingsFromResponse(
       if (typeof localId !== "string" || typeof serverId !== "string") continue;
       if (!localId || !serverId || localId === serverId) continue;
       await putIdMapping(entityType, localId, serverId);
-      await replaceLocalEntityId(entityType, localId, serverId);
+      await replaceLocalEntityId(entityType, localId, serverId, undefined, mergedIds);
       applied += 1;
     }
   }
+  await replaceReferencesMany(mergedIds);
   return applied;
 }
 
@@ -208,8 +212,13 @@ function deepReplaceMany(
   pairs: ReadonlyMap<string, string>,
 ): unknown {
   if (typeof value === "string") return pairs.get(value) ?? value;
-  if (Array.isArray(value))
-    return value.map((item) => deepReplaceMany(item, pairs));
+  // The same array when nothing in it moved. A fresh one reads as a change to the
+  // caller's identity test, and every product carries arrays (aliases, packs), so
+  // all of them were written back on every pass.
+  if (Array.isArray(value)) {
+    const next = value.map((item) => deepReplaceMany(item, pairs));
+    return next.some((item, index) => item !== value[index]) ? next : value;
+  }
   if (!isRecord(value)) return value;
   let changed = false;
   const next: Record<string, unknown> = {};
@@ -286,6 +295,9 @@ export async function replaceReferencesMany(
         const moved: Record<string, unknown>[] = [];
         for (const row of rows) {
           if (!rowMatchesCurrentScope(row)) continue;
+          // Resolve exchange references at send time. Rewriting either receipt
+          // identity here would change the business payload on a lost-reply retry.
+          if (name === "sync_outbox" && row.operation_type === "CREATE_EXCHANGE") continue;
           const replaced = deepReplaceMany(row, effective);
           if (isRecord(replaced) && replaced !== row) moved.push(replaced);
         }
@@ -452,6 +464,8 @@ export function mergeServerIntoLocal(
     mergedIntoId: inheritedMergedInto === serverId ? null : (localRow.mergedIntoId ?? null),
   } as OfflineRow;
 
+  // An authoritative count supersedes a pending purchase edit's stock delta.
+  if (serverEntity.stockBaseQty != null) delete merged.local_purchase_stock_op;
   return protectLocalUdharFields(localRow, serverEntity, merged);
 }
 

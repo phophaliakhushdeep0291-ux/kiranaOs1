@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CounterDraftNotice } from "@/components/CounterDraftNotice";
@@ -159,7 +159,7 @@ export default function TestersPage() {
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-[var(--brand-soft)] text-[var(--brand)]"><CircleDollarSign size={16} /></span>
           <span className="min-w-0 flex-1">
             <span className="block text-[13px] font-bold text-[var(--brand-ink)]">What are testers costing you?</span>
-            <span className="block text-[11.5px] text-[#64748b]">
+            <span className="block text-[11.5px] text-ink-muted">
               A counter full of shades is real money in stock that will never be sold. Tap to see which shades are eating it.
             </span>
           </span>
@@ -169,7 +169,7 @@ export default function TestersPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef2f8] px-5 py-3.5">
             <div>
               <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">Tester register</h3>
-              <p className="mt-0.5 text-[11.5px] text-[#64748b]">
+              <p className="mt-0.5 text-[11.5px] text-ink-muted">
                 Opening a tester takes the unit out of sellable stock, so the shelf count stays honest.
               </p>
             </div>
@@ -207,13 +207,13 @@ export default function TestersPage() {
               </button>
             </div>
             <div className="relative ml-auto min-w-[180px] flex-1 sm:max-w-[260px]">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
-              <Input className="h-11 lg:mouse:h-9 pl-8" placeholder="Product or shade" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
+              <Input className="h-11 lg:mouse:h-9 pl-8" aria-label={t("billing.summary.shortcutSearch")} placeholder="Product or shade" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
           </div>
 
           {testersQ.isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[#64748b]"><Loader2 size={16} className="animate-spin" /> Loading…</div>
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-muted"><Loader2 size={16} className="animate-spin" /> Loading…</div>
           ) : testersQ.isError ? (
             <div className="py-12 text-center text-[13px] text-rose-600">Couldn't load the register. Check your connection.</div>
           ) : testers.length === 0 ? (
@@ -222,7 +222,7 @@ export default function TestersPage() {
               <p className="text-[13px] font-bold text-[var(--brand-ink)]">
                 {(testersQ.data ?? []).length === 0 ? "No testers recorded yet" : "Nothing matches this filter"}
               </p>
-              <p className="max-w-[440px] text-[12px] text-[#64748b]">
+              <p className="max-w-[440px] text-[12px] text-ink-muted">
                 {(testersQ.data ?? []).length === 0
                   ? "Record each tester as you open it. The unit comes out of sellable stock, so your shelf count stops lying — and for the first time you can see what testers cost."
                   : "Try another status, or turn off \"Due only\"."}
@@ -231,7 +231,7 @@ export default function TestersPage() {
           ) : (
             <div className="app-table-scroll overflow-x-auto">
               <table className="trade-mobile-table w-full text-[13px]">
-                <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+                <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                   <tr>
                     <th className="px-5 py-2.5 text-left font-bold">Tester</th>
                     <th className="px-5 py-2.5 text-left font-bold">Opened</th>
@@ -252,7 +252,7 @@ export default function TestersPage() {
                       </td>
                       <td data-label="Opened" className="px-5 py-3 align-top">
                         <p className="text-[12px] text-[#344668]">{fmtDay(tester.openedOnKey)}</p>
-                        <p className="mt-0.5 text-[11px] text-[#8492ac]">{tester.ageDays} day{tester.ageDays === 1 ? "" : "s"} ago</p>
+                        <p className="mt-0.5 text-[11px] text-ink-muted">{tester.ageDays} day{tester.ageDays === 1 ? "" : "s"} ago</p>
                       </td>
                       <td data-label="Replace by" className="px-5 py-3 align-top">
                         {!tester.isOpen ? (
@@ -319,9 +319,9 @@ export default function TestersPage() {
         <DialogContent className="max-w-[480px]">
           <DialogHeader><DialogTitle className="font-display text-[16px] font-black text-[var(--brand-ink)]">What testers cost</DialogTitle></DialogHeader>
           {costQ.isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-[13px] text-[#64748b]"><Loader2 size={16} className="animate-spin" /> Adding it up…</div>
+            <div className="flex items-center justify-center gap-2 py-8 text-[13px] text-ink-muted"><Loader2 size={16} className="animate-spin" /> Adding it up…</div>
           ) : (costQ.data?.byProduct ?? []).length === 0 ? (
-            <p className="py-6 text-center text-[13px] text-[#64748b]">Nothing recorded yet.</p>
+            <p className="py-6 text-center text-[13px] text-ink-muted">Nothing recorded yet.</p>
           ) : (
             <>
               <div className="rounded-[10px] bg-[#f7f9fd] px-3.5 py-2.5">
@@ -335,7 +335,7 @@ export default function TestersPage() {
                   <li key={row.productId} className="flex items-baseline justify-between gap-2 rounded-[10px] bg-[#f7f9fd] px-3.5 py-2.5">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{row.productName}</span>
-                      <span className="text-[11px] text-[#8492ac]">{row.opened} opened</span>
+                      <span className="text-[11px] text-ink-muted">{row.opened} opened</span>
                     </span>
                     <span className="text-[12.5px] font-black text-[var(--brand-ink)]">{inr(row.cost)}</span>
                   </li>
@@ -420,27 +420,27 @@ function OpenTesterDialog({ open, saving, onClose, onSubmit }: {
         <DialogHeader><DialogTitle className="font-display text-[16px] font-black text-[var(--brand-ink)]">Open a tester</DialogTitle></DialogHeader>
         <CounterDraftNotice draft={draft} />
         <fieldset disabled={saving || draft.recoveryRequired} className="min-w-0 space-y-3">
-          <DialogDescription className="text-[12px] text-[#6d7c98]">{t("workflow.register.draftHint")}</DialogDescription>
+          <DialogDescription className="text-[12px] text-ink-muted">{t("workflow.register.draftHint")}</DialogDescription>
           {chosen ? (
             <div className="flex items-center gap-2.5 rounded-[10px] border border-[#e7edf7] bg-[#f7f9fd] px-3.5 py-2.5">
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-[var(--brand-soft)] text-[var(--brand)]"><Sparkles size={16} /></span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-bold text-[var(--brand-ink)]">{chosen.name}</p>
-                <p className="truncate text-[11px] text-[#8492ac]">
+                <p className="truncate text-[11px] text-ink-muted">
                   {chosen.stockBaseQty ?? 0} in stock · costs {inr(Number(chosen.costPerRateUnit) || 0)}
                 </p>
               </div>
               <button type="button" className="text-[11.5px] font-bold text-[var(--brand)] hover:underline" onClick={() => { setProductId(""); setPick(""); }}>Change</button>
             </div>
           ) : (
-            <div className="relative">
+            <Field className="relative">
               <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Which product *</Label>
-              <Search size={14} className="pointer-events-none absolute left-3 top-[34px] text-[#94a3b8]" />
+              <Search size={14} className="pointer-events-none absolute left-3 top-[34px] text-ink-icon" />
               <Input className="h-11 lg:mouse:h-10 pl-8" placeholder="Search your stock…" value={pick} onChange={(e) => setPick(e.target.value)} />
               {pick.trim() && (
                 <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-[200px] overflow-y-auto rounded-[10px] border border-[#e2e8f0] bg-white shadow-[0_12px_30px_rgba(15,35,80,0.10)]">
                   {matches.length === 0 ? (
-                    <p className="px-3.5 py-4 text-center text-[12px] text-[#8492ac]">Nothing matches. Add the product to your catalogue first.</p>
+                    <p className="px-3.5 py-4 text-center text-[12px] text-ink-muted">Nothing matches. Add the product to your catalogue first.</p>
                   ) : (
                     <ul className="divide-y divide-[#eef2f8]">
                       {matches.map((product) => (
@@ -448,7 +448,7 @@ function OpenTesterDialog({ open, saving, onClose, onSubmit }: {
                           <button type="button" className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-[#f7f9fd]" onClick={() => { setProductId(product.id); setPick(""); }}>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{product.name}</span>
-                              <span className="block truncate text-[11px] text-[#8492ac]">{product.stockBaseQty ?? 0} in stock</span>
+                              <span className="block truncate text-[11px] text-ink-muted">{product.stockBaseQty ?? 0} in stock</span>
                             </span>
                             <Plus size={14} className="shrink-0 text-[#8492ac]" />
                           </button>
@@ -458,34 +458,34 @@ function OpenTesterDialog({ open, saving, onClose, onSubmit }: {
                   )}
                 </div>
               )}
-            </div>
+            </Field>
           )}
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
+            <Field>
               <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Shade</Label>
               <Input className="h-10" placeholder="Rose 05" value={variant} onChange={(e) => setVariant(e.target.value)} />
-            </div>
-            <div>
+            </Field>
+            <Field>
               <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Lasts about (days)</Label>
               <Input className="h-10" type="number" min="1" max="730" value={expectedDays} onChange={(e) => setExpectedDays(e.target.value)} />
-            </div>
+            </Field>
           </div>
 
           <label className="flex cursor-pointer items-start gap-2.5 rounded-[10px] bg-[#f7f9fd] px-3.5 py-3">
             <input type="checkbox" className="mt-[3px] h-4 w-4 accent-[var(--brand)]" checked={moveStock} onChange={(e) => setMoveStock(e.target.checked)} />
             <span>
               <span className="block text-[12.5px] font-bold text-[var(--brand-ink)]">Take one out of stock now</span>
-              <span className="mt-0.5 block text-[11px] text-[#8492ac]">
+              <span className="mt-0.5 block text-[11px] text-ink-muted">
                 Leave this on unless you already took the unit off the shelf by hand — otherwise it would come off twice.
               </span>
             </span>
           </label>
 
-          <div>
+          <Field>
             <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Notes (optional)</Label>
             <Textarea className="min-h-[54px] resize-y" placeholder="Where it sits, who opened it…" value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </div>
+          </Field>
 
           {error && <p role="alert" className="rounded-[10px] bg-rose-50 px-3.5 py-2.5 text-[12px] font-semibold text-rose-700">{error}</p>}
 
@@ -515,12 +515,12 @@ function Kpi({ icon, label, value, tone }: {
   const ring =
     tone === "blue" ? "bg-[var(--brand-soft)] text-[var(--brand)]"
       : tone === "violet" ? "bg-violet-50 text-violet-600"
-        : tone === "rose" ? "bg-rose-50 text-rose-600"
-          : "bg-emerald-50 text-emerald-600";
+        : tone === "rose" ? "bg-rose-50 text-danger-ink"
+          : "bg-emerald-50 text-success-ink";
   return (
     <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold text-[#64748b]">{label}</p>
+        <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
         <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-[9px] ${ring}`}>{icon}</span>
       </div>
       <p className="mt-1.5 truncate font-display text-[24px] font-black leading-none text-[var(--brand-ink)]">{value}</p>

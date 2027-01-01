@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -20,7 +20,6 @@ import {
 import { hydratePurchaseHistoryFromSyncPull } from "@/features/core/sync/cloud-hydration";
 import { useAuth } from "@/features/core/auth/useAuth";
 import { deletePurchaseLocal, listSupplierPaymentsLocal, recordPurchasePaymentLocal, reverseSupplierPaymentLocal, updatePurchaseLocal } from "@/features/core/purchases/local-actions";
-import { movementBaseQty } from "@/features/core/purchases/sync-guards";
 import { recordPurchaseBatchLocalFirst } from "@/features/core/inventory/local-actions";
 import { createSupplierLocalFirst } from "@/features/core/suppliers/local-actions";
 import { offlineDB } from "@/lib/offline/db";
@@ -33,11 +32,13 @@ import { Fld } from "@/features/core/settings/ui";
 import { useBusinessTypeKey } from "@/features/core/settings/business-types";
 import { getShopPurchasesProfile } from "@/features/core/settings/shop-purchases";
 import { cn } from "@/lib/utils";
-import { fromBaseQty, productDisplayUnit } from "@/features/core/products/pages/product-pricing";
 import type { Product, Supplier } from "@/types/api";
 import { PurchaseOrdersPanel } from "@/features/core/purchases/components/PurchaseOrdersPanel";
 import { PurchaseWorkflow } from "@/features/core/purchases/components/PurchaseWorkflow";
-import { resolvePurchaseBarcode } from "@/features/core/purchases/purchase-barcode";
+import { resolvePurchaseScan } from "@/features/core/purchases/purchase-barcode";
+import { collapsePurchaseMovements, purchaseLineDetail, purchaseRowLines, type PurchaseLineDetail } from "@/features/core/purchases/purchase-row-lines";
+import { needsPurchaseSize, purchaseLineSize, purchaseSizes } from "@/features/core/purchases/purchase-size";
+import { inventoryPackUnitCost } from "@/features/core/inventory/stock-display";
 import { extractPurchaseInvoice, type PurchaseInvoiceDraft } from "@/features/core/purchases/invoice-ocr-api";
 import { ACTIVITY_EVENTS, trackEvent } from "@/lib/activity";
 
@@ -110,6 +111,8 @@ function purchaseFormFromRow(row: SupplierDueRow): PurchaseFormState {
 interface PurchaseLine {
   key: number;
   productId: string;
+  // Which size arrived, for a product that counts each size on its own.
+  unitCode: string;
   qty: string;
   cost: string;
   // Only ever filled for a batch-tracked product. Held as strings because they
@@ -134,7 +137,7 @@ function lineNeedsBatch(products: Product[], line: PurchaseLine): boolean {
 
 /** A blank line, so every place that adds one agrees on the shape. */
 function emptyPurchaseLine(key: number): PurchaseLine {
-  return { key, productId: "", qty: "", cost: "", batchNumber: "", manufacturedOn: "", expiresOn: "", batchMrp: "" };
+  return { key, productId: "", unitCode: "", qty: "", cost: "", batchNumber: "", manufacturedOn: "", expiresOn: "", batchMrp: "" };
 }
 
 export default function PurchaseBillsPage() {
@@ -159,7 +162,7 @@ export default function PurchaseBillsPage() {
   const [movements, setMovements] = useState<MovementRow[]>([]);
   const [panelOpen, setPanelOpen] = useState(false);
   const [editingRow, setEditingRow] = useState<SupplierDueRow | null>(null);
-  const [editLine, setEditLine] = useState<{ unit: string; qty: number } | null>(null);
+  const [editLine, setEditLine] = useState<PurchaseLineDetail | null>(null);
   const [payingRow, setPayingRow] = useState<SupplierDueRow | null>(null);
   const [deletingRow, setDeletingRow] = useState<SupplierDueRow | null>(null);
   const [editOwnerPin, setEditOwnerPin] = useState("");
@@ -317,104 +320,39 @@ export default function PurchaseBillsPage() {
 
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
-  // Quantity for a purchase line, converted from base units (g/ml) to the product's display unit
-  // so we show "5 litre" not "5000". Movements store quantity in base units.
-  const movementDisplayQty = useCallback((m: MovementRow) => {
-    const baseQty = Math.abs(movementBaseQty(m));
-    if (baseQty <= 0) return 0;
-    const product = productById.get(String((m as Record<string, unknown>).productId ?? (m as Record<string, unknown>).product_id ?? ""));
-    return product ? fromBaseQty(baseQty, productDisplayUnit(product)) : baseQty;
-  }, [productById]);
-
-  const purchaseKey = (invoice: unknown, supplier: unknown) =>
-    `${String(invoice ?? "").trim().toLowerCase()}|${String(supplier ?? "").trim().toLowerCase()}`;
-
-  // A single purchase line often exists as several movement rows (a pending local row + the synced
-  // / hydrated copy, and they can diverge after an edit). Collapse to one row per
-  // invoice+supplier+product, preferring a non-zero quantity and then the most recently updated —
-  // so totals aren't double-counted and an edited quantity wins over its stale copy.
-  const purchaseMovements = useMemo(() => {
-    const baseOf = (m: MovementRow) => Math.abs(movementBaseQty(m));
-    const tsOf = (m: MovementRow) => {
-      const r = m as Record<string, unknown>;
-      return new Date(String(r.updatedAt ?? r.updated_at ?? r.createdAt ?? r.created_at ?? 0)).getTime() || 0;
-    };
-    const byLine = new Map<string, MovementRow>();
-    for (const m of movements) {
-      if (String(m.action ?? m.type ?? "").toLowerCase() !== "purchase") continue;
-      const row = m as Record<string, unknown>;
-      const key = [
-        String(row.invoiceNumber ?? row.invoice_number ?? "").trim().toLowerCase(),
-        String(row.supplierName ?? row.supplier_name ?? row.supplierId ?? "").trim().toLowerCase(),
-        String(row.productId ?? row.product_id ?? row.productName ?? "").trim().toLowerCase(),
-      ].join("|");
-      const existing = byLine.get(key);
-      if (!existing) { byLine.set(key, m); continue; }
-      // prefer non-zero qty, then the most recently updated row
-      const pick = (baseOf(m) > 0) !== (baseOf(existing) > 0)
-        ? (baseOf(m) > 0 ? m : existing)
-        : (tsOf(m) >= tsOf(existing) ? m : existing);
-      byLine.set(key, pick);
-    }
-    return [...byLine.values()];
-  }, [movements]);
-
-  // Map a purchase quantity by every identity key AND by an invoice+supplier business key. The
-  // displayed rows are SupplierDueRows whose id is the purchase_bill id once synced (≠ movement
-  // id), so an id-only lookup left the Items column blank after the first sync.
-  const itemsByKey = useMemo(() => {
-    const byId = new Map<string, number>();
-    const byKey = new Map<string, number>();
-    for (const m of purchaseMovements) {
-      const qty = movementDisplayQty(m);
-      if (qty <= 0) continue;
-      const row = m as Record<string, unknown>;
-      for (const id of [row.id, row.server_id, row.local_id]) { const k = String(id ?? ""); if (k) byId.set(k, qty); }
-      const bizKey = purchaseKey(row.invoiceNumber ?? row.invoice_number, row.supplierName ?? row.supplier_name);
-      if (bizKey !== "|") byKey.set(bizKey, (byKey.get(bizKey) ?? 0) + qty);
-    }
-    return { byId, byKey };
-  }, [purchaseMovements, movementDisplayQty]);
+  const rowLines = useMemo(() => purchaseRowLines(rows, movements, productById), [rows, movements, productById]);
 
   const rowItems = useCallback((row: SupplierDueRow): number | null => {
-    const direct = itemsByKey.byId.get(row.id);
-    if (direct != null) return direct;
-    const byKey = itemsByKey.byKey.get(purchaseKey(row.invoiceNumber === "-" ? "" : row.invoiceNumber, row.supplierName));
-    return byKey ?? null;
-  }, [itemsByKey]);
+    const lines = rowLines.get(row.id) ?? [];
+    return lines.length ? lines.reduce((sum, line) => sum + line.qty, 0) : null;
+  }, [rowLines]);
 
-  // The single purchased line for a row, when the bill has exactly one product — only then can we
-  // unambiguously edit "the quantity". Returns null for multi-product bills (qty edit hidden).
-  const rowPurchaseLine = useCallback((row: SupplierDueRow): { unit: string; qty: number } | null => {
-    const mine = purchaseMovements.filter((m) => {
-      const r = m as Record<string, unknown>;
-      if ([r.id, r.server_id, r.local_id].map((x) => String(x ?? "")).includes(row.id)) return true;
-      return purchaseKey(r.invoiceNumber ?? r.invoice_number, r.supplierName ?? r.supplier_name)
-        === purchaseKey(row.invoiceNumber === "-" ? "" : row.invoiceNumber, row.supplierName);
-    });
-    const productIds = new Set(mine.map((m) => {
-      const r = m as Record<string, unknown>;
-      return String(r.productId ?? r.product_id ?? r.productName ?? "");
-    }));
-    if (mine.length === 0 || productIds.size !== 1) return null;
-    const m = mine[0] as Record<string, unknown>;
-    const product = productById.get(String(m.productId ?? m.product_id ?? ""));
-    const unit = product ? productDisplayUnit(product) : String(m.unit ?? "piece");
-    return { unit, qty: movementDisplayQty(mine[0]) };
-  }, [purchaseMovements, productById, movementDisplayQty]);
+  // The single line behind a row. Only then is "the quantity" unambiguous to edit.
+  const rowPurchaseLine = useCallback((row: SupplierDueRow) => {
+    const lines = rowLines.get(row.id) ?? [];
+    return lines.length === 1 && lines[0].qty > 0 ? lines[0] : null;
+  }, [rowLines]);
+
+  // Rows of one invoice share its number, supplier, date and often its amount. What was
+  // bought, and in which size, is what tells them apart.
+  const rowLineName = (row: SupplierDueRow) => {
+    const [line, ...others] = rowLines.get(row.id) ?? [];
+    if (!line?.name) return null;
+    const name = line.size ? `${line.name} · ${line.size}` : line.name;
+    return others.length ? t("purchases.lineAndMore", { name, count: others.length }) : name;
+  };
 
   const mostPurchased = useMemo(() => {
     const agg = new Map<string, { name: string; qty: number }>();
-    for (const m of purchaseMovements) {
-      if (!m.productName) continue;
-      const key = String((m as Record<string, unknown>).productId ?? m.productName);
-      const cur = agg.get(key) ?? { name: m.productName, qty: 0 };
-      cur.qty += movementDisplayQty(m);
-      agg.set(key, cur);
+    for (const line of collapsePurchaseMovements(movements, productById).map((row) => purchaseLineDetail(row, productById))) {
+      if (!line.name) continue;
+      const cur = agg.get(line.productId) ?? { name: line.name, qty: 0 };
+      cur.qty += line.qty;
+      agg.set(line.productId, cur);
     }
     const top = [...agg.values()].sort((a, b) => b.qty - a.qty)[0];
     return top && top.qty > 0 ? top : null;
-  }, [purchaseMovements, movementDisplayQty]);
+  }, [movements, productById]);
 
   const topSuppliers = useMemo(() => {
     const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
@@ -616,7 +554,7 @@ export default function PurchaseBillsPage() {
         <div className="grid grid-cols-2 divide-y divide-[#eef2f8] rounded-[14px] border border-[#e6ecf4] bg-white shadow-[0_8px_24px_rgba(15,35,80,0.04)] xl:grid-cols-4 xl:divide-y-0 xl:divide-x">
           <Insight icon={<Crown size={15} />} iconBg="bg-[#e8f0fe] text-[var(--brand)]" label="Top Supplier"
             value={topSuppliers[0]?.name ?? "—"} sub={topSuppliers[0] ? `${fmt(topSuppliers[0].amount)} (${topSuppliers[0].share}%)` : "No purchases yet"} />
-          <Insight icon={<Package size={15} />} iconBg="bg-[#fdf3e1] text-[#d97706]" label="Most Purchased Item"
+          <Insight icon={<Package size={15} />} iconBg="bg-[#fdf3e1] text-warning-ink" label="Most Purchased Item"
             value={mostPurchased?.name ?? "—"} sub={mostPurchased ? `${mostPurchased.qty.toLocaleString("en-IN")} units` : "No item data yet"} />
           <Insight icon={<ClipboardList size={15} />} iconBg="bg-[#e6f7ee] text-[var(--success-ink)]" label="Avg. Bill Value"
             value={monthStats.avg ? fmt(monthStats.avg) : "—"}
@@ -636,7 +574,7 @@ export default function PurchaseBillsPage() {
             <h2 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">Purchase Bills</h2>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-full sm:w-64">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
                 <Input aria-label="Search purchase bills" className="h-9 pl-8 text-[12.5px]" placeholder="Search by bill no., supplier or product…" value={search} onChange={(event) => setSearch(event.target.value)} />
               </div>
               <Button variant="outline" className={cn("h-9 gap-1.5 rounded-[9px] text-[12px] font-bold", showFilters && "border-[var(--brand)] text-[var(--brand)]")} onClick={() => setShowFilters((s) => !s)}>
@@ -666,7 +604,7 @@ export default function PurchaseBillsPage() {
           {showFilters && (
             <div className="flex flex-wrap items-center gap-2 border-b border-[#eef2f8] bg-[#fafcff] px-5 py-2.5">
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="h-9 w-[150px] text-[12px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t("inventory.col.status")} className="h-9 w-[150px] text-[12px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="paid">Paid</SelectItem>
@@ -675,7 +613,7 @@ export default function PurchaseBillsPage() {
                 </SelectContent>
               </Select>
               <Select value={modeFilter} onValueChange={setModeFilter}>
-                <SelectTrigger className="h-9 w-[170px] text-[12px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t("customers.receipt.mode")} className="h-9 w-[170px] text-[12px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Payment Modes</SelectItem>
                   <SelectItem value="cash">Cash</SelectItem>
@@ -689,12 +627,12 @@ export default function PurchaseBillsPage() {
             </div>
           )}
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[#64748b]"><Loader2 size={16} className="animate-spin" /> Loading…</div>
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-muted"><Loader2 size={16} className="animate-spin" /> Loading…</div>
           ) : filtered.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Truck size={22} /></span>
               <p className="text-[13px] font-bold text-[var(--brand-ink)]">No purchase bills yet</p>
-              <p className="text-[12px] text-[#64748b]">Click "Add Purchase" to record your first supplier bill.</p>
+              <p className="text-[12px] text-ink-muted">Click "Add Purchase" to record your first supplier bill.</p>
             </div>
           ) : (
             <>
@@ -707,7 +645,8 @@ export default function PurchaseBillsPage() {
                         <div className="min-w-0">
                           <p className="truncate text-[14px] font-extrabold text-[var(--brand-ink)]">{row.invoiceNumber === "-" ? "Local purchase" : row.invoiceNumber}</p>
                           <p className="mt-1 truncate text-xs font-bold text-[#344668]">{row.supplierName}</p>
-                          <p className="mt-0.5 text-[11px] font-medium text-[#71809b]">{safeDate(row.date)} • {rowItems(row) ?? 0} items</p>
+                          <p className="mt-0.5 text-[11px] font-medium text-ink-muted">{safeDate(row.date)} • {rowItems(row) ?? 0} items</p>
+                          {rowLineName(row) && <p className="mt-0.5 text-[11px] font-semibold text-[#52627e]">{rowLineName(row)}</p>}
                         </div>
                         <div className="text-right">
                           <p className="text-[15px] font-black text-[var(--brand-ink)]">{fmt(row.amount)}</p>
@@ -715,9 +654,9 @@ export default function PurchaseBillsPage() {
                         </div>
                       </div>
                       <div className="mt-3 grid grid-cols-3 gap-2 rounded-[12px] bg-[#f8fafc] p-2 text-center">
-                        <div><p className="text-[10px] font-bold uppercase text-[#8290a8]">Paid</p><p className="mt-1 text-xs font-black text-[#119447]">{fmt(row.paid)}</p></div>
-                        <div><p className="text-[10px] font-bold uppercase text-[#8290a8]">Due</p><p className={cn("mt-1 text-xs font-black", row.due > 0 ? "text-[#ef4444]" : "text-[#344668]")}>{fmt(row.due)}</p></div>
-                        <div><p className="text-[10px] font-bold uppercase text-[#8290a8]">Mode</p><p className="mt-1 text-xs font-black text-[#344668]">{modeLabel(row.settledPaymentMode ?? row.paymentMode)}</p></div>
+                        <div><p className="text-[10px] font-bold uppercase text-ink-muted">Paid</p><p className="mt-1 text-xs font-black text-success-ink">{fmt(row.paid)}</p></div>
+                        <div><p className="text-[10px] font-bold uppercase text-ink-muted">Due</p><p className={cn("mt-1 text-xs font-black", row.due > 0 ? "text-danger-ink" : "text-[#344668]")}>{fmt(row.due)}</p></div>
+                        <div><p className="text-[10px] font-bold uppercase text-ink-muted">Mode</p><p className="mt-1 text-xs font-black text-[#344668]">{modeLabel(row.settledPaymentMode ?? row.paymentMode)}</p></div>
                       </div>
                       <div className="mt-3 grid grid-cols-3 gap-2">
                         <Button variant="outline" className="h-11 rounded-[10px] text-[11px] font-bold" disabled={saving} onClick={() => openPay(row)}>{row.due > 0 ? "Pay" : "Payments"}</Button>
@@ -730,7 +669,7 @@ export default function PurchaseBillsPage() {
                             <DropdownMenuItem disabled={saving} onClick={() => openPay(row)}><CheckCircle2 size={14} className="mr-2" /> {row.due > 0 ? "Pay due" : "Payment history"}</DropdownMenuItem>
                             <DropdownMenuItem disabled={saving} onClick={() => openEdit(row)}><Pencil size={14} className="mr-2" /> Edit purchase</DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem className="text-rose-600 focus:text-rose-700" disabled={saving} onClick={() => setDeletingRow(row)}><Trash2 size={14} className="mr-2" /> Delete purchase</DropdownMenuItem>
+                            <DropdownMenuItem className="text-danger-ink focus:text-rose-700" disabled={saving} onClick={() => setDeletingRow(row)}><Trash2 size={14} className="mr-2" /> Delete purchase</DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
@@ -740,7 +679,7 @@ export default function PurchaseBillsPage() {
               </div>
               <div className="app-table-scroll hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[860px] text-[12.5px]">
-                  <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+                  <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                     <tr>
                       <th className="px-4 py-2.5 text-left font-bold">Purchase No.</th>
                       <th className="px-4 py-2.5 text-left font-bold">Supplier</th>
@@ -761,15 +700,15 @@ export default function PurchaseBillsPage() {
                         <tr key={`${row.source}:${row.id}`} className={i < pageRows.length - 1 ? "border-b border-[#eef2f8]" : ""}>
                           <td className="px-4 py-3">
                             <p className="font-bold text-[var(--brand-ink)]">{row.invoiceNumber === "-" ? "Local purchase" : row.invoiceNumber}</p>
-                            <p className="text-[10px] text-[#94a3b8]">{row.source === "purchase_bill" ? "Purchase bill" : "Inventory movement"}</p>
+                            {rowLineName(row) && <p className="text-[11px] text-ink-muted">{rowLineName(row)}</p>}
                           </td>
                           <td className="px-4 py-3 font-semibold text-[#344668]">{row.supplierName}</td>
                           <td className="whitespace-nowrap px-4 py-3 text-[#52627e]">{safeDate(row.date)}</td>
                           {cols.items && <td className="px-4 py-3 text-right text-[#52627e]">{(() => { const n = rowItems(row); return n != null ? n.toLocaleString("en-IN") : "—"; })()}</td>}
                           <td className="whitespace-nowrap px-4 py-3 text-right font-black text-[var(--brand-ink)]">{fmt(row.amount)}</td>
                           {cols.paid && <td className="whitespace-nowrap px-4 py-3 text-right text-[#344668]">{fmt(row.paid)}</td>}
-                          <td className={cn("whitespace-nowrap px-4 py-3 text-right font-bold", row.due > 0 ? "text-[#ef4444]" : "text-[#344668]")}>{fmt(row.due)}</td>
-                          {cols.mode && <td className="px-4 py-3"><span className={cn("whitespace-nowrap rounded-[7px] px-2 py-[3px] text-[11px] font-bold", MODE_CLS[row.settledPaymentMode ?? row.paymentMode] ?? "bg-[#eef2f8] text-[#64748b]")}>{modeLabel(row.settledPaymentMode ?? row.paymentMode)}</span></td>}
+                          <td className={cn("whitespace-nowrap px-4 py-3 text-right font-bold", row.due > 0 ? "text-danger-ink" : "text-[#344668]")}>{fmt(row.due)}</td>
+                          {cols.mode && <td className="px-4 py-3"><span className={cn("whitespace-nowrap rounded-[7px] px-2 py-[3px] text-[11px] font-bold", MODE_CLS[row.settledPaymentMode ?? row.paymentMode] ?? "bg-[#eef2f8] text-ink-muted")}>{modeLabel(row.settledPaymentMode ?? row.paymentMode)}</span></td>}
                           <td className="px-4 py-3"><span className={cn("rounded-[7px] px-2 py-[3px] text-[11px] font-bold", STATUS_CLS[status] ?? STATUS_CLS.due)}>{STATUS_LABEL[status] ?? status}</span></td>
                           <td className="px-4 py-3 text-right">
                             <DropdownMenu>
@@ -780,7 +719,7 @@ export default function PurchaseBillsPage() {
                                 <DropdownMenuItem disabled={row.due <= 0 || saving} onClick={() => openPay(row)}><CheckCircle2 size={14} className="mr-2" /> Pay due…</DropdownMenuItem>
                                 <DropdownMenuItem disabled={saving} onClick={() => openEdit(row)}><Pencil size={14} className="mr-2" /> Edit purchase</DropdownMenuItem>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem className="text-rose-600 focus:text-rose-700" disabled={saving} onClick={() => setDeletingRow(row)}><Trash2 size={14} className="mr-2" /> Delete purchase</DropdownMenuItem>
+                                <DropdownMenuItem className="text-danger-ink focus:text-rose-700" disabled={saving} onClick={() => setDeletingRow(row)}><Trash2 size={14} className="mr-2" /> Delete purchase</DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </td>
@@ -791,7 +730,7 @@ export default function PurchaseBillsPage() {
                 </table>
               </div>
               <div className="flex flex-col items-center justify-between gap-2 border-t border-[#eef2f8] px-4 py-2.5 sm:flex-row">
-                <span className="text-[11.5px] text-[#64748b]">Showing {(safePage - 1) * perPage + 1} to {Math.min(safePage * perPage, filtered.length)} of {filtered.length} bills</span>
+                <span className="text-[11.5px] text-ink-muted">Showing {(safePage - 1) * perPage + 1} to {Math.min(safePage * perPage, filtered.length)} of {filtered.length} bills</span>
                 <div className="flex items-center gap-3">
                   <div className="flex items-center gap-1">
                     <PageBtn disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>‹</PageBtn>
@@ -803,14 +742,14 @@ export default function PurchaseBillsPage() {
                         return acc;
                       }, [])
                       .map((p, idx) => p === "…"
-                        ? <span key={`gap-${idx}`} className="px-1 text-[12px] text-[#94a3b8]">…</span>
+                        ? <span key={`gap-${idx}`} className="px-1 text-[12px] text-ink-muted">…</span>
                         : <PageBtn key={p} active={p === safePage} onClick={() => setPage(p as number)}>{p}</PageBtn>)}
                     <PageBtn disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}>›</PageBtn>
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#64748b]">
+                  <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
                     Rows per page
                     <Select value={String(perPage)} onValueChange={(value) => setPerPage(Number(value))}>
-                      <SelectTrigger className="h-7 w-[60px] text-[12px]"><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label={t("products.rowsPerPage")} className="h-7 w-[60px] text-[12px]"><SelectValue /></SelectTrigger>
                       <SelectContent>{[10, 20, 50].map((n) => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
@@ -836,7 +775,7 @@ export default function PurchaseBillsPage() {
                 <div key={s.name} className={cn("flex items-center gap-3 py-2.5", i < topSuppliers.length - 1 && "border-b border-[#eef2f8]")}>
                   <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--brand-soft)] text-[11px] font-black text-[var(--brand)]">{i + 1}</span>
                   <p className="min-w-0 flex-1 truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{s.name}</p>
-                  <span className="shrink-0 text-[11.5px] font-bold text-[#344668]">{fmt(s.amount)} <span className="text-[10px] font-semibold text-[#94a3b8]">({s.share}%)</span></span>
+                  <span className="shrink-0 text-[11.5px] font-bold text-[#344668]">{fmt(s.amount)} <span className="text-[10px] font-semibold text-ink-muted">({s.share}%)</span></span>
                 </div>
               ))}
               <Link href="/suppliers" className="flex min-h-11 items-center text-[12px] font-bold text-[var(--brand)] hover:underline">View all suppliers</Link>
@@ -852,10 +791,10 @@ export default function PurchaseBillsPage() {
             <div className="px-5 py-2">
               {recentRows.length === 0 ? <EmptyHint text="No purchases recorded yet." /> : recentRows.map((row, i) => (
                 <div key={`${row.source}:${row.id}`} className={cn("flex items-center gap-3 py-2.5", i < recentRows.length - 1 && "border-b border-[#eef2f8]")}>
-                  <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-[8px]", row.due > 0 ? "bg-[#fdf3e1] text-[#d97706]" : "bg-[#e6f7ee] text-[var(--success-ink)]")}><FileText size={14} /></span>
+                  <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-[8px]", row.due > 0 ? "bg-[#fdf3e1] text-warning-ink" : "bg-[#e6f7ee] text-[var(--success-ink)]")}><FileText size={14} /></span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12px] font-bold text-[var(--brand-ink)]">{row.invoiceNumber === "-" ? "Local purchase" : row.invoiceNumber} <span className="font-medium text-[#64748b]">from {row.supplierName}</span></p>
-                    <p className="text-[10.5px] text-[#94a3b8]">{fmt(row.amount)} <span className="text-[#cbd5e1]">•</span> {STATUS_LABEL[effectiveStatus(row)]} <span className="text-[#cbd5e1]">•</span> {safeDate(row.date)}</p>
+                    <p className="truncate text-[12px] font-bold text-[var(--brand-ink)]">{row.invoiceNumber === "-" ? "Local purchase" : row.invoiceNumber} <span className="font-medium text-ink-muted">from {row.supplierName}</span></p>
+                    <p className="text-[10.5px] text-ink-muted">{fmt(row.amount)} <span className="text-ink-muted">•</span> {STATUS_LABEL[effectiveStatus(row)]} <span className="text-ink-muted">•</span> {safeDate(row.date)}</p>
                   </div>
                 </div>
               ))}
@@ -877,13 +816,13 @@ export default function PurchaseBillsPage() {
                       <p className="min-w-0 flex-1 truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{row.supplierName}</p>
                       <div className="shrink-0 text-right">
                         <p className="text-[12.5px] font-black text-[var(--brand-ink)]">{fmt(row.due)}</p>
-                        <p className="text-[10px] font-bold text-[#ef4444]">Due {daysSince(row.date)} day{daysSince(row.date) === 1 ? "" : "s"}</p>
+                        <p className="text-[10px] font-bold text-danger-ink">Due {daysSince(row.date)} day{daysSince(row.date) === 1 ? "" : "s"}</p>
                       </div>
                     </div>
                   ))}
                   <div className="flex items-center justify-between border-t border-[#eef2f8] py-2.5">
                     <span className="text-[12px] font-bold text-[#344668]">Total Overdue</span>
-                    <span className="text-[13px] font-black text-[#ef4444]">{fmt(totals.due)}</span>
+                    <span className="text-[13px] font-black text-danger-ink">{fmt(totals.due)}</span>
                   </div>
                 </>
               )}
@@ -910,32 +849,32 @@ export default function PurchaseBillsPage() {
             <DialogDescription>Update supplier bill details and payment status.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4">
-            <div>
+            <Field>
               <Label>Supplier</Label>
               <Input className="mt-1" value={purchaseForm.supplierName} onChange={(event) => setPurchaseForm((current) => ({ ...current, supplierName: event.target.value }))} />
-            </div>
-            <div>
+            </Field>
+            <Field>
               <Label>Bill number</Label>
               <Input className="mt-1" value={purchaseForm.invoiceNumber} onChange={(event) => setPurchaseForm((current) => ({ ...current, invoiceNumber: event.target.value }))} />
-            </div>
+            </Field>
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <Field>
                 <Label>Amount</Label>
                 <Input type="number" min="0" step="0.01" className="mt-1" value={purchaseForm.amount} onChange={(event) => setPurchaseForm((current) => ({ ...current, amount: event.target.value }))} />
-              </div>
-              <div>
+              </Field>
+              <Field>
                 <Label>Paid</Label>
                 <Input type="number" min="0" step="0.01" className="mt-1" value={purchaseForm.paid} onChange={(event) => setPurchaseForm((current) => ({ ...current, paid: event.target.value }))} />
-              </div>
+              </Field>
             </div>
             {editLine && (
-              <div>
+              <Field>
                 <Label>Quantity ({editLine.unit})</Label>
                 <Input type="number" min="0" step="any" className="mt-1" value={purchaseForm.quantity} onChange={(event) => setPurchaseForm((current) => ({ ...current, quantity: event.target.value }))} />
-                <p className="mt-1 text-[11px] text-[#94a3b8]">Changing this adjusts the product's stock by the difference.</p>
-              </div>
+                <p className="mt-1 text-[11px] text-ink-muted">{t(editLine.size ? "purchases.editQtySizeHelp" : "purchases.editQtyHelp", { size: editLine.size ?? "" })}</p>
+              </Field>
             )}
-            <div>
+            <Field>
               <Label>Payment mode</Label>
               <Select value={purchaseForm.paymentMode} onValueChange={(value) => setPurchaseForm((current) => ({ ...current, paymentMode: value }))}>
                 <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
@@ -944,12 +883,12 @@ export default function PurchaseBillsPage() {
                   <SelectItem value="upi">UPI / bank</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-            <div>
+            </Field>
+            <Field>
               <Label>Owner PIN</Label>
               <Input className="mt-1" type="password" inputMode="numeric" maxLength={4} value={editOwnerPin} onChange={(event) => setEditOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="4 digits" />
-              <p className="mt-1 text-[11px] text-[#94a3b8]">Required because purchase edits change stock or supplier balances.</p>
-            </div>
+              <p className="mt-1 text-[11px] text-ink-muted">Required because purchase edits change stock or supplier balances.</p>
+            </Field>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setEditingRow(null); setEditLine(null); setEditOwnerPin(""); }} disabled={saving}>Cancel</Button>
@@ -968,10 +907,9 @@ export default function PurchaseBillsPage() {
           </DialogHeader>
           <div className="space-y-4">
             <div className={reversingPayment ? "hidden" : "contents"}>
-            <div>
-              <Label htmlFor="purchase-pay-amount">Amount to pay now</Label>
+            <Field>
+              <Label>Amount to pay now</Label>
               <Input
-                id="purchase-pay-amount"
                 data-testid="input-purchase-pay-amount"
                 className="mt-1 h-11"
                 type="number"
@@ -994,7 +932,7 @@ export default function PurchaseBillsPage() {
                   </>
                 )}
               </div>
-            </div>
+            </Field>
             <fieldset>
               <legend className="text-sm font-medium">Payment mode</legend>
               <div className="mt-1 grid grid-cols-2 gap-2">
@@ -1005,23 +943,23 @@ export default function PurchaseBillsPage() {
                   </label>
                 ))}
               </div>
-              <p className="mt-1.5 text-[11px] text-[#8290a8]">Paying part cash, part UPI? Record two payments — one in each mode.</p>
+              <p className="mt-1.5 text-[11px] text-ink-muted">Paying part cash, part UPI? Record two payments — one in each mode.</p>
             </fieldset>
-            <div>
-              <Label htmlFor="purchase-pay-reference">Reference (optional)</Label>
-              <Input id="purchase-pay-reference" className="mt-1 h-11" value={payReference} onChange={(event) => setPayReference(event.target.value)} placeholder="UPI reference, cheque or note" maxLength={120} />
-            </div>
+            <Field>
+              <Label>Reference (optional)</Label>
+              <Input className="mt-1 h-11" value={payReference} onChange={(event) => setPayReference(event.target.value)} placeholder="UPI reference, cheque or note" maxLength={120} />
+            </Field>
             <div className="border-t border-slate-200 pt-4">
               <div className="mb-3 flex items-center justify-between"><div><p className="text-sm font-black text-slate-900">Payment history</p><p className="text-xs text-slate-500">Payments and reversals remain traceable.</p></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{supplierPayments.length}</span></div>
               <div className="space-y-2">
                 {supplierPayments.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500">No separate supplier payments recorded yet.</div> : supplierPayments.map((payment) => {
                   const reversed = String(payment.status ?? "active") === "reversed";
-                  return <div key={String(payment.id)} className="rounded-xl border border-slate-200 p-3"><div className="flex items-start justify-between gap-3"><div><p className={cn("font-black", reversed ? "text-slate-400 line-through" : "text-slate-900")}>{fmt(Number(payment.amount ?? 0))}</p><p className="text-xs text-slate-500">{modeLabel(String(payment.mode ?? "cash"))} · {safeDate(String(payment.paid_at ?? payment.created_at ?? ""))}</p></div>{reversed ? <span className="text-xs font-bold text-rose-700">Reversed</span> : <Button variant="outline" className="h-11 text-xs text-rose-700" onClick={() => setReversingPayment(payment)}>Reverse</Button>}</div></div>;
+                  return <div key={String(payment.id)} className="rounded-xl border border-slate-200 p-3"><div className="flex items-start justify-between gap-3"><div><p className={cn("font-black", reversed ? "text-ink-muted line-through" : "text-slate-900")}>{fmt(Number(payment.amount ?? 0))}</p><p className="text-xs text-slate-500">{modeLabel(String(payment.mode ?? "cash"))} · {safeDate(String(payment.paid_at ?? payment.created_at ?? ""))}</p></div>{reversed ? <span className="text-xs font-bold text-rose-700">Reversed</span> : <Button variant="outline" className="h-11 text-xs text-rose-700" onClick={() => setReversingPayment(payment)}>Reverse</Button>}</div></div>;
                 })}
               </div>
             </div>
             </div>
-            {reversingPayment ? <div className="rounded-xl border border-rose-200 bg-rose-50 p-4"><p className="font-black text-rose-950">Reverse {fmt(Number(reversingPayment.amount ?? 0))}?</p><p className="mt-1 text-xs text-rose-800">The due is restored; the original payment remains in the audit trail.</p><div className="mt-3 space-y-3"><Input className="h-11" value={reversalReason} onChange={(event) => setReversalReason(event.target.value)} placeholder="Reversal reason" /><Input className="h-11" type="password" inputMode="numeric" value={reversalPin} onChange={(event) => setReversalPin(event.target.value)} placeholder="Owner PIN" /></div><div className="mt-3 grid grid-cols-2 gap-2"><Button variant="outline" className="h-11" onClick={() => setReversingPayment(null)}>Keep</Button><Button variant="destructive" className="h-11" onClick={() => void reversePayment()} disabled={saving}>Confirm</Button></div></div> : null}
+            {reversingPayment ? <div className="rounded-xl border border-rose-200 bg-rose-50 p-4"><p className="font-black text-rose-950">Reverse {fmt(Number(reversingPayment.amount ?? 0))}?</p><p className="mt-1 text-xs text-rose-800">The due is restored; the original payment remains in the audit trail.</p><div className="mt-3 space-y-3"><Input className="h-11" value={reversalReason} onChange={(event) => setReversalReason(event.target.value)} aria-label={t("inventory.col.reason")} placeholder="Reversal reason" /><Input className="h-11" type="password" inputMode="numeric" value={reversalPin} onChange={(event) => setReversalPin(event.target.value)} aria-label={t("auth.ownerPin")} placeholder="Owner PIN" /></div><div className="mt-3 grid grid-cols-2 gap-2"><Button variant="outline" className="h-11" onClick={() => setReversingPayment(null)}>Keep</Button><Button variant="destructive" className="h-11" onClick={() => void reversePayment()} disabled={saving}>Confirm</Button></div></div> : null}
           </div>
           {!reversingPayment ? <DialogFooter>
             <Button className="h-11" variant="outline" onClick={() => setPayingRow(null)} disabled={saving}>Cancel</Button>
@@ -1037,8 +975,8 @@ export default function PurchaseBillsPage() {
             <DialogDescription>This removes the purchase from local finance views while preserving stock history.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div><Label>Reason</Label><Input className="mt-1" value={deleteReason} onChange={(event) => setDeleteReason(event.target.value)} placeholder="Why is this purchase being removed?" /></div>
-            <div><Label>Owner PIN</Label><Input className="mt-1" type="password" inputMode="numeric" maxLength={4} value={deleteOwnerPin} onChange={(event) => setDeleteOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="4 digits" /></div>
+            <Field><Label>Reason</Label><Input className="mt-1" value={deleteReason} onChange={(event) => setDeleteReason(event.target.value)} placeholder="Why is this purchase being removed?" /></Field>
+            <Field><Label>Owner PIN</Label><Input className="mt-1" type="password" inputMode="numeric" maxLength={4} value={deleteOwnerPin} onChange={(event) => setDeleteOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="4 digits" /></Field>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setDeletingRow(null); setDeleteOwnerPin(""); setDeleteReason(""); }} disabled={saving}>Cancel</Button>
@@ -1091,6 +1029,11 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
   const paidAmount = payStatus === "paid" ? totalAmount : payStatus === "due" ? 0 : Math.min(Math.max(Number(paidInput) || 0, 0), totalAmount);
   const dueAmount = Math.max(0, totalAmount - paidAmount);
 
+  function sizeCost(product: Product | undefined, unitCode: string) {
+    const cost = product ? inventoryPackUnitCost(product, purchaseLineSize(product, unitCode)) : 0;
+    return cost > 0 ? String(cost) : "";
+  }
+
   function setLine(key: number, patch: Partial<PurchaseLine>) {
     setLines((prev) => prev.map((line) => {
       if (line.key !== key) return line;
@@ -1099,6 +1042,13 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
       if (patch.productId) {
         const product = products.find((p) => p.id === patch.productId);
         if (product && !line.cost) next.cost = String((product as { costPerRateUnit?: number }).costPerRateUnit ?? "");
+        next.unitCode = purchaseLineSize(product)?.unitCode ?? "";
+      }
+      // A size can have its own cost. Use it, unless a cost was typed from the bill.
+      if (patch.unitCode) {
+        const product = products.find((p) => p.id === next.productId);
+        const suggested = [line.unitCode ? sizeCost(product, line.unitCode) : "", String(product?.costPerRateUnit ?? "")];
+        if (!line.cost || suggested.includes(line.cost)) next.cost = sizeCost(product, patch.unitCode) || line.cost;
       }
       return next;
     }));
@@ -1143,22 +1093,25 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
   }
 
   function acceptBarcode() {
-    const product = resolvePurchaseBarcode(products, scanValue);
-    if (!product) {
+    const scanned = resolvePurchaseScan(products, scanValue);
+    if (!scanned) {
       toast({ title: "Barcode not found or duplicated", description: "Check the code or assign a unique barcode to the product.", variant: "destructive" });
       return;
     }
+    const { product } = scanned;
+    const size = purchaseLineSize(product, scanned.unit?.unitCode);
+    const unitCode = size?.unitCode ?? "";
     setLines((current) => {
-      const existing = current.find((line) => line.productId === product.id);
+      const existing = current.find((line) => line.productId === product.id && line.unitCode === unitCode);
       if (existing) {
         return current.map((line) => line.key === existing.key
           ? { ...line, qty: String((Number(line.qty) || 0) + 1) }
           : line);
       }
       const empty = current.find((line) => !line.productId);
-      const cost = String(product.costPerRateUnit ?? product.costPrice ?? "");
-      if (empty) return current.map((line) => line.key === empty.key ? { ...line, productId: product.id, qty: "1", cost } : line);
-      return [...current, { ...emptyPurchaseLine(keyRef.current++), productId: product.id, qty: "1", cost }];
+      const cost = (unitCode && sizeCost(product, unitCode)) || String(product.costPerRateUnit ?? product.costPrice ?? "");
+      if (empty) return current.map((line) => line.key === empty.key ? { ...line, productId: product.id, unitCode, qty: "1", cost } : line);
+      return [...current, { ...emptyPurchaseLine(keyRef.current++), productId: product.id, unitCode, qty: "1", cost }];
     });
     setScanValue("");
     toast({ title: `${product.name} added`, description: "Scan again to increase quantity." });
@@ -1170,6 +1123,17 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
     const supplierName = supplierId === "new" ? newSupplierName.trim() : selectedSupplier?.name ?? "";
     if (!supplierName) { toast({ title: "Choose a supplier", description: "Pick an existing supplier or add a new one.", variant: "destructive" }); return; }
     if (validLines.length === 0) { toast({ title: "Add at least one product", description: "Each line needs a product, quantity, and cost.", variant: "destructive" }); return; }
+    // Sized stock with no size lands on the default one, and nothing afterwards
+    // can say which size was really in the box.
+    const missingSize = validLines.filter((line) => {
+      const product = products.find((p) => p.id === line.productId);
+      return needsPurchaseSize(product) && !purchaseLineSize(product, line.unitCode);
+    });
+    if (missingSize.length > 0) {
+      const names = [...new Set(missingSize.map((line) => products.find((product) => product.id === line.productId)?.name).filter(Boolean))].join(", ");
+      toast({ title: t("purchases.size.required"), description: t("purchases.size.requiredDetail", { names }), variant: "destructive" });
+      return;
+    }
     // Batch-tracked stock without a lot is stock FEFO can never allocate and a
     // recall can never find. Enforced here rather than on the server: an older
     // device can hold a purchase queued before this field existed, and an event
@@ -1246,6 +1210,7 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
       let allocatedPaid = 0;
       const purchaseLines = validLines.map((line, index) => {
         const product = products.find((p) => p.id === line.productId);
+        const size = purchaseLineSize(product, line.unitCode);
         const amount = lineTotal(line);
         const share = totalAmount > 0 ? amount / totalAmount : 0;
         const linePaid = index === validLines.length - 1
@@ -1259,7 +1224,9 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
           productName: product?.name,
           quantity: Number(line.qty) || 0,
           quantityDelta: Number(line.qty) || 0,
-          enteredUnit: (product as { rateUnit?: string; displayUnit?: string } | undefined)?.rateUnit ?? (product as { displayUnit?: string } | undefined)?.displayUnit ?? "piece",
+          // The size's code is what decides whose count goes up.
+          sellingUnitId: size?.id,
+          enteredUnit: size?.unitCode ?? (product as { rateUnit?: string; displayUnit?: string } | undefined)?.rateUnit ?? (product as { displayUnit?: string } | undefined)?.displayUnit ?? "piece",
           supplierId: resolvedSupplierId,
           supplierName,
           invoiceNumber: invoice,
@@ -1399,6 +1366,21 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
               <Input aria-labelledby="purchase-cost-label" className="h-9 px-2 text-[12px]" type="number" min="0" step="0.01" placeholder="₹0" value={line.cost} onChange={(e) => setLine(line.key, { cost: e.target.value })} />
               <span className="truncate text-right text-[12px] font-bold text-[var(--brand-ink)]">{fmt(lineTotal(line))}</span>
               <button onClick={() => setLines((prev) => (prev.length > 1 ? prev.filter((l) => l.key !== line.key) : prev))} className="purchase-line-remove" aria-label="Remove line"><Trash2 size={13} /></button>
+              {needsPurchaseSize(products.find((p) => p.id === line.productId)) && (
+                <div className="purchase-line-batch">
+                  <div className="col-span-full">
+                    <label id={`purchase-size-${line.key}`}>{t("purchases.size.label")}</label>
+                    <Select value={line.unitCode} onValueChange={(v) => setLine(line.key, { unitCode: v })}>
+                      <SelectTrigger aria-labelledby={`purchase-size-${line.key}`} className="h-9 text-[12px]"><SelectValue placeholder={t("purchases.size.placeholder")} /></SelectTrigger>
+                      <SelectContent>
+                        {purchaseSizes(products.find((p) => p.id === line.productId)).map((unit) => (
+                          <SelectItem key={unit.unitCode} value={unit.unitCode}>{t("purchases.size.option", { size: unit.name, count: Number(unit.onHandQty ?? 0) })}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
               {lineNeedsBatch(products, line) && (
                 /* Spans the whole row: these four sit UNDER the line they belong
                    to, because a lot read off the wrong strip is worse than a
@@ -1440,15 +1422,16 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
 
         {/* Notes */}
         <section className="space-y-2">
-          <h3 className="text-[13px] font-black text-[#13274d]">Notes <span className="font-semibold text-[#94a3b8]">(Optional)</span></h3>
+          <h3 id="purchase-notes" className="text-[13px] font-black text-[#13274d]">Notes <span className="font-semibold text-ink-muted">(Optional)</span></h3>
           <textarea
+            aria-labelledby="purchase-notes"
             value={notes}
             maxLength={250}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Enter any notes about this purchase…"
-            className="h-20 w-full resize-none rounded-[10px] border border-[#e2e8f0] px-3 py-2 text-[12.5px] text-[var(--brand-ink)] outline-none placeholder:text-[#9aa6bb] focus:border-[var(--brand)]"
+            className="h-20 w-full resize-none rounded-[10px] border border-[#e2e8f0] px-3 py-2 text-[12.5px] text-[var(--brand-ink)] outline-none placeholder:text-ink-muted focus:border-[var(--brand)]"
           />
-          <p className="text-right text-[10px] text-[#94a3b8]">{notes.length}/250</p>
+          <p className="text-right text-[10px] text-ink-muted">{notes.length}/250</p>
         </section>
       </div>
 
@@ -1502,7 +1485,7 @@ function Kpi({ label, value, icon, iconBg, sub, subTone = "muted", delta, deltaS
   return (
     <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[11.5px] font-semibold leading-tight text-[#64748b]">{label}</p>
+        <p className="text-[11.5px] font-semibold leading-tight text-ink-muted">{label}</p>
         <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-[10px]", iconBg)}>{icon}</span>
       </div>
       <p className="truncate font-display text-[21px] font-black leading-none text-[var(--brand-ink)]">{loading ? "…" : value}</p>
@@ -1517,7 +1500,7 @@ function Insight({ icon, iconBg, label, value, sub, subTone = "muted" }: { icon:
     <div className="flex items-center gap-3 px-4 py-3.5">
       <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full", iconBg)}>{icon}</span>
       <div className="min-w-0">
-        <p className="text-[10.5px] font-semibold text-[#64748b]">{label}</p>
+        <p className="text-[10.5px] font-semibold text-ink-muted">{label}</p>
         <p className="truncate text-[13px] font-black text-[var(--brand-ink)]">{value}</p>
         <p className={cn("truncate text-[10.5px] font-bold", cls)}>{sub}</p>
       </div>
@@ -1536,5 +1519,5 @@ function PageBtn({ children, active, disabled, onClick }: { children: React.Reac
 }
 
 function EmptyHint({ text }: { text: string }) {
-  return <p className="py-6 text-center text-[12px] text-[#94a3b8]">{text}</p>;
+  return <p className="py-6 text-center text-[12px] text-ink-muted">{text}</p>;
 }

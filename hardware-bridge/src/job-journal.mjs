@@ -4,6 +4,12 @@ import { mkdir, open, readFile, rename } from "node:fs/promises";
 
 const VERSION = 1;
 
+export function uncertainReceiptError(cause) {
+  return Object.assign(new Error("Receipt delivery is uncertain", { cause }), {
+    status: 409, code: "PRINT_DELIVERY_UNCERTAIN",
+  });
+}
+
 function normalizePayloadFingerprint(value) {
   const fingerprint = String(value || "").trim().toLowerCase();
   return /^[a-f0-9]{64}$/.test(fingerprint) ? fingerprint : null;
@@ -41,6 +47,7 @@ export class PrintJobJournal {
         requestedCopies,
         completedCopies: Math.min(requestedCopies, Math.max(0, row.completedCopies)),
         payloadFingerprint: normalizePayloadFingerprint(row.payloadFingerprint),
+        ...(row.dispatchPending === true && { dispatchPending: true }),
         updatedAt: Number(row.updatedAt) || Date.now(),
       });
     }
@@ -64,6 +71,7 @@ export class PrintJobJournal {
       if (existing.payloadFingerprint !== normalizedFingerprint) {
         throw Object.assign(new Error("Print job id was already used for a different receipt payload"), { status: 409 });
       }
+      if (existing.dispatchPending) throw uncertainReceiptError();
       return { ...existing };
     }
     this.jobs.set(jobId, { requestedCopies, completedCopies: 0, payloadFingerprint: normalizedFingerprint, updatedAt: Date.now() });
@@ -73,13 +81,36 @@ export class PrintJobJournal {
     return this.get(jobId);
   }
 
+  // Persist intent before the adapter sees any bytes. An interrupted call
+  // cannot tell us whether paper was printed or a drawer was opened.
+  async startCopy(jobId) {
+    const row = this.jobs.get(jobId);
+    if (!row || row.completedCopies >= row.requestedCopies) throw new Error("No remaining receipt copies");
+    if (row.dispatchPending) throw uncertainReceiptError();
+    row.dispatchPending = true;
+    try { await this.persist(); }
+    catch (error) {
+      delete row.dispatchPending;
+      throw error;
+    }
+  }
+
+  async cancelUnsentCopy(jobId) {
+    const row = this.jobs.get(jobId);
+    if (!row?.dispatchPending) throw new Error("No pending receipt copy");
+    delete row.dispatchPending;
+    await this.persist();
+  }
+
   async recordCopy(jobId) {
     const row = this.jobs.get(jobId);
     if (!row) throw new Error("Print job was not started");
-    row.completedCopies = Math.min(row.requestedCopies, row.completedCopies + 1);
-    row.updatedAt = Date.now();
-    await this.persist();
-    return { ...row };
+    // Publish progress in memory only once the replacement journal is on disk.
+    // A failed write must leave this copy blocked even without a restart.
+    const next = { ...row, completedCopies: Math.min(row.requestedCopies, row.completedCopies + 1), updatedAt: Date.now() };
+    delete next.dispatchPending;
+    await this.persist({ jobId, next });
+    return { ...next };
   }
 
   prune() {
@@ -91,14 +122,14 @@ export class PrintJobJournal {
     if (this.jobs.size > this.maxJobs) throw Object.assign(new Error("Too many unfinished print jobs; resolve the printer before accepting more"), { status: 507 });
   }
 
-  persist() {
+  persist(progress) {
     this.writeQueue = this.writeQueue.catch(() => undefined).then(async () => {
       const directory = path.dirname(this.filePath);
       await mkdir(directory, { recursive: true });
       const temporary = `${this.filePath}.${process.pid}.tmp`;
       const payload = JSON.stringify({
         version: VERSION,
-        jobs: [...this.jobs.entries()].map(([jobId, row]) => ({ jobId, ...row })),
+        jobs: [...this.jobs.entries()].map(([jobId, row]) => ({ jobId, ...(progress?.jobId === jobId ? progress.next : row) })),
       });
       const handle = await open(temporary, "w", 0o600);
       try {
@@ -108,6 +139,7 @@ export class PrintJobJournal {
         await handle.close();
       }
       await rename(temporary, this.filePath);
+      if (progress) this.jobs.set(progress.jobId, progress.next);
     });
     return this.writeQueue;
   }

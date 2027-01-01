@@ -1,7 +1,8 @@
 import { dexieDB, rowMatchesCurrentScope, type PendingSyncEvent } from "@/lib/offline/db";
 import { nowIso } from "@/lib/offline/context";
 import { roundMoney } from "@/lib/money";
-import { isLocalPurchaseOverride, serverPurchaseMoney } from "@/features/core/purchases/sync-guards";
+import { isLocalPurchaseOverride, ownsPurchaseStock, serverPurchaseMoney } from "@/features/core/purchases/sync-guards";
+import { moveSizeStock } from "@/features/core/purchases/size-stock";
 import { isRecord } from "@/features/core/sync/sync-types";
 
 /** Operations whose optimistic purchase/stock rows are released once they settle. */
@@ -11,7 +12,8 @@ export const PURCHASE_OPERATIONS = new Set([
 const MARKERS = [
   "local_purchase_action", "localPurchaseAction", "local_purchase_override_at", "localPurchaseOverrideAt",
   "local_purchase_previous_keys", "localPurchasePreviousKeys", "local_purchase_operation_id", "local_purchase_operations",
-  "local_purchase_base", "local_purchase_base_version", "local_purchase_stock_at", "local_purchase_stock_delta",
+  "local_purchase_base", "local_purchase_base_version", "local_purchase_stock_at", "local_purchase_stock_delta", "local_purchase_stock_op",
+  "local_purchase_stock_size", "local_purchase_stock_size_delta",
 ];
 const TABLES = ["purchase_bills", "inventory_movements"] as const;
 type PurchaseTable = typeof TABLES[number];
@@ -59,14 +61,25 @@ function serverCopy(row: Row, reviews: Row[]): Row | null {
   return copy && { ...copy, id: row.id, local_id: row.local_id, server_id: row.server_id ?? copy.server_id };
 }
 
-/** Takes back the stock a refused quantity change added here, if the product is still as that change left it. */
-async function returnStock(row: Row): Promise<void> {
+/** Release the edit's marker. Undo its delta only while the local count still belongs to it. */
+async function settleStock(row: Row, refused: boolean): Promise<void> {
   const productId = row.productId ?? row.product_id;
   if (!row.local_purchase_stock_at || typeof productId !== "string") return;
-  const product = await dexieDB.products.filter((item) => rowMatchesCurrentScope(item) && identities(item).includes(productId)).first();
-  if (product?.updated_at !== row.local_purchase_stock_at) return;
-  const now = nowIso();
-  await dexieDB.products.put({ ...product, stockBaseQty: roundMoney(Number(product.stockBaseQty) - Number(row.local_purchase_stock_delta)), updatedAt: now, updated_at: now });
+  const direct = await dexieDB.products.get(productId);
+  const product = direct && rowMatchesCurrentScope(direct) ? direct
+    : await dexieDB.products.filter((item) => rowMatchesCurrentScope(item) && identities(item).includes(productId)).first();
+  if (!product || !ownsPurchaseStock(row, product)) return;
+  const clean: typeof product = { ...product };
+  delete clean.local_purchase_stock_op;
+  if (refused) {
+    const now = nowIso();
+    clean.stockBaseQty = roundMoney(Number(product.stockBaseQty) - Number(row.local_purchase_stock_delta));
+    if (row.local_purchase_stock_size) {
+      clean.sellingUnits = moveSizeStock(product.sellingUnits, String(row.local_purchase_stock_size), -Number(row.local_purchase_stock_size_delta));
+    }
+    clean.updatedAt = clean.updated_at = now;
+  }
+  await dexieDB.products.put(clean);
 }
 
 /** A purchase operation updates two local projections as well as its primary entity.
@@ -102,7 +115,6 @@ export async function acknowledgeCompletedPurchaseRows(): Promise<number> {
           const reviews = await dexieDB.sync_conflicts.filter((review) => rowMatchesCurrentScope(review) && refused.includes(String(review.source_event_id))).toArray();
           released = serverCopy(row, reviews.sort((a, b) => Number(a.server_version) - Number(b.server_version)));
           if (!released) continue;
-          await returnStock(row);
         } else {
           const marker = row.local_purchase_operation_id;
           const overrideAt = Date.parse(String(row.local_purchase_override_at ?? row.localPurchaseOverrideAt ?? ""));
@@ -111,6 +123,7 @@ export async function acknowledgeCompletedPurchaseRows(): Promise<number> {
             : Number.isFinite(overrideAt) && Date.parse(event.last_attempt_at ?? "") >= overrideAt);
           if (!proof) continue;
         }
+        await settleStock(row, conflicts.length > 0);
         const clean: Row = { ...released, sync_status: "synced" };
         for (const key of MARKERS) delete clean[key];
         await table.put(clean);

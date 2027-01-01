@@ -14,11 +14,12 @@
 //
 // Nothing here may be imported statically from shell code — that would defeat
 // the split and put the tables back into the startup download.
+import { publicOrderHi } from "./public-order.hi";
 import { HI_CRITICAL_MODULES, hindiCriticalTranslations } from "./hindi-critical";
 import { HI_CLOUD_MODULES, hindiCloudTranslations } from "./hindi-cloud";
 import { HI_DEFERRED_MODULES, hindiDeferredTranslations } from "./hindi-deferred";
 
-export const hindiTranslations = { ...hindiCriticalTranslations, ...hindiDeferredTranslations, ...hindiCloudTranslations };
+export const hindiTranslations = { ...hindiCriticalTranslations, ...hindiDeferredTranslations, ...hindiCloudTranslations, ...publicOrderHi };
 
 /**
  * The same modules as EN_MODULES in i18n.tsx, keyed identically. The completeness
@@ -29,4 +30,5 @@ export const HI_MODULES = {
   ...HI_CRITICAL_MODULES,
   ...HI_DEFERRED_MODULES,
   ...HI_CLOUD_MODULES,
+  publicOrder: publicOrderHi,
 } as const;

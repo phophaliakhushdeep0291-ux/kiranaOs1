@@ -1,7 +1,7 @@
 import { z } from "@/lib/zod";
 import type { Product, ProductInput, ProductSellingUnit } from "@/lib/api/client";
 import { getStoredBusinessType, type BusinessType } from "@/features/core/settings/business-type-store";
-import { BUSINESS_TYPE_DEFS, defaultCategoryFor } from "@/features/core/settings/business-types";
+import { BUSINESS_TYPE_DEFS, canonicalCategory, defaultCategoryFor } from "@/features/core/settings/business-types";
 import { mergeProductAliasSuggestions, splitProductAliases } from "@/features/core/products/product-reliability";
 import { normalizeProductAttributes, productAttributesForSave } from "@/features/core/products/product-attributes";
 import { averageCost, baseUnitFor, fromBaseQty, isScaleUnit, sellingUnitCode, sellingUnitConversion, sellingUnitName, toBaseQty } from "./product-pricing";
@@ -226,7 +226,9 @@ export function productToForm(product?: Product): ProductFormData {
     // A new product starts in one of THIS trade's categories. "general" is not on
     // eleven of the twelve lists, so it left the picker looking empty while the
     // form quietly held a value no filter would ever show.
-    category: product?.category ?? defaultCategoryFor(businessType),
+    // The spelling the picker lists, or a starter item saved as "Men" would add a
+    // second "Men" beside the shipped one.
+    category: product?.category ? canonicalCategory(product.category) : defaultCategoryFor(businessType),
     brand: product?.brand ?? "",
     unit,
     packSizeValue: defaultUnit?.packSizeValue ?? 1,

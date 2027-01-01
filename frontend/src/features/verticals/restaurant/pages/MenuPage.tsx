@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, useMoneyDraft, useQuantityDraft } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -18,6 +18,7 @@ import { useAuth } from "@/features/core/auth/useAuth";
 import { useSettingsPrefs } from "@/features/core/settings/use-settings-prefs";
 import type { FoodType, MenuAddonGroup, MenuBoard, MenuDish } from "@/types/api";
 import { getMenuBoard, listAddonGroups, saveComboComponents, saveDishAddonGroups, saveDishVariations, updateDishMenu, type ComboComponentInput, type DishVariationInput } from "../service/restaurant-api";
+import { halfAndFullPortions } from "../service/portions";
 import { AddonManagerDialog } from "./components/AddonManagerDialog";
 import {
   BLANK_BRAND, guestCancellationWindow, guestOrdersEnabled, MENU_THEME_OPTIONS, readMenuBrand, readRestaurantSettings,
@@ -202,7 +203,7 @@ export default function MenuPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-[#64748b]">
+      <div className="flex min-h-[50vh] items-center justify-center text-ink-muted">
         <Loader2 className="mr-2 animate-spin" size={18} /> {t("restaurant.menu.loading")}
       </div>
     );
@@ -249,7 +250,7 @@ export default function MenuPage() {
       {/* The bare input was 20px tall — the border box around it is what looked
           tappable, so the field itself carries the height rather than the wrapper. */}
       <div className="flex items-center gap-2 rounded-xl border bg-white px-3">
-        <Search size={15} className="shrink-0 text-[#94a3b8]" />
+        <Search size={15} className="shrink-0 text-ink-icon" />
         <input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -261,7 +262,7 @@ export default function MenuPage() {
       </div>
 
       {courses.length === 0 ? (
-        <div className="rounded-2xl border border-dashed p-10 text-center text-[13px] text-[#64748b]">
+        <div className="rounded-2xl border border-dashed p-10 text-center text-[13px] text-ink-muted">
           {board?.dishCount === 0
             ? "No dishes yet. Add them on the Products screen — then set the course and veg mark here."
             : "Nothing matches that search."}
@@ -270,8 +271,8 @@ export default function MenuPage() {
 
       {courses.map((section) => (
         <section key={section.course} className="space-y-2">
-          <h2 className="text-[12px] font-black uppercase tracking-wider text-[#64748b]">
-            {section.course} <span className="text-[#b6c0d1]">· {section.dishes.length}</span>
+          <h2 className="text-[12px] font-black uppercase tracking-wider text-ink-muted">
+            {section.course} <span className="text-ink-muted">· {section.dishes.length}</span>
           </h2>
           <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
             {section.dishes.map((dish) => (
@@ -338,7 +339,7 @@ export default function MenuPage() {
 function Stat({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone?: keyof typeof CHIP_TONES }) {
   return (
     <div className="rounded-2xl border bg-white p-3.5">
-      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#64748b]">
+      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-ink-muted">
         {icon} {label}
       </div>
       <div className={cn("mt-1 font-display text-[20px] font-black", tone ? "text-[#b45309]" : "text-[var(--brand-ink)]")}>{value}</div>
@@ -383,16 +384,21 @@ function DishCard({
         <button type="button" onClick={onEdit} aria-label={`Edit ${dish.name}`} className="min-h-11 min-w-0 flex-1 text-left">
           <div className="flex items-center gap-1.5">
             <FoodMark foodType={dish.foodType} />
-            <span className={cn("truncate font-display text-[15px] font-black text-[var(--brand-ink)]", !dish.menuAvailable && "text-[#94a3b8] line-through")}>
+            <span className={cn("truncate font-display text-[15px] font-black text-[var(--brand-ink)]", !dish.menuAvailable && "text-ink-muted line-through")}>
               {dish.name}
             </span>
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#64748b]">
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-ink-muted">
             <span className="font-black text-[var(--brand-ink)]">{rupees(dish.price)}</span>
             {dish.prepMinutes ? <span className="flex items-center gap-0.5"><Clock size={10} /> {dish.prepMinutes}m</span> : null}
             {dish.spiceLevel ? (
               <span className="flex items-center">
                 {Array.from({ length: dish.spiceLevel }).map((_, index) => <Flame key={index} size={10} className="text-[#dc2626]" />)}
+              </span>
+            ) : null}
+            {dish.kitchenIngredient ? (
+              <span className="rounded-full bg-[#f1f5f9] px-1.5 py-0.5 text-[9.5px] font-black uppercase text-[#475569]" title={t("restaurant.menu.kitchenOnlyHelp")}>
+                {t("restaurant.menu.kitchenOnly")}
               </span>
             ) : null}
             {dish.hasRecipe && dish.portionsLeft !== null ? (
@@ -420,7 +426,7 @@ function DishCard({
             aria-label={`${dish.name} available tonight`}
             data-testid={`menu-available-${dish.id}`}
           />
-          <span className="text-[9.5px] font-black uppercase tracking-wide text-[#94a3b8]">
+          <span className="text-[9.5px] font-black uppercase tracking-wide text-ink-muted">
             {dish.menuAvailable ? "On" : "86'd"}
           </span>
         </div>
@@ -487,7 +493,7 @@ function DishEditor({
         <DialogHeader><DialogTitle>{dish.name}</DialogTitle></DialogHeader>
 
         <div className="space-y-3.5 py-1">
-          <div className="space-y-1.5">
+          <Field className="space-y-1.5">
             <Label>{t("restaurant.menu.course")}</Label>
             <Input
               value={course}
@@ -501,10 +507,10 @@ function DishEditor({
             <datalist id="menu-course-options">
               {options.map((option) => <option key={option} value={option} />)}
             </datalist>
-          </div>
+          </Field>
 
           <div className="space-y-1.5">
-            <Label>{t("restaurant.menu.foodType")}</Label>
+            <span className="text-sm font-medium leading-none">{t("restaurant.menu.foodType")}</span>
             <div className="flex flex-wrap gap-1.5">
               {FOOD_TYPES.map((row) => (
                 <button
@@ -513,7 +519,7 @@ function DishEditor({
                   onClick={() => setFoodType(foodType === row.key ? null : row.key)}
                   className={cn(
                     "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-bold",
-                    foodType === row.key ? "border-[var(--brand)] bg-[#eff6ff] text-[var(--brand)]" : "text-[#64748b]",
+                    foodType === row.key ? "border-[var(--brand)] bg-[#eff6ff] text-[var(--brand)]" : "text-ink-muted",
                   )}
                 >
                   <span className="grid h-3 w-3 place-items-center rounded-[2px] border-[1.5px]" style={{ borderColor: row.ring }}>
@@ -527,25 +533,27 @@ function DishEditor({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>{t("restaurant.menu.spice")}</Label>
+              <span className="text-sm font-medium leading-none">{t("restaurant.menu.spice")}</span>
               <div className="flex gap-1">
                 {[0, 1, 2, 3].map((level) => (
                   <button
                     key={level}
                     type="button"
+                    aria-label={`${t("restaurant.menu.spice")} ${level}`}
+                    aria-pressed={spice === level}
                     onClick={() => setSpice(level)}
                     className={cn("flex h-9 flex-1 items-center justify-center rounded-[8px] border text-[12px] font-black",
-                      spice === level ? "border-[#dc2626] bg-[#fef2f2] text-[#dc2626]" : "text-[#64748b]")}
+                      spice === level ? "border-[#dc2626] bg-[#fef2f2] text-danger-ink" : "text-ink-muted")}
                   >
                     {level === 0 ? "—" : Array.from({ length: level }).map((_, index) => <Flame key={index} size={11} />)}
                   </button>
                 ))}
               </div>
             </div>
-            <div className="space-y-1.5">
+            <Field className="space-y-1.5">
               <Label>{t("restaurant.menu.kitchenTime")}</Label>
               <Input value={prep} inputMode="numeric" placeholder="15" onChange={(event) => setPrep(event.target.value)} />
-            </div>
+            </Field>
           </div>
 
           <PortionEditor rows={portions} hasRecipe={dish.hasRecipe} dishPrice={dish.price} onChange={setPortions} />
@@ -558,9 +566,9 @@ function DishEditor({
           />
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-3"><Label>{t("restaurant.menu.addonGroups")}</Label><span className="text-[10.5px] text-[#64748b]">{t("restaurant.menu.addonsManagedFrom")}</span></div>
+            <div className="flex items-center justify-between gap-3"><span className="text-sm font-medium leading-none">{t("restaurant.menu.addonGroups")}</span><span className="text-[10.5px] text-ink-muted">{t("restaurant.menu.addonsManagedFrom")}</span></div>
             {addonGroups.length === 0 ? (
-              <p className="rounded-xl border border-dashed p-3 text-[11px] text-[#64748b]">{t("restaurant.menu.noAddonGroups")}</p>
+              <p className="rounded-xl border border-dashed p-3 text-[11px] text-ink-muted">{t("restaurant.menu.noAddonGroups")}</p>
             ) : (
               <div className="grid gap-2 sm:grid-cols-2">
                 {addonGroups.map((group) => {
@@ -573,7 +581,7 @@ function DishEditor({
                       className={cn("rounded-xl border p-3 text-left transition-colors", selected ? "border-[var(--brand)] bg-[var(--brand-soft)]" : "bg-white hover:bg-[#f8fafc]")}
                     >
                       <span className="block text-[12px] font-black text-[var(--brand-ink)]">{group.name}</span>
-                      <span className="mt-0.5 block text-[10.5px] text-[#64748b]">{group.options.length} choices · {group.minSelect > 0 ? `at least ${group.minSelect}` : "optional"}</span>
+                      <span className="mt-0.5 block text-[10.5px] text-ink-muted">{group.options.length} choices · {group.minSelect > 0 ? `at least ${group.minSelect}` : "optional"}</span>
                     </button>
                   );
                 })}
@@ -582,7 +590,7 @@ function DishEditor({
           </div>
 
           <div className="space-y-1.5">
-            <Label>{t("restaurant.menu.tags")}</Label>
+            <span className="text-sm font-medium leading-none">{t("restaurant.menu.tags")}</span>
             <div className="flex flex-wrap gap-1.5">
               {[...new Set([...SUGGESTED_TAGS, ...tags])].map((tag) => (
                 <button
@@ -590,7 +598,7 @@ function DishEditor({
                   type="button"
                   onClick={() => setTags((current) => current.includes(tag) ? current.filter((row) => row !== tag) : [...current, tag])}
                   className={cn("rounded-full border px-3 py-1.5 text-[11px] font-black uppercase tracking-wide",
-                    tags.includes(tag) ? "border-[#4338ca] bg-[#eef2ff] text-[#4338ca]" : "text-[#64748b]")}
+                    tags.includes(tag) ? "border-[#4338ca] bg-[#eef2ff] text-[#4338ca]" : "text-ink-muted")}
                 >
                   {tag.replace(/-/g, " ")}
                 </button>
@@ -672,22 +680,19 @@ function PortionEditor({
 
   return (
     <div className="space-y-1.5">
-      <Label>{t("restaurant.menu.portions")}</Label>
+      <span className="text-sm font-medium leading-none">{t("restaurant.menu.portions")}</span>
       {rows.length === 0 ? (
         <div className="rounded-[10px] border border-dashed border-[#dbe4f0] p-3">
-          <p className="text-[12px] text-[#64748b]">
+          <p className="text-[12px] text-ink-muted">
             {t("restaurant.menu.soldOneWay", { price: `₹${dishPrice.toLocaleString("en-IN")}` })}
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button
               type="button"
               className="rounded-full border border-[#dbe4f0] px-3 py-1.5 text-[11px] font-bold text-[#31527e]"
-              onClick={() => {
-                // The pair almost every Indian menu uses, priced off the dish so the
-                // owner adjusts two numbers rather than inventing both.
-                add("Half", 0.5, Math.round(dishPrice * 0.6));
-                add("Full", 1, dishPrice);
-              }}
+              // One change carrying both rows. Two calls to add() each started from
+              // the same empty list, so the second replaced the first.
+              onClick={() => onChange(halfAndFullPortions(dishPrice))}
             >
               {t("restaurant.menu.addHalfFull")}
             </button>
@@ -720,7 +725,7 @@ function PortionEditor({
             {t("restaurant.menu.addPortion")}
           </button>
           {hasRecipe ? (
-            <p className="text-[11px] leading-4 text-[#64748b]">
+            <p className="text-[11px] leading-4 text-ink-muted">
               {t("restaurant.menu.usesHelp")}
             </p>
           ) : null}
@@ -787,9 +792,9 @@ function ComboEditor({
 
   return (
     <div className="space-y-1.5">
-      <Label>{t("restaurant.menu.comboDishes")}</Label>
+      <span className="text-sm font-medium leading-none">{t("restaurant.menu.comboDishes")}</span>
       {rows.length === 0 ? (
-        <p className="text-[12px] text-[#64748b]">
+        <p className="text-[12px] text-ink-muted">
           {t("restaurant.menu.comboHelp", { price: rupees(dish.price) })}
         </p>
       ) : (
@@ -816,7 +821,7 @@ function ComboEditor({
             </div>
           ))}
           <div className="flex items-baseline justify-between rounded-[8px] bg-[#f4f9ff] px-2.5 py-2">
-            <span className="text-[11px] text-[#64748b]">{t("restaurant.menu.separately", { amount: rupees(separately) })}</span>
+            <span className="text-[11px] text-ink-muted">{t("restaurant.menu.separately", { amount: rupees(separately) })}</span>
             {/* A combo dearer than its parts is a pricing mistake, and saying so is
                 more use to an owner than showing a negative "saving". */}
             <span className={cn("text-[11px] font-bold", saving > 0 ? "text-[#15803d]" : "text-[#b4404f]")}>
@@ -875,7 +880,7 @@ function PortionRow({
         aria-pressed={row.isDefault === true}
         className={cn(
           "grid h-8 w-8 shrink-0 place-items-center rounded-full border text-[10px] font-black",
-          row.isDefault ? "border-[var(--brand)] bg-[#eff6ff] text-[var(--brand)]" : "border-[#dbe4f0] text-[#94a3b8]",
+          row.isDefault ? "border-[var(--brand)] bg-[#eff6ff] text-[var(--brand)]" : "border-[#dbe4f0] text-ink-muted",
         )}
       >
         {row.isDefault ? "✓" : ""}
@@ -949,7 +954,7 @@ function BrandEditor({
               <ChefHat size={20} />
             </div>
             <div className="font-display text-[17px] font-black">{draft.displayName.trim() || shopName || t("restaurant.website.restaurantFallback")}</div>
-            {draft.tagline.trim() ? <div className="mt-0.5 text-[11px] opacity-70">{draft.tagline}</div> : null}
+            {draft.tagline.trim() ? <div className="mt-0.5 text-[11px]">{draft.tagline}</div> : null}
             <div className="mx-auto mt-2 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-black"
               style={{ background: `${preview.accent}1f`, color: preview.accent }}>
               <Utensils size={11} /> {t("restaurant.website.previewTable")}
@@ -963,7 +968,7 @@ function BrandEditor({
               <option value="classic">{t("restaurant.website.styleClassic")}</option>
               <option value="cafe">{t("restaurant.website.styleCafe")}</option>
             </select>
-            <p className="text-xs text-[#64748b]">{t("restaurant.website.styleHelp")}</p>
+            <p className="text-xs text-ink-muted">{t("restaurant.website.styleHelp")}</p>
           </div>
           <div className="flex flex-wrap gap-1.5" aria-label={t("restaurant.website.paletteLabel")}>
             {MENU_THEME_OPTIONS.map((option) => (
@@ -972,7 +977,7 @@ function BrandEditor({
                 type="button"
                 onClick={() => setDraft((current) => ({ ...current, theme: option.key }))}
                 className={cn("flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-bold",
-                  draft.theme === option.key ? "border-[var(--brand)] text-[var(--brand)]" : "text-[#64748b]")}
+                  draft.theme === option.key ? "border-[var(--brand)] text-[var(--brand)]" : "text-ink-muted")}
               >
                 <span className="h-3 w-3 rounded-full" style={{ background: option.accent }} />
                 {option.label}
@@ -981,49 +986,49 @@ function BrandEditor({
           </div>
 
           {draft.websiteStyle !== "managed" && draft.websiteStyle && <div className="space-y-3 rounded-xl border p-3">
-            <div><Label htmlFor="website-heading">{t("restaurant.website.heroHeadingLabel")}</Label><Input id="website-heading" maxLength={100} value={draft.heroHeading ?? ""} placeholder={t("restaurant.website.heroHeadingPlaceholder")} onChange={(event) => setDraft({ ...draft, heroHeading: event.target.value })} /></div>
-            <div><Label htmlFor="website-description">{t("restaurant.website.heroDescriptionLabel")}</Label><Input id="website-description" maxLength={240} value={draft.heroDescription ?? ""} onChange={(event) => setDraft({ ...draft, heroDescription: event.target.value })} /></div>
-            <div><Label htmlFor="website-photo">{t("restaurant.website.heroPhotoLabel")}</Label><Input id="website-photo" maxLength={500} value={draft.heroImageUrl ?? ""} placeholder="https://your-image-host/restaurant.jpg" aria-invalid={invalidHero} onChange={(event) => setDraft({ ...draft, heroImageUrl: event.target.value })} /><p className="mt-1 text-xs text-[#64748b]">{t("restaurant.website.heroPhotoHelp")}</p>{invalidHero && <p role="alert" className="text-xs text-red-700">{t("restaurant.website.heroPhotoInvalid")}</p>}</div>
+            <Field><Label>{t("restaurant.website.heroHeadingLabel")}</Label><Input maxLength={100} value={draft.heroHeading ?? ""} placeholder={t("restaurant.website.heroHeadingPlaceholder")} onChange={(event) => setDraft({ ...draft, heroHeading: event.target.value })} /></Field>
+            <Field><Label>{t("restaurant.website.heroDescriptionLabel")}</Label><Input maxLength={240} value={draft.heroDescription ?? ""} onChange={(event) => setDraft({ ...draft, heroDescription: event.target.value })} /></Field>
+            <Field><Label>{t("restaurant.website.heroPhotoLabel")}</Label><Input maxLength={500} value={draft.heroImageUrl ?? ""} placeholder="https://your-image-host/restaurant.jpg" aria-invalid={invalidHero} onChange={(event) => setDraft({ ...draft, heroImageUrl: event.target.value })} /><p className="mt-1 text-xs text-ink-muted">{t("restaurant.website.heroPhotoHelp")}</p>{invalidHero && <p role="alert" className="text-xs text-red-700">{t("restaurant.website.heroPhotoInvalid")}</p>}</Field>
           </div>}
-          <div className="space-y-1.5">
-            <Label htmlFor="restaurant-website">{t("restaurant.website.urlLabel")}</Label>
-            <Input id="restaurant-website" value={draft.websiteUrl ?? ""} placeholder="https://dinein-production.up.railway.app/r/my-restaurant" onChange={event => setDraft({ ...draft, websiteUrl: event.target.value })} aria-invalid={invalidWebsite} />
-            <p className="text-xs text-[#64748b]">{t("restaurant.website.urlHelp")}</p>
+          <Field className="space-y-1.5">
+            <Label>{t("restaurant.website.urlLabel")}</Label>
+            <Input value={draft.websiteUrl ?? ""} placeholder="https://dinein-production.up.railway.app/r/my-restaurant" onChange={event => setDraft({ ...draft, websiteUrl: event.target.value })} aria-invalid={invalidWebsite} />
+            <p className="text-xs text-ink-muted">{t("restaurant.website.urlHelp")}</p>
             {invalidWebsite && <p role="alert" className="text-xs text-red-700">{t("restaurant.website.urlInvalid")}</p>}
             {restaurantWebsiteUrl(draft.websiteUrl) && <a className="text-sm underline" href={restaurantWebsiteUrl(draft.websiteUrl)!} target="_blank" rel="noreferrer">{t("restaurant.website.viewPublished")}</a>}
-          </div>
-          <div className="space-y-1.5">
+          </Field>
+          <Field className="space-y-1.5">
             <Label>{t("restaurant.website.nameLabel")}</Label>
             <Input
               value={draft.displayName}
               placeholder={shopName || t("restaurant.website.namePlaceholder")}
               onChange={(event) => setDraft({ ...draft, displayName: event.target.value })}
             />
-          </div>
-          <div className="space-y-1.5">
+          </Field>
+          <Field className="space-y-1.5">
             <Label>{t("restaurant.website.taglineLabel")}</Label>
             <Input
               value={draft.tagline}
               placeholder={t("restaurant.website.taglinePlaceholder")}
               onChange={(event) => setDraft({ ...draft, tagline: event.target.value })}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label>{t("restaurant.website.logoLabel")} <span className="font-normal text-[#94a3b8]">{t("restaurant.website.optional")}</span></Label>
+          </Field>
+          <Field className="space-y-1.5">
+            <Label>{t("restaurant.website.logoLabel")} <span className="font-normal text-ink-muted">{t("restaurant.website.optional")}</span></Label>
             <Input
               value={draft.logoUrl}
               placeholder="https://…"
               onChange={(event) => setDraft({ ...draft, logoUrl: event.target.value })}
             />
-          </div>
-          <div className="space-y-1.5">
+          </Field>
+          <Field className="space-y-1.5">
             <Label>{t("restaurant.website.footerLabel")}</Label>
             <Input
               value={draft.footerNote}
               placeholder={t("restaurant.website.footerPlaceholder")}
               onChange={(event) => setDraft({ ...draft, footerNote: event.target.value })}
             />
-          </div>
+          </Field>
 
           <label className="flex items-start gap-3 rounded-xl border p-3">
             <Switch checked={orders} onCheckedChange={setOrders} aria-label={t("restaurant.website.guestOrdersAria")} />
@@ -1045,7 +1050,7 @@ function BrandEditor({
               <option value={0}>{t("restaurant.guest.cancelDisabled")}</option>
               {[2, 5, 10, 15, 30].map((count) => <option key={count} value={count}>{t("restaurant.guest.minutes", { count })}</option>)}
             </select>
-            <p className="text-[11px] text-[#64748b]">{t("restaurant.guest.cancelHelp")}</p>
+            <p className="text-[11px] text-ink-muted">{t("restaurant.guest.cancelHelp")}</p>
           </div>
         </div>
 

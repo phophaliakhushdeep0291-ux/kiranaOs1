@@ -295,6 +295,7 @@ export async function resetDatabase(db) {
     db.pricingRule.deleteMany(),
     db.locationStock.deleteMany(),
     db.userLocationAccess.deleteMany(),
+    db.drawerSession.deleteMany(),
     db.storeLocation.deleteMany(),
     db.webhookDelivery.deleteMany(),
     db.webhookEndpoint.deleteMany(),
@@ -343,6 +344,7 @@ export async function resetDatabase(db) {
     db.customer.deleteMany(),
     db.accountantAccess.deleteMany(),
     db.authToken.deleteMany(),
+    db.signInThrottle.deleteMany(),
     db.session.deleteMany(),
     db.user.deleteMany(),
     // Database sync triggers intentionally log hard deletes. Clear those fresh

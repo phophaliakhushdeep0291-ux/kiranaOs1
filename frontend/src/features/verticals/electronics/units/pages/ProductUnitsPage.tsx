@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCounterDraft } from "@/hooks/use-counter-draft";
 import { receiveUnitsDraft, unitSaleDraft } from "../receive-draft";
@@ -223,45 +223,47 @@ export default function ProductUnitsPage() {
           className="rounded-[14px] border border-[#e6ecf4] bg-white p-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]"
           onSubmit={(e) => { e.preventDefault(); if (lookupCode.trim()) lookupMut.mutate(lookupCode.trim()); }}
         >
-          <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Check a handset</Label>
-          <div className="flex flex-wrap gap-2">
-            <div className="relative min-w-[220px] flex-1">
-              <ScanLine size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
-              <Input
-                className="h-11 pl-9 font-mono"
-                placeholder="Scan or type an IMEI or serial"
-                value={lookupCode}
-                onChange={(e) => setLookupCode(e.target.value)}
-                inputMode="text"
-                autoCapitalize="characters"
-                autoCorrect="off"
-                spellCheck={false}
-              />
-            </div>
-            <Button
-              type="submit"
-              disabled={!lookupCode.trim() || lookupMut.isPending}
-              style={{ background: "linear-gradient(180deg,var(--brand) 0%,var(--brand-strong) 100%)" }}
-              className="h-11 gap-2 rounded-[10px] px-5 font-black text-white hover:opacity-95"
-            >
-              {lookupMut.isPending ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} Check
-            </Button>
-            {lookedUp && (
-              <Button type="button" variant="outline" className="h-11 rounded-[10px] font-bold" onClick={() => { setLookedUp(null); setLookupCode(""); }}>
-                Clear
-              </Button>
-            )}
-          </div>
-
-          {lookedUp && (lookedUp.unit ? <LookupCard unit={lookedUp.unit} /> : (
-            <div className="mt-3 flex items-start gap-2.5 rounded-[12px] border border-[#e7edf7] bg-[#f7f9fd] px-4 py-3">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#eef2f8] text-[#64748b]"><Smartphone size={17} /></span>
-              <div>
-                <p className="text-[13px] font-bold text-[var(--brand-ink)]">No record of <span className="font-mono">{lookedUp.code}</span></p>
-                <p className="mt-0.5 text-[12px] text-[#64748b]">This shop never recorded this unit — it was not bought here, or it went out before you started tracking IMEIs.</p>
+          <Field>
+            <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Check a handset</Label>
+            <div className="flex flex-wrap gap-2">
+              <div className="relative min-w-[220px] flex-1">
+                <ScanLine size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
+                <Input
+                  className="h-11 pl-9 font-mono"
+                  placeholder="Scan or type an IMEI or serial"
+                  value={lookupCode}
+                  onChange={(e) => setLookupCode(e.target.value)}
+                  inputMode="text"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
               </div>
+              <Button
+                type="submit"
+                disabled={!lookupCode.trim() || lookupMut.isPending}
+                style={{ background: "linear-gradient(180deg,var(--brand) 0%,var(--brand-strong) 100%)" }}
+                className="h-11 gap-2 rounded-[10px] px-5 font-black text-white hover:opacity-95"
+              >
+                {lookupMut.isPending ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} Check
+              </Button>
+              {lookedUp && (
+                <Button type="button" variant="outline" className="h-11 rounded-[10px] font-bold" onClick={() => { setLookedUp(null); setLookupCode(""); }}>
+                  Clear
+                </Button>
+              )}
             </div>
-          ))}
+
+            {lookedUp && (lookedUp.unit ? <LookupCard unit={lookedUp.unit} /> : (
+              <div className="mt-3 flex items-start gap-2.5 rounded-[12px] border border-[#e7edf7] bg-[#f7f9fd] px-4 py-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#eef2f8] text-ink-muted"><Smartphone size={17} /></span>
+                <div>
+                  <p className="text-[13px] font-bold text-[var(--brand-ink)]">No record of <span className="font-mono">{lookedUp.code}</span></p>
+                  <p className="mt-0.5 text-[12px] text-ink-muted">This shop never recorded this unit — it was not bought here, or it went out before you started tracking IMEIs.</p>
+                </div>
+              </div>
+            ))}
+          </Field>
         </form>
 
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -300,7 +302,7 @@ export default function ProductUnitsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef2f8] px-5 py-3.5">
             <div>
               <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">IMEI &amp; serial register</h3>
-              <p className="mt-0.5 text-[11.5px] text-[#64748b]">Every unit you have handled, and where each one went.</p>
+              <p className="mt-0.5 text-[11.5px] text-ink-muted">Every unit you have handled, and where each one went.</p>
             </div>
             <Button onClick={() => setPanelOpen(true)} style={{ background: "linear-gradient(180deg,var(--brand) 0%,var(--brand-strong) 100%)" }} className="h-11 lg:mouse:h-9 gap-2 rounded-[9px] font-bold text-white hover:opacity-95">
               <Plus size={15} /> Add Units
@@ -323,20 +325,20 @@ export default function ProductUnitsPage() {
               ))}
             </div>
             <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-[280px]">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
-              <Input className="h-11 lg:mouse:h-9 pl-8" placeholder="IMEI, model, buyer, bill no." value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
+              <Input className="h-11 lg:mouse:h-9 pl-8" aria-label={t("billing.summary.shortcutSearch")} placeholder="IMEI, model, buyer, bill no." value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
           </div>
 
           {listQ.isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[#64748b]"><Loader2 size={16} className="animate-spin" /> Loading…</div>
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-muted"><Loader2 size={16} className="animate-spin" /> Loading…</div>
           ) : listQ.isError ? (
             <div className="py-12 text-center text-[13px] text-rose-600">Couldn't load the register. Check your connection.</div>
           ) : rows.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Smartphone size={22} /></span>
               <p className="text-[13px] font-bold text-[var(--brand-ink)]">{all.length === 0 ? "No units recorded yet" : "Nothing matches this filter"}</p>
-              <p className="max-w-[400px] text-[12px] text-[#64748b]">
+              <p className="max-w-[400px] text-[12px] text-ink-muted">
                 {all.length === 0
                   ? "Scan each IMEI or serial as you open a box. Months later you will still be able to say who bought that exact handset and whether it is in warranty."
                   : "Try another status or clear the search."}
@@ -345,7 +347,7 @@ export default function ProductUnitsPage() {
           ) : (
             <div className="app-table-scroll overflow-x-auto">
               <table className="trade-mobile-table w-full text-[13px]">
-                <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+                <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                   <tr>
                     <th className="px-5 py-2.5 text-left font-bold">Unit</th>
                     <th className="px-5 py-2.5 text-left font-bold">Status</th>
@@ -362,7 +364,7 @@ export default function ProductUnitsPage() {
                         <td data-label="Unit" className="px-5 py-3 align-top">
                           <p className="font-bold text-[var(--brand-ink)]">{unit.productName}</p>
                           {unit.imei && <p className="mt-0.5 font-mono text-[11.5px] text-[#52627e]">IMEI {unit.imei}</p>}
-                          {unit.serialNumber && <p className="mt-0.5 font-mono text-[11px] text-[#8492ac]">S/N {unit.serialNumber}</p>}
+                          {unit.serialNumber && <p className="mt-0.5 font-mono text-[11px] text-ink-muted">S/N {unit.serialNumber}</p>}
                         </td>
                         <td data-label="Status" className="px-5 py-3 align-top">
                           <span className={cn("rounded-[7px] px-2 py-[3px] text-[11px] font-bold", CHIP_TONES[chip.tone])}>{chip.label}</span>
@@ -376,12 +378,12 @@ export default function ProductUnitsPage() {
                           {unit.soldAt ? (
                             <>
                               <p className="font-semibold text-[var(--brand-ink)]">{unit.customerName || "—"}</p>
-                              <p className="mt-0.5 text-[11px] text-[#8492ac]">
+                              <p className="mt-0.5 text-[11px] text-ink-muted">
                                 {fmtDay(unit.soldAtKey)}{unit.billNumber ? ` · ${unit.billNumber}` : ""}
                               </p>
-                              {unit.sellingPrice > 0 && <p className="mt-0.5 text-[11px] text-[#8492ac]">{inr(unit.sellingPrice)}</p>}
+                              {unit.sellingPrice > 0 && <p className="mt-0.5 text-[11px] text-ink-muted">{inr(unit.sellingPrice)}</p>}
                             </>
-                          ) : <span className="text-[12px] text-[#8492ac]">—</span>}
+                          ) : <span className="text-[12px] text-ink-muted">—</span>}
                         </td>
                         <td data-label="Warranty" className="px-5 py-3 align-top"><WarrantyCell unit={unit} /></td>
                         <td data-label="Actions" className="px-5 py-3 align-top">
@@ -495,9 +497,9 @@ function LookupCard({ unit }: { unit: ProductUnit }) {
 function Fact({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div>
-      <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8492ac]">{label}</p>
+      <p className="text-[10.5px] font-bold uppercase tracking-wide text-ink-muted">{label}</p>
       <p className="mt-0.5 truncate text-[12.5px] font-semibold text-[var(--brand-ink)]">{value}</p>
-      {sub && <p className="truncate text-[11px] text-[#8492ac]">{sub}</p>}
+      {sub && <p className="truncate text-[11px] text-ink-muted">{sub}</p>}
     </div>
   );
 }
@@ -506,28 +508,28 @@ function WarrantyCell({ unit, large = false }: { unit: ProductUnit; large?: bool
   const size = large ? "text-[13px]" : "text-[12px]";
   if (!unit.soldAt) {
     return (
-      <p className={cn(size, "text-[#8492ac]")}>
+      <p className={cn(size, "text-ink-muted")}>
         {unit.warrantyMonths > 0 ? `${unit.warrantyMonths} months once sold` : "No cover"}
       </p>
     );
   }
-  if (!unit.warrantyUntilKey) return <p className={cn(size, "text-[#8492ac]")}>No cover</p>;
+  if (!unit.warrantyUntilKey) return <p className={cn(size, "text-ink-muted")}>No cover</p>;
 
   const days = unit.warrantyDaysLeft ?? 0;
   if (!unit.isUnderWarranty) {
     return (
       <div className="flex items-center gap-1.5">
         <ShieldAlert size={large ? 16 : 13} className="shrink-0 text-rose-500" />
-        <span className={cn(size, "font-semibold text-rose-600")}>Cover ended {fmtDay(unit.warrantyUntilKey)}</span>
+        <span className={cn(size, "font-semibold text-danger-ink")}>Cover ended {fmtDay(unit.warrantyUntilKey)}</span>
       </div>
     );
   }
   return (
     <div className="flex items-center gap-1.5">
-      <ShieldCheck size={large ? 16 : 13} className={cn("shrink-0", unit.isWarrantyExpiringSoon ? "text-amber-500" : "text-emerald-600")} />
+      <ShieldCheck size={large ? 16 : 13} className={cn("shrink-0", unit.isWarrantyExpiringSoon ? "text-warning-ink" : "text-emerald-600")} />
       <span className={cn(size, "font-semibold", unit.isWarrantyExpiringSoon ? "text-amber-700" : "text-emerald-700")}>
         In warranty to {fmtDay(unit.warrantyUntilKey)}
-        <span className="ml-1 font-normal text-[#64748b]">({days} day{days === 1 ? "" : "s"} left)</span>
+        <span className="ml-1 font-normal text-ink-muted">({days} day{days === 1 ? "" : "s"} left)</span>
       </span>
     </div>
   );
@@ -563,7 +565,7 @@ export function RecordSaleDialog({ unit, saving, onClose, onConfirm }: {
         <DialogHeader><DialogTitle className="font-display text-[16px] font-black text-[var(--brand-ink)]">{t("workflow.electronics.sold.title")}</DialogTitle></DialogHeader>
         {unit && (
           <fieldset disabled={saving} className="min-w-0 space-y-3">
-            <DialogDescription className="text-[12px] leading-5 text-[#6d7c98]">{t("workflow.electronics.sold.hint")}</DialogDescription>
+            <DialogDescription className="text-[12px] leading-5 text-ink-muted">{t("workflow.electronics.sold.hint")}</DialogDescription>
             <div className="rounded-[10px] bg-[#f7f9fd] px-3.5 py-2.5 text-[12px] text-[#52627e]">
               <p className="font-bold text-[var(--brand-ink)]">{unit.productName}</p>
               <p className="mt-0.5 font-mono text-[11px]">{unit.imei || unit.serialNumber}</p>
@@ -599,7 +601,7 @@ export function RecordSaleDialog({ unit, saving, onClose, onConfirm }: {
               <Button type="button" variant="outline" className="h-11 flex-1 rounded-[10px] font-bold" onClick={onClose}>{t("workflow.electronics.sold.cancel")}</Button>
               <Button
                 type="button"
-                className="h-11 flex-1 gap-2 rounded-[10px] bg-emerald-600 font-black text-white hover:bg-emerald-700"
+                className="h-11 flex-1 gap-2 rounded-[10px] bg-emerald-700 font-black text-white hover:bg-emerald-800"
                 disabled={saving}
                 onClick={() => onConfirm({ billNumber, soldOn, customerName, customerPhone, sellingPrice: Number(sellingPrice) || 0 })}
               >
@@ -622,12 +624,12 @@ function Kpi({ icon, label, value, tone }: {
   const ring =
     tone === "blue" ? "bg-[var(--brand-soft)] text-[var(--brand)]"
       : tone === "violet" ? "bg-violet-50 text-violet-600"
-        : tone === "amber" ? "bg-amber-50 text-amber-600"
-          : "bg-emerald-50 text-emerald-600";
+        : tone === "amber" ? "bg-amber-50 text-warning-ink"
+          : "bg-emerald-50 text-success-ink";
   return (
     <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold text-[#64748b]">{label}</p>
+        <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
         <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-[9px] ${ring}`}>{icon}</span>
       </div>
       <p className="mt-1.5 truncate font-display text-[24px] font-black leading-none text-[var(--brand-ink)]">{value}</p>

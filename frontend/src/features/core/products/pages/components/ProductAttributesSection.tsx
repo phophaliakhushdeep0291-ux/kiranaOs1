@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { UseFormReturn } from "react-hook-form";
-import { Input } from "@/components/ui/input";
+import { Input, useNumericDraft } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { X } from "lucide-react";
@@ -89,7 +89,7 @@ export function ProductAttributesSection({
                   type="button"
                   onClick={() => setAttribute(key, undefined)}
                   aria-label={`${PRODUCT_ATTRIBUTE_UI_TEXT.removeLabel} ${key}`}
-                  className="shrink-0 rounded-full p-1 text-[#9aa6bb] transition-colors hover:bg-rose-50 hover:text-rose-600"
+                  className="shrink-0 rounded-full p-1 text-ink-icon transition-colors hover:bg-rose-50 hover:text-rose-600"
                 >
                   <X size={13} />
                 </button>
@@ -112,7 +112,11 @@ function AttributeControl({
   onChange: (value: string | number | boolean | undefined) => void;
 }) {
   const id = `product-attribute-${field.key}-${useId().replace(/:/g, "")}`;
-  const help = field.help ? <p className="mt-1 text-[10px] font-semibold leading-4 text-[#9aa6bb]">{field.help}</p> : null;
+  // An empty box clears the field rather than writing a zero: a zero shelf life or
+  // a zero warranty is a claim the shop never made. The typed text is kept while
+  // editing, because redrawing "1.0" from the number 1 turned 1.05 kg into 15.
+  const numberProps = useNumericDraft(typeof value === "number" ? value : null, (next) => onChange(next ?? undefined), { emptyCommitsNull: true });
+  const help = field.help ? <p className="mt-1 text-[10px] font-semibold leading-4 text-ink-muted">{field.help}</p> : null;
 
   // A switch reads as a statement, not as a labelled box, so it keeps its label
   // beside it rather than above — the same shape the batch-tracking toggle uses.
@@ -159,7 +163,7 @@ function AttributeControl({
           placeholder={field.placeholder}
           onChange={(event) => onChange(event.target.value)}
           aria-label={field.label}
-          className="w-full resize-none rounded-[10px] border border-[#e3eaf3] bg-white px-3 py-2 text-[13px] text-[var(--brand-ink)] placeholder:text-[#6b7a9a] focus:border-[var(--brand)] focus:outline-none focus:ring-0"
+          className="w-full resize-none rounded-[10px] border border-[#e3eaf3] bg-white px-3 py-2 text-[13px] text-[var(--brand-ink)] placeholder:text-ink-muted focus:border-[var(--brand)] focus:outline-none focus:ring-0"
         />
       ) : field.type === "number" ? (
         <div className="relative">
@@ -172,20 +176,11 @@ function AttributeControl({
             max={field.max}
             step={field.step}
             placeholder={field.placeholder}
-            value={typeof value === "number" ? String(value) : ""}
-            // Never `Number(value) || 0`: on the keystroke that empties the box
-            // that writes a real zero, and a zero shelf life or a zero warranty
-            // is a claim the shop never made. An empty box clears the field.
-            onChange={(event) => {
-              const raw = event.target.value.trim();
-              if (!raw) return onChange(undefined);
-              const parsed = Number(raw);
-              onChange(Number.isFinite(parsed) ? parsed : undefined);
-            }}
             aria-label={field.label}
+            {...numberProps}
           />
           {field.suffix ? (
-            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-[#9aa6bb]">{field.suffix}</span>
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-ink-muted">{field.suffix}</span>
           ) : null}
         </div>
       ) : (

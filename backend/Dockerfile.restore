@@ -1,0 +1,17 @@
+# Independent weekly job. No application service, persistent volume or external database.
+FROM node:22-bookworm-slim AS deps
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev --ignore-scripts
+
+FROM postgres:18-bookworm
+COPY --from=deps /usr/local/bin/node /usr/local/bin/node
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json ./
+COPY scripts ./scripts
+COPY src ./src
+USER postgres
+RUN node --version && initdb --version && pg_restore --version && psql --version
+ENTRYPOINT []
+CMD ["node", "scripts/scheduled-restore.js"]

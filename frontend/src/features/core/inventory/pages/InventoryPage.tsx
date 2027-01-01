@@ -21,7 +21,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -74,6 +74,7 @@ import {
   inventoryQuantityToBase,
   inventorySimpleUnit,
   inventoryStockRows,
+  hasStockShortfall,
   inventoryStockValue,
   inventoryUnitLabel,
   enrichInventoryRows,
@@ -82,7 +83,7 @@ import {
 import { PageShell, StatCard, StatsGrid, TradeFocusStrip } from "@/components/shared";
 import { offlineDB } from "@/lib/offline/db";
 import { ACTIVITY_EVENTS, trackEvent } from "@/lib/activity";
-import { translateCategory, useBusinessType } from "@/features/core/settings/business-types";
+import { canonicalCategory, translateCategory, useBusinessType } from "@/features/core/settings/business-types";
 import { getShopInventoryProfile, tradeFirstUnits } from "@/features/core/settings/shop-inventory";
 
 const UNITS = [
@@ -385,10 +386,11 @@ export default function InventoryPage() {
     return mergeInventoryRows(productRows, localProductRows, inventoryRows, pendingRows);
   }, [inventory.data, localProductRows, products.data]);
 
+  const shortageCount = useMemo(() => allInventoryRows.filter(hasStockShortfall).length, [allInventoryRows]);
   const filterOptions = useMemo(() => ({
     // Sorted by the LABEL, not the stored key: a Hindi counter reading
     // "राशन, डेयरी, पेय" expects them alphabetical in its own script, not in English.
-    categories: [...new Set(allInventoryRows.map((item) => item.category?.trim()).filter(Boolean) as string[])]
+    categories: [...new Set(allInventoryRows.map((item) => canonicalCategory(item.category)).filter(Boolean) as string[])]
       .sort((a, b) => categoryLabel(a, t).localeCompare(categoryLabel(b, t))),
     brands: [...new Set(allInventoryRows.map((item) => item.brand?.trim()).filter(Boolean) as string[])].sort(),
     units: [...new Set(allInventoryRows.map((item) => inventoryUnitLabel(item).trim()).filter(Boolean))].sort(),
@@ -400,7 +402,7 @@ export default function InventoryPage() {
       // The translated category is in the haystack as well as the stored key:
       // the shop searches for the word it can see.
       .filter((item) => !q || [item.name, item.category, item.category ? categoryLabel(item.category, t) : "", item.brand, item.barcode, item.sku, ...(item.aliases ?? [])].filter(Boolean).join(" ").toLowerCase().includes(q))
-      .filter((item) => categoryFilter === "all" || item.category === categoryFilter)
+      .filter((item) => categoryFilter === "all" || canonicalCategory(item.category) === categoryFilter)
       .filter((item) => brandFilter === "all" || item.brand === brandFilter)
       .filter((item) => unitFilter === "all" || inventoryUnitLabel(item) === unitFilter)
       .filter((item) => {
@@ -420,9 +422,10 @@ export default function InventoryPage() {
         // Not dropped, only moved: "Not counted as stock" lists exactly these,
         // and dishes have their own screen under Store Room.
         if (!tracked) return false;
+        if (stockFilter === "short") return hasStockShortfall(item);
         if (stockFilter === "out") return qty <= 0;
         if (stockFilter === "low") return qty > 0 && isLowStock(item);
-        if (stockFilter === "in") return qty > 0 && !isLowStock(item);
+        if (stockFilter === "in") return qty > 0 && !isLowStock(item) && !hasStockShortfall(item);
         return true;
       });
   }, [allInventoryRows, brandFilter, categoryFilter, search, stockFilter, t, unitFilter]);
@@ -615,7 +618,7 @@ export default function InventoryPage() {
       const unit = inventoryUnitLabel(item);
       const qty = inventoryDisplayQuantity(item);
       const cost = inventoryAverageUnitCost(item);
-      const status = Number(item.stockBaseQty ?? 0) <= 0 ? t("inventory.stock.outOfStock") : isLowStock(item) ? t("inventory.stock.lowStock") : t("inventory.stock.inStock");
+      const status = hasStockShortfall(item) ? t("inventory.stock.short") : Number(item.stockBaseQty ?? 0) <= 0 ? t("inventory.stock.outOfStock") : isLowStock(item) ? t("inventory.stock.lowStock") : t("inventory.stock.inStock");
       return [item.name, item.sku ?? item.barcode ?? "", item.category ? categoryLabel(item.category, t) : "", item.brand ?? "", unit, qty, cost, roundInventoryValue(qty * cost), status];
     });
     const csv = [header, ...lines]
@@ -846,7 +849,7 @@ export default function InventoryPage() {
           <DropdownMenuTrigger asChild>
             <button type="button" data-inventory-history-menu className="group col-span-2 flex min-h-[82px] w-full items-center gap-3 rounded-[16px] border border-[#e2e8f1] bg-white px-3.5 text-left shadow-[0_4px_14px_rgba(30,55,90,0.04)] transition-all hover:-translate-y-0.5 hover:border-[#cbd8e8] hover:shadow-[0_8px_20px_rgba(30,55,90,0.07)] lg:col-span-1">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-[#eef4ff] text-[var(--brand)]"><Ellipsis size={20} /></span>
-              <span className="min-w-0"><span className="block text-[13px] font-bold text-[#13223f]">{t("inventory.page.moreActions")}</span><span className="mt-1 block text-[11px] leading-4 text-[#6d7c98]">{t("inventory.page.moreActionsHelp")}</span></span>
+              <span className="min-w-0"><span className="block text-[13px] font-bold text-[#13223f]">{t("inventory.page.moreActions")}</span><span className="mt-1 block text-[11px] leading-4 text-ink-muted">{t("inventory.page.moreActionsHelp")}</span></span>
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
@@ -865,7 +868,7 @@ export default function InventoryPage() {
       <div className="space-y-4">
         {activeTab !== "dashboard" ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#e2e8f1] bg-white px-4 py-3">
-            <div><p className="text-[14px] font-semibold text-[#13223f]">{activeTab === "movements" ? t("inventory.page.movementHistory") : activeTab === "purchase-bills" ? t("inventory.page.purchaseBills") : t("inventory.page.insights")}</p><p className="text-[11px] text-[#718096]">{t("inventory.page.detailRecords")}</p></div>
+            <div><p className="text-[14px] font-semibold text-[#13223f]">{activeTab === "movements" ? t("inventory.page.movementHistory") : activeTab === "purchase-bills" ? t("inventory.page.purchaseBills") : t("inventory.page.insights")}</p><p className="text-[11px] text-ink-muted">{t("inventory.page.detailRecords")}</p></div>
             <Button variant="outline" className="h-11 rounded-[8px] text-[11px] lg:mouse:h-9" onClick={() => setActiveTab("dashboard")}><ChevronLeft size={14} className="mr-1.5" />{t("inventory.page.backToStock")}</Button>
           </div>
         ) : null}
@@ -881,7 +884,19 @@ export default function InventoryPage() {
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                   <div>
                     <h2 className="text-[15px] font-semibold text-[#13223f]">{t(tradeProfile.stockTitleKey)}</h2>
-                    <p className="mt-0.5 text-[11px] text-[#6d7c98]">{t("inventory.page.productStockHelp")}</p>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">{t("inventory.page.productStockHelp")}</p>
+                    {shortageCount > 0 && (
+                      <button type="button" className="mt-2 rounded-md bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800"
+                        onClick={() => {
+                          setSearch("");
+                          setCategoryFilter("all");
+                          setBrandFilter("all");
+                          setUnitFilter("all");
+                          setStockFilter("short");
+                        }}>
+                        {t("inventory.stock.reviewShort", { count: shortageCount })}
+                      </button>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {/* Search takes the whole first line on a phone and shares it
@@ -902,7 +917,7 @@ export default function InventoryPage() {
                   <InventoryFilterSelect value={unitFilter} onChange={setUnitFilter} placeholder={t("inventory.page.allUnits")} options={filterOptions.units} />
                   <Select value={stockFilter} onValueChange={setStockFilter}>
                     <SelectTrigger aria-label={t("inventory.page.allStockStatus")} className="h-9 rounded-[8px] border-[#dfe6ef] text-[11px] font-medium"><SelectValue /></SelectTrigger>
-                    <SelectContent><SelectItem value="all">{t("inventory.page.allStockStatus")}</SelectItem><SelectItem value="in">{t("inventory.stock.inStock")}</SelectItem><SelectItem value="low">{t("inventory.stock.lowStock")}</SelectItem><SelectItem value="out">{t("inventory.stock.outOfStock")}</SelectItem><SelectItem value="untracked">{t("inventory.stock.notCounted")}</SelectItem></SelectContent>
+                    <SelectContent><SelectItem value="all">{t("inventory.page.allStockStatus")}</SelectItem><SelectItem value="in">{t("inventory.stock.inStock")}</SelectItem><SelectItem value="low">{t("inventory.stock.lowStock")}</SelectItem><SelectItem value="out">{t("inventory.stock.outOfStock")}</SelectItem><SelectItem value="short">{t("inventory.stock.short")}</SelectItem><SelectItem value="untracked">{t("inventory.stock.notCounted")}</SelectItem></SelectContent>
                   </Select>
                 </div>
               </div>
@@ -911,7 +926,7 @@ export default function InventoryPage() {
                 {inventory.isLoading ? Array.from({ length: 5 }).map((_, index) => (
                   <div key={index} className="p-4"><Skeleton className="h-20 w-full rounded-[14px]" /></div>
                 )) : pagedInventoryRows.length === 0 ? (
-                  <div className="px-4 py-12 text-center"><Package className="mx-auto text-[#a2aec0]" size={28} /><p className="mt-2 text-sm font-semibold text-[#243653]">{t("inventory.page.noMatch")}</p><p className="mt-1 text-xs text-[#718096]">{t("inventory.page.noMatchHelp")}</p></div>
+                  <div className="px-4 py-12 text-center"><Package className="mx-auto text-ink-icon" size={28} /><p className="mt-2 text-sm font-semibold text-[#243653]">{t("inventory.page.noMatch")}</p><p className="mt-1 text-xs text-ink-muted">{t("inventory.page.noMatchHelp")}</p></div>
                 ) : pagedInventoryRows.map((item) => {
                   const unit = inventoryUnitLabel(item);
                   const qty = inventoryDisplayQuantity(item);
@@ -929,12 +944,12 @@ export default function InventoryPage() {
                         <span className="min-w-0">
                           <span className="block truncate text-[14px] font-extrabold text-[var(--brand-ink)]">{item.name}</span>
                           <span className="mt-1 block truncate text-[12px] font-medium text-[#52627d]">{t("inventory.page.skuLabel", { value: item.sku ?? item.barcode ?? "-" })}</span>
-                          <span className="mt-1 block truncate text-[12px] text-[#718096]">{t("inventory.page.categoryLabel", { value: categoryLabel(item.category, t) })}</span>
+                          <span className="mt-1 block truncate text-[12px] text-ink-muted">{t("inventory.page.categoryLabel", { value: categoryLabel(item.category, t) })}</span>
                         </span>
                         <span className="min-w-[88px] text-right">
-                          <span className={cn("block text-[16px] font-black", out ? "text-[#ff304f]" : low ? "text-[#f08a00]" : "text-[var(--success-ink)]")}>{tracked ? `${qty.toLocaleString("en-IN")} ${unit}` : t("inventory.page.notTracked")}</span>
-                          <span className="mt-1 block text-[12px] text-[#718096]">{t("inventory.page.valueLabel", { value: fmtMoney(qty * cost) })}</span>
-                          <span className="mt-2 inline-block"><InventoryStatusBadge status={out ? "out" : low ? "low" : "in"} /></span>
+                          <span className={cn("block text-[16px] font-black", out ? "text-danger-ink" : low ? "text-warning-ink" : "text-[var(--success-ink)]")}>{tracked ? `${qty.toLocaleString("en-IN")} ${unit}` : t("inventory.page.notTracked")}</span>
+                          <span className="mt-1 block text-[12px] text-ink-muted">{t("inventory.page.valueLabel", { value: fmtMoney(qty * cost) })}</span>
+                          <span className="mt-2 inline-block"><InventoryStatusBadge status={hasStockShortfall(item) ? "short" : out ? "out" : low ? "low" : "in"} /></span>
                         </span>
                       </span>
                       {packRows.length > 0 ? (
@@ -942,7 +957,7 @@ export default function InventoryPage() {
                           {packRows.map((row) => (
                             <span key={row.key} className="flex items-center justify-between gap-3 text-[12px]">
                               <span className="min-w-0 truncate font-semibold text-[#243653]">{row.label}</span>
-                              <span className={cn("shrink-0 font-black", row.isOut ? "text-[#ff304f]" : row.isLow ? "text-[#f08a00]" : "text-[var(--success-ink)]")}>{row.quantity.toLocaleString("en-IN")}</span>
+                              <span className={cn("shrink-0 font-black", row.isOut ? "text-danger-ink" : row.isLow ? "text-warning-ink" : "text-[var(--success-ink)]")}>{row.quantity.toLocaleString("en-IN")}</span>
                             </span>
                           ))}
                         </span>
@@ -959,12 +974,12 @@ export default function InventoryPage() {
                 tabIndex={0}
               >
                 <table className="w-full min-w-[860px] text-left text-[12px]">
-                  <thead><tr className="border-b border-[#e4eaf2] bg-[#f8fafc] text-[10px] font-semibold uppercase tracking-[0.02em] text-[#718096]">
+                  <thead><tr className="border-b border-[#e4eaf2] bg-[#f8fafc] text-[10px] font-semibold uppercase tracking-[0.02em] text-ink-muted">
                     <th className="px-4 py-3">{t("inventory.col.product")}</th><th className="px-3 py-3">{t("inventory.col.skuBarcode")}</th><th className="px-3 py-3">{t("inventory.col.category")}</th><th className="px-3 py-3">{t("inventory.col.unit")}</th><th className="px-3 py-3 text-right">{t("inventory.col.stock")}</th><th className="px-3 py-3 text-right">{t("inventory.page.cost")}</th><th className="px-3 py-3 text-right">{t("inventory.page.totalValue")}</th><th className="px-4 py-3 text-center">{t("inventory.col.status")}</th>
                   </tr></thead>
                   <tbody>
                     {inventory.isLoading ? Array.from({ length: 7 }).map((_, index) => <tr key={index}><td colSpan={8} className="px-4 py-3"><Skeleton className="h-7 w-full" /></td></tr>) : pagedInventoryRows.length === 0 ? (
-                      <tr><td colSpan={8} className="px-4 py-16 text-center"><Package className="mx-auto text-[#a2aec0]" size={28} /><p className="mt-2 text-sm font-semibold text-[#243653]">{t("inventory.page.noMatch")}</p><p className="mt-1 text-xs text-[#718096]">{t("inventory.page.noMatchHelp")}</p></td></tr>
+                      <tr><td colSpan={8} className="px-4 py-16 text-center"><Package className="mx-auto text-ink-icon" size={28} /><p className="mt-2 text-sm font-semibold text-[#243653]">{t("inventory.page.noMatch")}</p><p className="mt-1 text-xs text-ink-muted">{t("inventory.page.noMatchHelp")}</p></td></tr>
                     ) : pagedInventoryRows.map((item) => {
                       const unit = inventoryUnitLabel(item);
                       const qty = inventoryDisplayQuantity(item);
@@ -977,14 +992,14 @@ export default function InventoryPage() {
                       const packRows = item.packagingMode === "per_pack" ? inventoryStockRows(item) : [];
                       return <Fragment key={item.id}>
                         <tr onClick={() => openMovement("purchase", item)} className="cursor-pointer border-b border-[#eef2f6] text-[#243653] transition-colors last:border-0 hover:bg-[#f8fbff]">
-                        <td className="px-4 py-2.5"><div className="flex min-w-[160px] items-center gap-2.5"><InventoryProductAvatar item={item} /><div className="min-w-0"><p className="truncate font-semibold text-[#13223f]">{item.name}</p><p className="truncate text-[10px] text-[#7a89a3]">{item.brand ?? t("inventory.page.unbranded")}</p></div></div></td>
+                        <td className="px-4 py-2.5"><div className="flex min-w-[160px] items-center gap-2.5"><InventoryProductAvatar item={item} /><div className="min-w-0"><p className="truncate font-semibold text-[#13223f]">{item.name}</p><p className="truncate text-[10px] text-ink-muted">{item.brand ?? t("inventory.page.unbranded")}</p></div></div></td>
                         <td className="px-3 py-2.5 font-mono text-[10px] text-[#52627d]">{item.sku ?? item.barcode ?? "-"}</td>
                         <td className="px-3 py-2.5 text-[#52627d]">{categoryLabel(item.category, t)}</td>
                         <td className="px-3 py-2.5 capitalize text-[#52627d]">{packRows.length > 0 ? t("inventory.page.sizesCount", { count: packRows.length }) : unit}</td>
                         <td className="px-3 py-2.5 text-right font-semibold">{tracked ? qty.toLocaleString("en-IN") : t("inventory.page.notTracked")}</td>
                         <td className="px-3 py-2.5 text-right text-[#52627d]">{fmtMoney(cost)}</td>
                         <td className="px-3 py-2.5 text-right font-semibold">{fmtMoney(qty * cost)}</td>
-                        <td className="px-4 py-2.5 text-center"><InventoryStatusBadge status={out ? "out" : low ? "low" : "in"} /></td>
+                        <td className="px-4 py-2.5 text-center"><InventoryStatusBadge status={hasStockShortfall(item) ? "short" : out ? "out" : low ? "low" : "in"} /></td>
                         </tr>
                         {packRows.map((row) => (
                           <tr key={row.key} onClick={() => openMovement("purchase", item)} className="cursor-pointer border-b border-[#eef2f6] bg-[#fbfcfe] text-[11px] text-[#52627d] transition-colors last:border-0 hover:bg-[#f8fbff]">
@@ -995,7 +1010,7 @@ export default function InventoryPage() {
                             <td className="px-3 py-1.5 text-right font-semibold">{row.quantity.toLocaleString("en-IN")}</td>
                             <td className="px-3 py-1.5 text-right">{fmtMoney(row.unitCost)}</td>
                             <td className="px-3 py-1.5 text-right font-semibold">{fmtMoney(row.value)}</td>
-                            <td className="px-4 py-1.5 text-center"><InventoryStatusBadge status={row.isOut ? "out" : row.isLow ? "low" : "in"} /></td>
+                            <td className="px-4 py-1.5 text-center"><InventoryStatusBadge status={row.isTracked && row.quantity < 0 ? "short" : row.isOut ? "out" : row.isLow ? "low" : "in"} /></td>
                           </tr>
                         ))}
                       </Fragment>;
@@ -1012,7 +1027,7 @@ export default function InventoryPage() {
                 t("inventory.page.reorder") buttons off the edge of the stock list. */}
             <aside className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-1">
               <section className="min-w-0 rounded-[12px] border border-[#e2e8f1] bg-white p-4 shadow-[0_5px_18px_rgba(30,55,90,0.045)]">
-                <h2 className="text-[14px] font-semibold text-[#13223f]">{t("inventory.page.locationOverview")}</h2><p className="mt-0.5 text-[11px] text-[#718096]">{t("inventory.page.locationOverviewHelp")}</p>
+                <h2 className="text-[14px] font-semibold text-[#13223f]">{t("inventory.page.locationOverview")}</h2><p className="mt-0.5 text-[11px] text-ink-muted">{t("inventory.page.locationOverviewHelp")}</p>
                 <div className="mt-2 grid grid-cols-[minmax(0,110px)_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[132px_1fr]">
                   <div
                     className="h-[128px]"
@@ -1029,24 +1044,24 @@ export default function InventoryPage() {
                       </ResponsiveContainer>
                     </div>
                   </div>
-                  <div><div className="flex items-center gap-2 text-[11px]"><span className="h-2 w-2 rounded-full bg-[var(--brand)]" /><span className="font-semibold text-[#243653]">{t("inventory.page.mainStore")}</span></div><p className="ml-4 mt-1 text-[11px] text-[#718096]">{t("inventory.page.allTrackedStock")}</p></div>
+                  <div><div className="flex items-center gap-2 text-[11px]"><span className="h-2 w-2 rounded-full bg-[var(--brand)]" /><span className="font-semibold text-[#243653]">{t("inventory.page.mainStore")}</span></div><p className="ml-4 mt-1 text-[11px] text-ink-muted">{t("inventory.page.allTrackedStock")}</p></div>
                 </div>
-                <div className="flex items-center justify-between border-t border-[#edf1f6] pt-3 text-[11px]"><span className="text-[#718096]">{t("inventory.page.totalValue")}</span><span className="font-bold text-[#13223f]">{fmtMoney(stockStats.stockValue)}</span></div>
+                <div className="flex items-center justify-between border-t border-[#edf1f6] pt-3 text-[11px]"><span className="text-ink-muted">{t("inventory.page.totalValue")}</span><span className="font-bold text-[#13223f]">{fmtMoney(stockStats.stockValue)}</span></div>
               </section>
 
               <section className="min-w-0 rounded-[12px] border border-[#e2e8f1] bg-white p-4 shadow-[0_5px_18px_rgba(30,55,90,0.045)]">
-                <div className="flex items-start justify-between"><div><h2 className="text-[14px] font-semibold text-[#13223f]">{t("inventory.page.lowStockAlerts")}</h2><p className="mt-0.5 text-[11px] text-[#718096]">{t("inventory.page.lowStockAlertsHelp")}</p></div><button type="button" onClick={() => setStockFilter("low")} className="tap-target text-[11px] font-semibold text-[var(--brand)]">{t("inventory.page.viewAll")}</button></div>
+                <div className="flex items-start justify-between"><div><h2 className="text-[14px] font-semibold text-[#13223f]">{t("inventory.page.lowStockAlerts")}</h2><p className="mt-0.5 text-[11px] text-ink-muted">{t("inventory.page.lowStockAlertsHelp")}</p></div><button type="button" onClick={() => setStockFilter("low")} className="tap-target text-[11px] font-semibold text-[var(--brand)]">{t("inventory.page.viewAll")}</button></div>
                 <div className="mt-2 divide-y divide-[#edf1f6]">
-                  {lowStockRows.length === 0 ? <p className="py-7 text-center text-xs text-[#718096]">{t("inventory.page.healthyStock")}</p> : lowStockRows.slice(0, 3).map((item) => {
+                  {lowStockRows.length === 0 ? <p className="py-7 text-center text-xs text-ink-muted">{t("inventory.page.healthyStock")}</p> : lowStockRows.slice(0, 3).map((item) => {
                     const unit = inventoryUnitLabel(item);
-                    return <div key={item.id} className="flex items-center gap-2.5 py-2.5"><InventoryProductAvatar item={item} compact /><div className="min-w-0 flex-1"><p className="truncate text-[11px] font-semibold text-[#243653]">{item.name}</p><p className="mt-0.5 text-[10px] text-[#ff304f]">{t("inventory.page.quantityLeft", { quantity: inventoryDisplayQuantity(item), unit })}</p></div><Button variant="outline" size="sm" className="h-7 rounded-[7px] border-[#ffd7a6] bg-[#fff9ef] px-2.5 text-[10px] font-semibold text-[#f08a00]" onClick={() => openMovement("purchase", item)}>{t("inventory.page.reorder")}</Button></div>;
+                    return <div key={item.id} className="flex items-center gap-2.5 py-2.5"><InventoryProductAvatar item={item} compact /><div className="min-w-0 flex-1"><p className="truncate text-[11px] font-semibold text-[#243653]">{item.name}</p><p className="mt-0.5 text-[10px] text-danger-ink">{t("inventory.page.quantityLeft", { quantity: inventoryDisplayQuantity(item), unit })}</p></div><Button variant="outline" size="sm" className="h-7 rounded-[7px] border-[#ffd7a6] bg-[#fff9ef] px-2.5 text-[10px] font-semibold text-warning-ink" onClick={() => openMovement("purchase", item)}>{t("inventory.page.reorder")}</Button></div>;
                   })}
                 </div>
               </section>
 
               <section className="min-w-0 rounded-[12px] border border-[#e2e8f1] bg-white p-4 shadow-[0_5px_18px_rgba(30,55,90,0.045)] md:col-span-2 xl:col-span-1">
-                <div className="flex items-start justify-between"><div><h2 className="text-[14px] font-semibold text-[#13223f]">{t("inventory.page.recentUpdates")}</h2><p className="mt-0.5 text-[11px] text-[#718096]">{t("inventory.page.recentUpdatesHelp")}</p></div><button type="button" onClick={() => setActiveTab("movements")} className="tap-target text-[11px] font-semibold text-[var(--brand)]">{t("inventory.page.viewAll")}</button></div>
-                <div className="mt-2 divide-y divide-[#edf1f6]">{recentMovements.length === 0 ? <p className="py-7 text-center text-xs text-[#718096]">{t("inventory.page.noUpdates")}</p> : recentMovements.map((entry) => <RecentMovementRow key={entry.id} entry={entry} />)}</div>
+                <div className="flex items-start justify-between"><div><h2 className="text-[14px] font-semibold text-[#13223f]">{t("inventory.page.recentUpdates")}</h2><p className="mt-0.5 text-[11px] text-ink-muted">{t("inventory.page.recentUpdatesHelp")}</p></div><button type="button" onClick={() => setActiveTab("movements")} className="tap-target text-[11px] font-semibold text-[var(--brand)]">{t("inventory.page.viewAll")}</button></div>
+                <div className="mt-2 divide-y divide-[#edf1f6]">{recentMovements.length === 0 ? <p className="py-7 text-center text-xs text-ink-muted">{t("inventory.page.noUpdates")}</p> : recentMovements.map((entry) => <RecentMovementRow key={entry.id} entry={entry} />)}</div>
               </section>
             </aside>
           </div>
@@ -1061,7 +1076,7 @@ export default function InventoryPage() {
           <section data-inventory-trace className="overflow-hidden rounded-[18px] border border-[#dfe7f2] bg-white shadow-[0_14px_40px_rgba(23,43,77,0.07)]">
             <div className="border-b border-[#e8edf5] bg-[linear-gradient(135deg,#f8fbff_0%,#f7f4ff_100%)] px-4 py-4 sm:px-5">
               <p className="text-[13px] font-black text-[#152542]">{t("inventory.page.movementTrace")}</p>
-              <p className="mt-1 text-[11px] leading-4 text-[#687995]">{t("inventory.page.movementTraceHelp")}</p>
+              <p className="mt-1 text-[11px] leading-4 text-ink-muted">{t("inventory.page.movementTraceHelp")}</p>
             </div>
             {movementRows.length === 0 ? <p className="px-4 py-12 text-center text-sm text-muted-foreground">{t("inventory.page.noMovements")}</p> : (
               <div className="divide-y divide-[#e9eef5] md:hidden">
@@ -1164,32 +1179,32 @@ export default function InventoryPage() {
           <DialogHeader><DialogTitle>{t("inventory.page.movementEntryTitle", { movement: movementLabel(form.movementType, t) })}</DialogTitle></DialogHeader>
           <div className="space-y-4 mt-2">
             <div className="grid md:grid-cols-2 gap-3">
-              <div><Label>{t("inventory.page.movementType")}</Label><Select value={form.movementType} onValueChange={(value) => setForm((current) => ({ ...current, movementType: value as MovementType }))}><SelectTrigger aria-label={t("inventory.page.movementType")} className="mt-1"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="purchase">{t("inventory.page.purchase")}</SelectItem><SelectItem value="sale">{t("inventory.page.manualSale")}</SelectItem><SelectItem value="damage">{t("inventory.page.damage")}</SelectItem><SelectItem value="correction">{t("inventory.page.correction")}</SelectItem></SelectContent></Select></div>
-              <div><Label>{t("inventory.page.productRequired")}</Label><Select value={form.productId} onValueChange={(value) => { const product = (products.data ?? []).find((row: Product) => row.id === value); setForm((current) => ({ ...current, productId: value, unit: product ? inventoryMovementUnit(product) : current.unit, costPrice: String(product?.averageCostPrice ?? product?.costPrice ?? product?.costPerRateUnit ?? current.costPrice), minPrice: String(product?.minimumSellingPrice ?? product?.minPricePerRateUnit ?? current.minPrice), sellingPrice: String(product?.sellingPrice ?? product?.defaultPricePerRateUnit ?? current.sellingPrice) })); }}><SelectTrigger aria-label={t("inventory.page.productRequired")} className="mt-1"><SelectValue placeholder={t("inventory.page.selectProduct")} /></SelectTrigger><SelectContent>{(products.data ?? []).map((product: Product) => <SelectItem key={product.id} value={product.id}>{product.name}</SelectItem>)}</SelectContent></Select></div>
+              <Field><Label>{t("inventory.page.movementType")}</Label><Select value={form.movementType} onValueChange={(value) => setForm((current) => ({ ...current, movementType: value as MovementType }))}><SelectTrigger className="mt-1"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="purchase">{t("inventory.page.purchase")}</SelectItem><SelectItem value="sale">{t("inventory.page.manualSale")}</SelectItem><SelectItem value="damage">{t("inventory.page.damage")}</SelectItem><SelectItem value="correction">{t("inventory.page.correction")}</SelectItem></SelectContent></Select></Field>
+              <Field><Label>{t("inventory.page.productRequired")}</Label><Select value={form.productId} onValueChange={(value) => { const product = (products.data ?? []).find((row: Product) => row.id === value); setForm((current) => ({ ...current, productId: value, unit: product ? inventoryMovementUnit(product) : current.unit, costPrice: String(product?.averageCostPrice ?? product?.costPrice ?? product?.costPerRateUnit ?? current.costPrice), minPrice: String(product?.minimumSellingPrice ?? product?.minPricePerRateUnit ?? current.minPrice), sellingPrice: String(product?.sellingPrice ?? product?.defaultPricePerRateUnit ?? current.sellingPrice) })); }}><SelectTrigger className="mt-1"><SelectValue placeholder={t("inventory.page.selectProduct")} /></SelectTrigger><SelectContent>{(products.data ?? []).map((product: Product) => <SelectItem key={product.id} value={product.id}>{product.name}</SelectItem>)}</SelectContent></Select></Field>
             </div>
             <div className="grid md:grid-cols-3 gap-3">
-              <div><Label>{form.movementType === "correction" ? t("inventory.page.newStockDelta") : t("inventory.col.quantity")}</Label><Input type="number" step="0.01" className="mt-1" value={form.quantity} onChange={(event) => setForm((current) => ({ ...current, quantity: event.target.value }))} />{form.movementType === "correction" ? <p className="mt-1 text-xs text-muted-foreground">{t("inventory.page.correctionDeltaHelp")}</p> : null}</div>
-              <div><Label>{t("inventory.col.unit")}</Label><Select value={form.unit} onValueChange={(value) => setForm((current) => ({ ...current, unit: value }))}><SelectTrigger aria-label={t("inventory.col.unit")} className="mt-1"><SelectValue /></SelectTrigger><SelectContent>{movementUnitOptions.map((unit) => <SelectItem key={unit.value} value={unit.value}>{unit.label}</SelectItem>)}</SelectContent></Select>{unitMismatchWarning ? <p className="mt-1 text-xs text-orange-700">{unitMismatchWarning}</p> : null}</div>
-              <div><Label>{t("inventory.page.totalBillAmount")}</Label><Input type="number" step="0.01" className="mt-1" value={form.billAmount} onChange={(event) => setForm((current) => ({ ...current, billAmount: event.target.value }))} disabled={form.movementType !== "purchase"} /></div>
+              <Field><Label>{form.movementType === "correction" ? t("inventory.page.newStockDelta") : t("inventory.col.quantity")}</Label><Input type="number" step="0.01" className="mt-1" value={form.quantity} onChange={(event) => setForm((current) => ({ ...current, quantity: event.target.value }))} />{form.movementType === "correction" ? <p className="mt-1 text-xs text-muted-foreground">{t("inventory.page.correctionDeltaHelp")}</p> : null}</Field>
+              <Field><Label>{t("inventory.col.unit")}</Label><Select value={form.unit} onValueChange={(value) => setForm((current) => ({ ...current, unit: value }))}><SelectTrigger className="mt-1"><SelectValue /></SelectTrigger><SelectContent>{movementUnitOptions.map((unit) => <SelectItem key={unit.value} value={unit.value}>{unit.label}</SelectItem>)}</SelectContent></Select>{unitMismatchWarning ? <p className="mt-1 text-xs text-orange-700">{unitMismatchWarning}</p> : null}</Field>
+              <Field><Label>{t("inventory.page.totalBillAmount")}</Label><Input type="number" step="0.01" className="mt-1" value={form.billAmount} onChange={(event) => setForm((current) => ({ ...current, billAmount: event.target.value }))} disabled={form.movementType !== "purchase"} /></Field>
             </div>
             {form.movementType === "purchase" ? (
               <div className="grid md:grid-cols-2 gap-3">
-                <div><Label>{t("inventory.movement.supplier")}</Label><Select value={form.supplierId} onValueChange={(value) => setForm((current) => ({ ...current, supplierId: value }))}><SelectTrigger aria-label={t("inventory.movement.supplier")} className="mt-1"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">{t("inventory.page.noSupplier")}</SelectItem>{(suppliers.data ?? []).map((supplier: Supplier) => <SelectItem key={supplier.id} value={supplier.id}>{supplier.name}</SelectItem>)}</SelectContent></Select></div>
-                <div><Label>{t("inventory.page.supplierNameIfUnsaved")}</Label><Input className="mt-1" value={form.supplierName} onChange={(event) => setForm((current) => ({ ...current, supplierName: event.target.value }))} /></div>
+                <Field><Label>{t("inventory.movement.supplier")}</Label><Select value={form.supplierId} onValueChange={(value) => setForm((current) => ({ ...current, supplierId: value }))}><SelectTrigger className="mt-1"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">{t("inventory.page.noSupplier")}</SelectItem>{(suppliers.data ?? []).map((supplier: Supplier) => <SelectItem key={supplier.id} value={supplier.id}>{supplier.name}</SelectItem>)}</SelectContent></Select></Field>
+                <Field><Label>{t("inventory.page.supplierNameIfUnsaved")}</Label><Input className="mt-1" value={form.supplierName} onChange={(event) => setForm((current) => ({ ...current, supplierName: event.target.value }))} /></Field>
               </div>
             ) : null}
             {form.movementType === "purchase" ? (
               <div className="rounded-xl border bg-muted/40 p-3 space-y-3">
                 <div className="flex items-center gap-2"><Wallet size={16} /><p className="font-medium text-sm">{t("inventory.page.supplierPaymentTracking")}</p></div>
                 <div className="grid md:grid-cols-3 gap-3">
-                  <div><Label>{t("inventory.page.supplierBillNo")}</Label><Input className="mt-1" value={form.supplierBillNo} onChange={(event) => setForm((current) => ({ ...current, supplierBillNo: event.target.value }))} placeholder={t("restaurant.addons.optional")} /></div>
-                  <div><Label>{t("inventory.page.paymentStatus")}</Label><Select value={form.purchasePaymentStatus} onValueChange={(value) => setForm((current) => ({ ...current, purchasePaymentStatus: value as MovementForm["purchasePaymentStatus"], purchasePaidAmount: value === "paid" ? String(purchaseBillAmount || "") : value === "due" ? "0" : current.purchasePaidAmount }))}><SelectTrigger aria-label={t("inventory.page.paymentStatus")} className="mt-1"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="paid">{t("inventory.page.paid")}</SelectItem><SelectItem value="partial">{t("inventory.page.partial")}</SelectItem><SelectItem value="due">{t("inventory.page.due")}</SelectItem></SelectContent></Select></div>
-                  <div><Label>{t("inventory.page.paymentMode")}</Label><Select value={form.purchasePaymentMode} onValueChange={(value) => setForm((current) => ({ ...current, purchasePaymentMode: value as MovementForm["purchasePaymentMode"] }))} disabled={form.purchasePaymentStatus === "due"}><SelectTrigger aria-label={t("inventory.page.paymentMode")} className="mt-1"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="cash">{t("inventory.page.cash")}</SelectItem><SelectItem value="upi">{t("inventory.page.upiBank")}</SelectItem></SelectContent></Select></div>
+                  <Field><Label>{t("inventory.page.supplierBillNo")}</Label><Input className="mt-1" value={form.supplierBillNo} onChange={(event) => setForm((current) => ({ ...current, supplierBillNo: event.target.value }))} placeholder={t("restaurant.addons.optional")} /></Field>
+                  <Field><Label>{t("inventory.page.paymentStatus")}</Label><Select value={form.purchasePaymentStatus} onValueChange={(value) => setForm((current) => ({ ...current, purchasePaymentStatus: value as MovementForm["purchasePaymentStatus"], purchasePaidAmount: value === "paid" ? String(purchaseBillAmount || "") : value === "due" ? "0" : current.purchasePaidAmount }))}><SelectTrigger className="mt-1"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="paid">{t("inventory.page.paid")}</SelectItem><SelectItem value="partial">{t("inventory.page.partial")}</SelectItem><SelectItem value="due">{t("inventory.page.due")}</SelectItem></SelectContent></Select></Field>
+                  <Field><Label>{t("inventory.page.paymentMode")}</Label><Select value={form.purchasePaymentMode} onValueChange={(value) => setForm((current) => ({ ...current, purchasePaymentMode: value as MovementForm["purchasePaymentMode"] }))} disabled={form.purchasePaymentStatus === "due"}><SelectTrigger className="mt-1"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="cash">{t("inventory.page.cash")}</SelectItem><SelectItem value="upi">{t("inventory.page.upiBank")}</SelectItem></SelectContent></Select></Field>
                 </div>
                 <div className="grid md:grid-cols-3 gap-3">
-                  <div><Label>{t("inventory.page.paidAmount")}</Label><Input type="number" step="0.01" className="mt-1" value={form.purchasePaymentStatus === "paid" ? String(purchaseBillAmount || "") : form.purchasePaidAmount} onChange={(event) => setForm((current) => ({ ...current, purchasePaidAmount: event.target.value, purchasePaymentStatus: current.purchasePaymentStatus === "paid" ? "partial" : current.purchasePaymentStatus }))} disabled={form.purchasePaymentStatus !== "partial"} /></div>
-                  <div><Label>{t("inventory.page.dueAmount")}</Label><Input className="mt-1" value={fmtMoney(purchaseDueAmount)} readOnly /></div>
-                  <div><Label>{t("inventory.page.dueDate")}</Label><Input type="date" className="mt-1" value={form.purchaseDueDate} onChange={(event) => setForm((current) => ({ ...current, purchaseDueDate: event.target.value }))} disabled={purchaseDueAmount <= 0} /></div>
+                  <Field><Label>{t("inventory.page.paidAmount")}</Label><Input type="number" step="0.01" className="mt-1" value={form.purchasePaymentStatus === "paid" ? String(purchaseBillAmount || "") : form.purchasePaidAmount} onChange={(event) => setForm((current) => ({ ...current, purchasePaidAmount: event.target.value, purchasePaymentStatus: current.purchasePaymentStatus === "paid" ? "partial" : current.purchasePaymentStatus }))} disabled={form.purchasePaymentStatus !== "partial"} /></Field>
+                  <Field><Label>{t("inventory.page.dueAmount")}</Label><Input className="mt-1" value={fmtMoney(purchaseDueAmount)} readOnly /></Field>
+                  <Field><Label>{t("inventory.page.dueDate")}</Label><Input type="date" className="mt-1" value={form.purchaseDueDate} onChange={(event) => setForm((current) => ({ ...current, purchaseDueDate: event.target.value }))} disabled={purchaseDueAmount <= 0} /></Field>
                 </div>
                 <p className="text-xs text-muted-foreground">{t("inventory.page.purchaseBillHelp")}</p>
               </div>
@@ -1198,10 +1213,10 @@ export default function InventoryPage() {
               <div className="rounded-xl border border-dashed border-[#cddcf0] bg-[#f7fbff] p-3 space-y-3">
                 <p className="text-xs font-bold text-[#41527a]">{t("inventory.page.batchSectionTitle")}</p>
                 <div className="grid gap-3 md:grid-cols-2">
-                  <div><Label>{t("purchases.batch.number")}</Label><Input className="mt-1" value={form.batchNumber} placeholder={t("purchases.batch.numberPlaceholder")} onChange={(event) => setForm((current) => ({ ...current, batchNumber: event.target.value }))} /></div>
-                  <div><Label>{t("purchases.batch.expiry")}</Label><Input type="date" className="mt-1" value={form.expiresOn} onChange={(event) => setForm((current) => ({ ...current, expiresOn: event.target.value }))} /></div>
-                  <div><Label>{t("purchases.batch.manufactured")}</Label><Input type="date" className="mt-1" value={form.manufacturedOn} onChange={(event) => setForm((current) => ({ ...current, manufacturedOn: event.target.value }))} /></div>
-                  <div><Label>{t("purchases.batch.mrp")}</Label><Input type="number" min="0" step="0.01" className="mt-1" value={form.batchMrp} placeholder={t("purchases.batch.mrpPlaceholder")} onChange={(event) => setForm((current) => ({ ...current, batchMrp: event.target.value }))} /></div>
+                  <Field><Label>{t("purchases.batch.number")}</Label><Input className="mt-1" value={form.batchNumber} placeholder={t("purchases.batch.numberPlaceholder")} onChange={(event) => setForm((current) => ({ ...current, batchNumber: event.target.value }))} /></Field>
+                  <Field><Label>{t("purchases.batch.expiry")}</Label><Input type="date" className="mt-1" value={form.expiresOn} onChange={(event) => setForm((current) => ({ ...current, expiresOn: event.target.value }))} /></Field>
+                  <Field><Label>{t("purchases.batch.manufactured")}</Label><Input type="date" className="mt-1" value={form.manufacturedOn} onChange={(event) => setForm((current) => ({ ...current, manufacturedOn: event.target.value }))} /></Field>
+                  <Field><Label>{t("purchases.batch.mrp")}</Label><Input type="number" min="0" step="0.01" className="mt-1" value={form.batchMrp} placeholder={t("purchases.batch.mrpPlaceholder")} onChange={(event) => setForm((current) => ({ ...current, batchMrp: event.target.value }))} /></Field>
                 </div>
                 <p className="text-xs text-muted-foreground">{t("inventory.page.batchSectionHelp")}</p>
               </div>
@@ -1215,15 +1230,15 @@ export default function InventoryPage() {
                   <div><p className="text-xs text-muted-foreground">{t("inventory.page.newAvgAfterSave")}</p><p className="font-bold text-primary">{fmtMoney(projectedAverageCost || 0)}</p></div>
                 </div>
                 <div className="grid md:grid-cols-3 gap-3">
-                  <div><Label>{t("inventory.page.costPricePerUnit")}</Label><Input type="number" step="0.01" value={form.costPrice} onChange={(event) => setForm((current) => ({ ...current, costPrice: event.target.value }))} placeholder={t("inventory.page.autoFromBill")} /></div>
-                  <div><Label>{t("inventory.page.minMargin")}</Label><Input type="number" step="0.01" value={form.minMarginPercent} onChange={(event) => setForm((current) => ({ ...current, minMarginPercent: event.target.value }))} placeholder="e.g. 5" /><p className="mt-1 text-xs text-muted-foreground">{t("inventory.page.suggestion", { value: fmtMoney(minMarginSuggestion || 0) })}</p></div>
-                  <div><Label>{t("inventory.page.sellingMargin")}</Label><Input type="number" step="0.01" value={form.sellingMarginPercent} onChange={(event) => setForm((current) => ({ ...current, sellingMarginPercent: event.target.value }))} placeholder="e.g. 12" /><p className="mt-1 text-xs text-muted-foreground">{t("inventory.page.suggestion", { value: fmtMoney(sellingMarginSuggestion || 0) })}</p></div>
+                  <Field><Label>{t("inventory.page.costPricePerUnit")}</Label><Input type="number" step="0.01" value={form.costPrice} onChange={(event) => setForm((current) => ({ ...current, costPrice: event.target.value }))} placeholder={t("inventory.page.autoFromBill")} /></Field>
+                  <Field><Label>{t("inventory.page.minMargin")}</Label><Input type="number" step="0.01" value={form.minMarginPercent} onChange={(event) => setForm((current) => ({ ...current, minMarginPercent: event.target.value }))} placeholder="e.g. 5" /><p className="mt-1 text-xs text-muted-foreground">{t("inventory.page.suggestion", { value: fmtMoney(minMarginSuggestion || 0) })}</p></Field>
+                  <Field><Label>{t("inventory.page.sellingMargin")}</Label><Input type="number" step="0.01" value={form.sellingMarginPercent} onChange={(event) => setForm((current) => ({ ...current, sellingMarginPercent: event.target.value }))} placeholder="e.g. 12" /><p className="mt-1 text-xs text-muted-foreground">{t("inventory.page.suggestion", { value: fmtMoney(sellingMarginSuggestion || 0) })}</p></Field>
                 </div>
-                <div className="grid md:grid-cols-[1fr_1fr_auto] gap-3"><div><Label>{t("inventory.page.minPrice")}</Label><Input type="number" step="0.01" value={form.minPrice} onChange={(event) => setForm((current) => ({ ...current, minPrice: event.target.value }))} /></div><div><Label>{t("inventory.page.sellingPrice")}</Label><Input type="number" step="0.01" value={form.sellingPrice} onChange={(event) => setForm((current) => ({ ...current, sellingPrice: event.target.value }))} /></div><Button type="button" variant="outline" className="self-end" onClick={applyMarginPrices}>{t("inventory.page.applyMargin")}</Button></div>
+                <div className="grid md:grid-cols-[1fr_1fr_auto] gap-3"><Field><Label>{t("inventory.page.minPrice")}</Label><Input type="number" step="0.01" value={form.minPrice} onChange={(event) => setForm((current) => ({ ...current, minPrice: event.target.value }))} /></Field><Field><Label>{t("inventory.page.sellingPrice")}</Label><Input type="number" step="0.01" value={form.sellingPrice} onChange={(event) => setForm((current) => ({ ...current, sellingPrice: event.target.value }))} /></Field><Button type="button" variant="outline" className="self-end" onClick={applyMarginPrices}>{t("inventory.page.applyMargin")}</Button></div>
               </div>
             ) : null}
             {form.movementType === "correction" || form.movementType === "damage" ? <div className="rounded-lg border border-orange-200 bg-orange-50 p-3 text-sm text-orange-900 flex gap-2"><ShieldAlert size={16} /> {t("inventory.page.pinRequiredNote", { movement: form.movementType === "damage" ? t("inventory.page.damageWriteOff") : t("inventory.page.correction") })}</div> : null}
-            <div><Label>{t("inventory.page.reasonNote")}</Label><Input className="mt-1" value={form.reason} onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))} placeholder={t("inventory.page.correctionReason")} />{form.movementType === "correction" || form.movementType === "damage" ? <p className="mt-1 text-xs text-orange-700">{t("inventory.page.ownerPinAfterSave")}</p> : null}</div>
+            <Field><Label>{t("inventory.page.reasonNote")}</Label><Input className="mt-1" value={form.reason} onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))} placeholder={t("inventory.page.correctionReason")} />{form.movementType === "correction" || form.movementType === "damage" ? <p className="mt-1 text-xs text-orange-700">{t("inventory.page.ownerPinAfterSave")}</p> : null}</Field>
             <div className="sticky bottom-0 z-10 -mx-4 flex gap-3 border-t bg-background/95 px-4 py-3 pt-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
               <Button variant="outline" className="flex-1" onClick={() => setDialogOpen(false)}>{t("inventory.cancel")}</Button>
               <Button className="flex-1" onClick={handleSubmit} disabled={isSaving}>{isSaving ? <Loader2 size={14} className="animate-spin" /> : t("customers.detail.saveLocally")}</Button>
@@ -1253,10 +1268,10 @@ type InventoryTone = "blue" | "violet" | "amber" | "rose" | "green" | "orange";
 const INVENTORY_TONES: Record<InventoryTone, string> = {
   blue: "border-[var(--brand-border)] bg-[#eaf2ff] text-[var(--brand)]",
   violet: "border-[#ddd3ff] bg-[#f0ebff] text-[#7047eb]",
-  amber: "border-[#ffdca8] bg-[#fff2df] text-[#f08a00]",
-  rose: "border-[#ffcfd7] bg-[#ffecef] text-[#ff304f]",
-  green: "border-[#c8f1d5] bg-[#e7faee] text-[#11a84b]",
-  orange: "border-[#ffd7ae] bg-[#fff3e7] text-[#ff7a00]",
+  amber: "border-[#ffdca8] bg-[#fff2df] text-warning-ink",
+  rose: "border-[#ffcfd7] bg-[#ffecef] text-danger-ink",
+  green: "border-[#c8f1d5] bg-[#e7faee] text-success-ink",
+  orange: "border-[#ffd7ae] bg-[#fff3e7] text-warning-ink",
 };
 
 /**
@@ -1282,11 +1297,11 @@ function InventoryMetricCard({ label, value, detail, tone, icon }: { label: stri
   return (
     <div className="min-h-[108px] rounded-[12px] border border-[#e2e8f1] bg-white p-4 shadow-[0_5px_18px_rgba(30,55,90,0.045)]">
       <div className="flex items-start justify-between gap-3">
-        <p className="min-w-0 text-[11px] font-medium text-[#6d7c98]">{label}</p>
+        <p className="min-w-0 text-[11px] font-medium text-ink-muted">{label}</p>
         <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border ${INVENTORY_TONES[tone]}`}>{icon}</span>
       </div>
       <p className="mt-2 break-words text-[21px] font-bold leading-none tabular-nums text-[#13223f]">{value}</p>
-      <p className={`mt-3 text-[10px] font-medium ${tone === "green" ? "text-[#15803d]" : "text-[#718096]"}`}>{detail}</p>
+      <p className={`mt-3 text-[10px] font-medium ${tone === "green" ? "text-[#15803d]" : "text-ink-muted"}`}>{detail}</p>
     </div>
   );
 }
@@ -1295,7 +1310,7 @@ function InventoryActionCard({ label, detail, tone, icon, onClick }: { label: st
   return (
     <button type="button" onClick={onClick} className="group flex min-h-[82px] w-full items-center gap-3 rounded-[16px] border border-[#e2e8f1] bg-white px-3.5 text-left shadow-[0_4px_14px_rgba(30,55,90,0.04)] transition-all hover:-translate-y-0.5 hover:border-[#cbd8e8] hover:shadow-[0_8px_20px_rgba(30,55,90,0.07)]">
       <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border ${INVENTORY_TONES[tone]}`}>{icon}</span>
-      <span className="min-w-0"><span className="block text-[13px] font-bold leading-4 text-[#13223f]">{label}</span><span className="mt-1 block text-[11px] leading-4 text-[#6d7c98]">{detail}</span></span>
+      <span className="min-w-0"><span className="block text-[13px] font-bold leading-4 text-[#13223f]">{label}</span><span className="mt-1 block text-[11px] leading-4 text-ink-muted">{detail}</span></span>
     </button>
   );
 }
@@ -1321,10 +1336,10 @@ function InventoryProductAvatar({ item, compact = false }: { item: InventoryItem
   );
 }
 
-function InventoryStatusBadge({ status }: { status: "in" | "low" | "out" }) {
+function InventoryStatusBadge({ status }: { status: "in" | "low" | "out" | "short" }) {
   const { t } = useAppLanguage();
-  const style = status === "in" ? "border-[#c7ecd4] bg-[#eaf9ef] text-[#169447]" : status === "low" ? "border-[#ffddb1] bg-[#fff5e8] text-[#ed8a00]" : "border-[#ffcdd4] bg-[#fff0f2] text-[#f2384f]";
-  return <span className={`inline-flex rounded-[6px] border px-2 py-1 text-[10px] font-semibold ${style}`}>{status === "in" ? t("inventory.stock.inStock") : status === "low" ? t("inventory.stock.lowStock") : t("inventory.stock.outOfStock")}</span>;
+  const style = status === "in" ? "border-[#c7ecd4] bg-[#eaf9ef] text-success-ink" : status === "low" ? "border-[#ffddb1] bg-[#fff5e8] text-warning-ink" : "border-[#ffcdd4] bg-[#fff0f2] text-danger-ink";
+  return <span className={`inline-flex rounded-[6px] border px-2 py-1 text-[10px] font-semibold ${style}`}>{status === "short" ? t("inventory.stock.short") : status === "in" ? t("inventory.stock.inStock") : status === "low" ? t("inventory.stock.lowStock") : t("inventory.stock.outOfStock")}</span>;
 }
 
 function InventoryPagination({ page, pages, total, onChange }: { page: number; pages: number; total: number; onChange: (page: number) => void }) {
@@ -1334,13 +1349,13 @@ function InventoryPagination({ page, pages, total, onChange }: { page: number; p
   const visible = Array.from({ length: Math.min(pages, 3) }, (_, index) => Math.min(Math.max(1, page - 1) + index, pages)).filter((value, index, rows) => rows.indexOf(value) === index);
   return (
     <div className="flex flex-col items-center justify-between gap-3 border-t border-[#e8edf4] px-4 py-3 sm:flex-row">
-      <p className="text-[10px] text-[#718096]">{t("inventory.page.showingRange", { first, last, total: total.toLocaleString("en-IN") })}</p>
+      <p className="text-[10px] text-ink-muted">{t("inventory.page.showingRange", { first, last, total: total.toLocaleString("en-IN") })}</p>
       {/* Real 44px boxes rather than `.tap-target` overlays: these buttons sit
           4px apart, and at that spacing each overlay would reach across into its
           neighbour's visible box and take the tap. Density comes back for a
           mouse via `lg:mouse:`. */}
       <div className="flex items-center gap-1.5 lg:mouse:gap-1"><button type="button" aria-label={t("products.previousPage")} disabled={page === 1} onClick={() => onChange(page - 1)} className="grid h-11 w-11 place-items-center rounded-[7px] border border-[#dfe6ef] text-[#52627d] disabled:opacity-35 lg:mouse:h-8 lg:mouse:w-8"><ChevronLeft size={14} /></button>{visible.map((number) => <button type="button" key={number} aria-label={t("inventory.page.pageNumber", { number })} aria-current={number === page ? "page" : undefined} onClick={() => onChange(number)} className={`grid h-11 min-w-11 place-items-center rounded-[7px] px-2 text-[11px] font-semibold lg:mouse:h-8 lg:mouse:min-w-8 ${number === page ? "bg-[var(--brand)] text-white" : "border border-[#dfe6ef] text-[#52627d]"}`}>{number}</button>)}<button type="button" aria-label={t("products.nextPage")} disabled={page === pages} onClick={() => onChange(page + 1)} className="grid h-11 w-11 place-items-center rounded-[7px] border border-[#dfe6ef] text-[#52627d] disabled:opacity-35 lg:mouse:h-8 lg:mouse:w-8"><ChevronRight size={14} /></button></div>
-      <p className="text-[10px] text-[#718096]">{t("inventory.page.rowsPerPage", { count: STOCK_ROWS_PER_PAGE })}</p>
+      <p className="text-[10px] text-ink-muted">{t("inventory.page.rowsPerPage", { count: STOCK_ROWS_PER_PAGE })}</p>
     </div>
   );
 }
@@ -1399,7 +1414,7 @@ function RecentMovementRow({ entry }: { entry: MovementEntry }) {
   return (
     <div className="flex items-center gap-2.5 py-2.5">
       <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border ${INVENTORY_TONES[tone]}`}>{icon}</span>
-      <div className="min-w-0 flex-1"><p className="truncate text-[11px] font-semibold text-[#243653]">{movementLabel(type, t)}</p><p className="truncate text-[10px] text-[#718096]">{entry.productName ?? t("inventory.page.inventoryItem")} · {movementActor(entry, t)} · {format(safeDate(entry.createdAt ?? entry.created_at), "d MMM, h:mm a")}</p></div>
+      <div className="min-w-0 flex-1"><p className="truncate text-[11px] font-semibold text-[#243653]">{movementLabel(type, t)}</p><p className="truncate text-[10px] text-ink-muted">{entry.productName ?? t("inventory.page.inventoryItem")} · {movementActor(entry, t)} · {format(safeDate(entry.createdAt ?? entry.created_at), "d MMM, h:mm a")}</p></div>
       <span className={`text-[11px] font-semibold ${positive ? "text-[#15803d]" : "text-[#be123c]"}`}>{positive ? "+" : ""}{quantity} {entry.unit ?? ""}</span>
     </div>
   );

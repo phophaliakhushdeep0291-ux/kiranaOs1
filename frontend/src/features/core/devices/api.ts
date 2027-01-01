@@ -1,7 +1,7 @@
 import { apiRequest } from "@/lib/api/http";
 import { getOfflineScope } from "@/lib/offline/context";
 import { describeCurrentDevice } from "@/lib/device-identity";
-import type { OfflineLicenseToken } from "@/features/core/devices/license";
+import { licenseMatchesScope, parseOfflineLicenseToken, type OfflineLicenseToken } from "@/features/core/devices/license";
 import type { DeviceHealthPayload } from "@/lib/device-health/collectDeviceHealth";
 
 export interface DeviceDto {
@@ -112,8 +112,14 @@ export function listActiveDevices(currentDeviceId = getOfflineScope().device_id)
   );
 }
 
-export function activateDevice(deviceName: string, deviceId = getOfflineScope().device_id) {
-  return apiRequest<{ device: DeviceDto; license?: OfflineLicenseToken }>("/devices/activate", {
+type ActivationResponse = (DeviceDto | { device: DeviceDto }) & {
+  license?: OfflineLicenseDto | null;
+};
+
+export async function activateDevice(deviceName: string, deviceId = getOfflineScope().device_id):
+  Promise<{ device: DeviceDto; license?: OfflineLicenseToken }> {
+  const scope = getOfflineScope();
+  const response = await apiRequest<ActivationResponse>("/devices/activate", {
     method: "POST",
     body: JSON.stringify({
       deviceId,
@@ -121,6 +127,23 @@ export function activateDevice(deviceName: string, deviceId = getOfflineScope().
       platform: platformName(),
     }),
   });
+  // The API returns the device fields alongside the licence. Older callers
+  // expect a nested device and a normalized offline token.
+  const device = "device" in response ? response.device : response;
+  const active = getOfflineScope();
+  if ((device.deviceId ?? device.device_id) !== deviceId || active.device_id !== deviceId ||
+      active.tenant_id !== scope.tenant_id || active.store_id !== scope.store_id) {
+    throw new Error("The active shop or device changed during activation.");
+  }
+  const raw = response.license;
+  if (!raw) return { device };
+  if ((raw.shopId != null && raw.shopId !== scope.tenant_id) ||
+      (raw.deviceId != null && raw.deviceId !== deviceId)) {
+    throw new Error("The licence belongs to another shop or device.");
+  }
+  const license = parseOfflineLicenseToken(raw);
+  if (license && !licenseMatchesScope(license, scope)) throw new Error("The licence belongs to another shop.");
+  return { device, license: license ?? undefined };
 }
 
 export function logoutDevice(deviceId: string, ownerPin: string, currentDeviceId = getOfflineScope().device_id) {

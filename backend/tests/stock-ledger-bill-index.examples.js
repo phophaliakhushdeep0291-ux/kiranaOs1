@@ -11,7 +11,7 @@
  *                   to every replayed offline sale
  *   assurance       findMany(shopId, billId), with no action filter
  *
- * None of the eight existing indexes has billId anywhere in it, so all four
+ * None of the original indexes had billId anywhere in it, so all four
  * seeked on a shopId prefix and then filtered the shop's ENTIRE movement history
  * in the engine. A stock ledger is the fastest-growing table a shop has — one row
  * per line of every sale, purchase, damage and count — so the cost of cancelling
@@ -34,11 +34,10 @@ function modelBlock(schema, model) {
 for (const [label, path] of [["SQLite", "prisma/schema.prisma"], ["PostgreSQL", "prisma-postgres/schema.prisma"]]) {
   const block = modelBlock(fs.readFileSync(path, "utf8"), "StockLedger");
   assert.ok(block, `${label}: StockLedger model not found`);
-  assert.match(
-    block,
-    /@@index\(\[shopId, billId, action\]\)/,
-    `${label}: StockLedger is missing @@index([shopId, billId, action]); per-bill stock reads fall back to scanning the shop's whole movement history`,
-  );
+  // SQLite must also satisfy ORDER BY createdAt on the replay path. Otherwise
+  // it can prefer the shop-wide time index over the selective bill prefix.
+  const columns = label === "SQLite" ? "shopId, billId, action, createdAt" : "shopId, billId, action";
+  assert.ok(block.includes(`@@index([${columns}])`), `${label}: missing per-bill stock index on ${columns}`);
   // The sync keyset index is what pull pagination rides on; losing it while adding
   // this one would trade a slow cancel for a broken sync.
   assert.match(block, /@@index\(\[shopId, updatedAt, id\]\)/, `${label}: lost the sync pull keyset index`);
@@ -55,6 +54,27 @@ for (const [label, path] of migrations) {
   assert.ok(sql.includes(INDEX), `${label}: migration does not create ${INDEX}`);
   assert.match(sql, /CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS/i, `${label}: migration is not replay-safe`);
   assert.match(sql, /"shopId",\s*"billId",\s*"action"/, `${label}: migration indexes the wrong columns, or in the wrong order`);
+}
+
+// The SQLite integration runner builds from the schema. Exercise the actual
+// upgrade twice as well, starting from the previous per-bill index.
+const { DatabaseSync } = await import("node:sqlite");
+const db = new DatabaseSync(":memory:");
+try {
+  db.exec(`
+    CREATE TABLE "StockLedger" ("shopId" TEXT, "billId" TEXT, "action" TEXT, "createdAt" DATETIME);
+    CREATE TABLE "OfflineSyncEvent" ("shopId" TEXT, "type" TEXT, "status" TEXT, "updatedAt" DATETIME);
+  `);
+  db.exec(fs.readFileSync(migrations[0][1], "utf8"));
+  const upgrade = fs.readFileSync("prisma/migrations/20261231000000_offline_replay_indexes/migration.sql", "utf8");
+  db.exec(upgrade);
+  db.exec(upgrade);
+  const columns = index => db.prepare("SELECT name FROM pragma_index_info(?) ORDER BY seqno").all(index).map(row => row.name);
+  assert.deepEqual(columns(INDEX), []);
+  assert.deepEqual(columns("StockLedger_shopId_billId_action_createdAt_idx"), ["shopId", "billId", "action", "createdAt"]);
+  assert.deepEqual(columns("OfflineSyncEvent_shopId_type_status_updatedAt_idx"), ["shopId", "type", "status", "updatedAt"]);
+} finally {
+  db.close();
 }
 
 // The Postgres deploy script only auto-replays migrations that certify themselves.

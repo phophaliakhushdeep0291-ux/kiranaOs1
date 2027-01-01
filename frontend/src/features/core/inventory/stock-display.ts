@@ -226,6 +226,14 @@ export function productTracksStock(item?: Product | InventoryItem | null): boole
   return (item?.stockTrackingEnabled ?? item?.trackStock ?? true) !== false;
 }
 
+/** Recompute from balances, including after a pull replaces a stale local flag. */
+export function hasStockShortfall(item: Product | InventoryItem): boolean {
+  return productTracksStock(item) && (
+    Number(item.stockBaseQty ?? item.stockQuantity ?? 0) < 0 ||
+    (item.packagingMode === "per_pack" && activeInventorySellingUnits(item).some(unit => Number(unit.onHandQty) < 0))
+  );
+}
+
 /**
  * Expand a product into the rows an inventory screen should show.
  *

@@ -67,7 +67,7 @@ export function VoiceDictationBar({
           <Mic size={14} />
           {labels.start}
         </button>
-        <p role="status" className="min-w-0 flex-1 text-[11px] text-[#6d7c98]">
+        <p role="status" className="min-w-0 flex-1 text-[11px] text-ink-muted">
           {note || (supported ? labels.hint : labels.unsupported)}
         </p>
       </div>
@@ -108,8 +108,8 @@ export function VoiceDictationBar({
         {listening ? labels.listening : labels.starting}
         {heard ? ` · ${labels.heard(heard)}` : ""}
       </p>
-      {note ? <p className="mt-0.5 text-[11px] leading-4 text-[#6d7c98]">{note}</p> : null}
-      <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-[#8b98ad]">{labels.controls}</p>
+      {note ? <p className="mt-0.5 text-[11px] leading-4 text-ink-muted">{note}</p> : null}
+      <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-ink-muted">{labels.controls}</p>
     </div>
   );
 }

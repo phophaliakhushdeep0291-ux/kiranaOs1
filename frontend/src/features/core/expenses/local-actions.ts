@@ -2,6 +2,7 @@ import { buildOutboxOperation } from "@/features/core/sync/outbox";
 import { assertCurrentOfflineScope, offlineDB } from "@/lib/offline/db";
 import { getOfflineScope, nowIso, type OfflineScope } from "@/lib/offline/context";
 import { createLocalId, emitLocalDataChanged } from "@/lib/offline/instant-cache";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import { getActiveLocationId } from "@/features/core/stores/location-context";
 import type { Expense, ExpenseInput } from "@/types/api";
 
@@ -82,6 +83,7 @@ export async function createExpenseLocalFirst(data: ExpenseInput, options?: { as
 
 export async function updateExpenseLocalFirst(id: string, data: ExpenseInput, ownerPin: string): Promise<Expense> {
   if (!/^\d{4}$/.test(ownerPin)) throw new Error("Enter the 4-digit owner PIN");
+  await assertOwnerPinBeforeLocalChange(ownerPin);
   const existing = await offlineDB.getAll<LocalExpense>("expenses")
     .then((rows) => rows.find((row) => row.id === id || row.server_id === id));
   if (!existing) throw new Error("Expense is not cached on this device");
@@ -124,6 +126,7 @@ export async function updateExpenseLocalFirst(id: string, data: ExpenseInput, ow
 
 export async function deleteExpenseLocalFirst(id: string, ownerPin: string): Promise<void> {
   if (!/^\d{4}$/.test(ownerPin)) throw new Error("Enter the 4-digit owner PIN");
+  await assertOwnerPinBeforeLocalChange(ownerPin);
   const existing = await offlineDB.getAll<LocalExpense>("expenses")
     .then((rows) => rows.find((row) => row.id === id || row.server_id === id));
   if (!existing) throw new Error("Expense is not cached on this device");

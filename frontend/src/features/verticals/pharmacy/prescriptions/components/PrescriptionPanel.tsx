@@ -161,7 +161,7 @@ export function PrescriptionPanel({ open, editing, saving, width, onResizeStart,
           <h2 className="font-display text-[17px] font-black tracking-tight text-[var(--brand-ink)]">
             {editing ? `Correct ${editing.registerNumber}` : "Record a prescription"}
           </h2>
-          <p className="mt-0.5 text-[12px] text-[#6d7c98]">
+          <p className="mt-0.5 text-[12px] text-ink-muted">
             {editing
               ? "Corrections are kept in the audit trail alongside what the entry said before."
               : "Who prescribed it, for whom, and what is being handed over"}
@@ -248,19 +248,19 @@ export function PrescriptionPanel({ open, editing, saving, width, onResizeStart,
             <SectionTitle>Medicines dispensed</SectionTitle>
 
             <div className="relative">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
               <Input
                 className="h-11 pl-8 lg:mouse:h-10"
-                placeholder="Search your medicines…"
+                aria-label={t("billing.summary.shortcutSearch")} placeholder="Search your medicines…"
                 value={medicineSearch}
                 onChange={(e) => setMedicineSearch(e.target.value)}
               />
               {medicineSearch.trim() && (
                 <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-[220px] overflow-y-auto rounded-[10px] border border-[#e2e8f0] bg-white shadow-[0_12px_30px_rgba(15,35,80,0.10)]">
                   {productsQ.isLoading ? (
-                    <p className="flex items-center justify-center gap-2 px-3.5 py-4 text-[12px] text-[#64748b]"><Loader2 size={14} className="animate-spin" /> Loading…</p>
+                    <p className="flex items-center justify-center gap-2 px-3.5 py-4 text-[12px] text-ink-muted"><Loader2 size={14} className="animate-spin" /> Loading…</p>
                   ) : matches.length === 0 ? (
-                    <p className="px-3.5 py-4 text-center text-[12px] text-[#8492ac]">
+                    <p className="px-3.5 py-4 text-center text-[12px] text-ink-muted">
                       Nothing matches. Type the medicine name into a line below — the register does not need it to be in your catalogue.
                     </p>
                   ) : (
@@ -275,7 +275,7 @@ export function PrescriptionPanel({ open, editing, saving, width, onResizeStart,
                             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[var(--brand-soft)] text-[var(--brand)]"><Pill size={15} /></span>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{product.name}</span>
-                              {product.brand && <span className="block truncate text-[11px] text-[#8492ac]">{product.brand}</span>}
+                              {product.brand && <span className="block truncate text-[11px] text-ink-muted">{product.brand}</span>}
                             </span>
                             <Plus size={14} className="shrink-0 text-[#8492ac]" />
                           </button>
@@ -348,7 +348,7 @@ export function PrescriptionPanel({ open, editing, saving, width, onResizeStart,
                 />
                 <span>
                   <span className="block text-[12.5px] font-bold text-[var(--brand-ink)]">{t("workflow.register.billAfterRecording")}</span>
-                  <span className="mt-0.5 block text-[11px] text-[#8492ac]">
+                  <span className="mt-0.5 block text-[11px] text-ink-muted">
                     {t("workflow.register.billAfterRecordingHint")}
                   </span>
                 </span>
@@ -380,7 +380,7 @@ export function PrescriptionPanel({ open, editing, saving, width, onResizeStart,
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h3 className="text-[11px] font-black uppercase tracking-wider text-[#8492ac]">{children}</h3>;
+  return <h3 className="text-[11px] font-black uppercase tracking-wider text-ink-muted">{children}</h3>;
 }
 
 function Fld({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
@@ -388,7 +388,7 @@ function Fld({ label, hint, children }: { label: string; hint?: string; children
     <label className="block">
       <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-[#9aa6bb]">{hint}</span>}
+      {hint && <span className="mt-1 block text-[11px] text-ink-muted">{hint}</span>}
     </label>
   );
 }

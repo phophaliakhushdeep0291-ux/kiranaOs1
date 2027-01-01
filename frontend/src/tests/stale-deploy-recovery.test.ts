@@ -6,11 +6,14 @@ const storage = new Map<string, string>();
 const reload = vi.fn();
 const removeCache = vi.fn(async () => true);
 const unregister = vi.fn(async () => true);
+const openPageOf = (release: string) => vi.stubGlobal("document", {
+  querySelector: (selector: string) => selector === 'meta[name="artha-build"]' ? { getAttribute: () => release } : null,
+});
 
 beforeEach(() => {
   storage.clear();
   vi.clearAllMocks();
-  vi.stubGlobal("__KIRANA_BUILD_ID__", "release-one");
+  openPageOf("release-one");
   vi.stubGlobal("window", {
     location: { reload },
     sessionStorage: {
@@ -41,7 +44,7 @@ describe("stale-deploy recovery", () => {
 
   it("allows one new automatic attempt after a different build arrives", async () => {
     await recoverFromStaleDeploy({ automatic: true });
-    vi.stubGlobal("__KIRANA_BUILD_ID__", "release-two");
+    openPageOf("release-two");
     expect(await recoverFromStaleDeploy({ automatic: true })).toBe(true);
     expect(reload).toHaveBeenCalledTimes(2);
   });

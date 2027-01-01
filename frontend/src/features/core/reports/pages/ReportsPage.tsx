@@ -1,3 +1,5 @@
+import { MissingCostNote } from "@/features/core/finance/components/MissingCostNote";
+import { profitIsUnknown } from "@/features/core/finance/profit-confidence";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { formatMoney } from "@/lib/money";
@@ -47,7 +49,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageShell, SyncBadge, TradeFocusStrip } from "@/components/shared";
@@ -277,7 +279,10 @@ export default function ReportsPage() {
   const previous = snapshot?.previousSelected;
   const expenseTotal = expenseLedger ? reportExpenseTotal(expenses) : undefined;
   const previousExpenseTotal = reportExpenseTotal(priorExpenses);
-  const netProfit = expenseTotal == null ? undefined : (selected?.profitEstimate ?? 0) - expenseTotal;
+  // No figure at all when nothing sold has a cost price: every rupee of sales
+  // would otherwise be shown as profit.
+  const profitEstimate = selected && profitIsUnknown(selected) ? undefined : selected?.profitEstimate ?? 0;
+  const netProfit = expenseTotal == null || profitEstimate == null ? undefined : profitEstimate - expenseTotal;
   const previousNetProfit = (previous?.profitEstimate ?? 0) - previousExpenseTotal;
 
   // Tender split of the period's SALES, so the slices reconcile to Total Sales.
@@ -411,13 +416,13 @@ export default function ReportsPage() {
       previous: previous?.bankSales ?? 0,
       icon: <Landmark size={16} />,
       color: "#0ea5e9",
-      iconClass: "bg-[#e6f7ff] text-[#0ea5e9]",
+      iconClass: "bg-[#e6f7ff] text-info-ink",
       spark: trend.map((point) => point.bank),
     },
     {
       id: "profit",
       label: "Profit (Est.)",
-      value: selected?.profitEstimate ?? 0,
+      value: profitEstimate,
       previous: previous?.profitEstimate ?? 0,
       icon: <CircleDollarSign size={16} />,
       color: "#16ad52",
@@ -442,7 +447,7 @@ export default function ReportsPage() {
       previous: previousExpenseTotal,
       icon: <Box size={16} />,
       color: "#ff8a00",
-      iconClass: "bg-[#fff3e8] text-[#ff8a00]",
+      iconClass: "bg-[#fff3e8] text-warning-ink",
       spark: trend.map((point) => expenseByDay.get(point.date) ?? 0),
       positiveIsBad: true,
     },
@@ -468,7 +473,7 @@ export default function ReportsPage() {
             <span className="grid h-10 w-10 place-items-center rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand)]"><BarChart3 size={19} /></span>
             <div><h2 className="text-[17px] font-black tracking-tight text-[var(--brand-ink)]">{t(tradeProfile.headingKey)}</h2><p className="mt-0.5 text-[11px] font-medium text-[#68768d]">Sales, collections, profit and stock performance in one clear view</p></div>
           </div>
-          <div className="flex min-w-0 items-center gap-2 text-[11px] text-[#6c7c98] lg:mt-3">
+          <div className="flex min-w-0 items-center gap-2 text-[11px] text-ink-muted lg:mt-3">
             {snapshot?.hasUnsyncedOperations || expenseLedger.isLocalEstimate ? (
               <SyncBadge status="estimate" label={snapshot.pendingSyncCount + snapshot.failedSyncCount > 0 ? `${snapshot.pendingSyncCount + snapshot.failedSyncCount} changes awaiting sync` : t("reports.localEstimate")} />
             ) : (
@@ -486,8 +491,8 @@ export default function ReportsPage() {
             </PopoverTrigger>
             <PopoverContent align="end" className="w-[calc(100vw-2rem)] rounded-xl border-[#dfe7f2] p-3 sm:w-[320px] sm:rounded-[8px]">
               <div className="grid grid-cols-2 gap-2">
-                <div><Label className="text-[10px] font-bold uppercase text-[#74819a]">From</Label><Input type="date" value={from} onChange={(event) => { setPeriod("custom"); setFrom(event.target.value); }} className="mt-1 h-11 rounded-lg sm:mouse:h-9 sm:rounded-[6px]" /></div>
-                <div><Label className="text-[10px] font-bold uppercase text-[#74819a]">To</Label><Input type="date" value={to} onChange={(event) => { setPeriod("custom"); setTo(event.target.value); }} className="mt-1 h-11 rounded-lg sm:mouse:h-9 sm:rounded-[6px]" /></div>
+                <Field><Label className="text-[10px] font-bold uppercase text-ink-muted">From</Label><Input type="date" value={from} onChange={(event) => { setPeriod("custom"); setFrom(event.target.value); }} className="mt-1 h-11 rounded-lg sm:mouse:h-9 sm:rounded-[6px]" /></Field>
+                <Field><Label className="text-[10px] font-bold uppercase text-ink-muted">To</Label><Input type="date" value={to} onChange={(event) => { setPeriod("custom"); setTo(event.target.value); }} className="mt-1 h-11 rounded-lg sm:mouse:h-9 sm:rounded-[6px]" /></Field>
               </div>
             </PopoverContent>
           </Popover>
@@ -522,8 +527,8 @@ export default function ReportsPage() {
           cash={snapshot?.paymentBreakdown.cashIn ?? 0}
           upi={snapshot?.paymentBreakdown.upiIn ?? 0}
           bank={snapshot?.paymentBreakdown.bankIn ?? 0}
-          profit={selected?.profitEstimate ?? 0}
-          netProfit={netProfit ?? 0}
+          profit={profitEstimate}
+          netProfit={netProfit}
           canViewProfit={canViewProfit}
           expenses={expenseTotal ?? 0}
           udhar={snapshot?.pendingUdhar ?? 0}
@@ -537,6 +542,8 @@ export default function ReportsPage() {
           ))}
         </section>
       ) : null}
+
+      {canViewProfit ? <MissingCostNote products={selected?.uncostedProducts ?? 0} revenue={selected?.uncostedRevenue ?? 0} /> : null}
 
       <section className="grid items-stretch gap-4 xl:grid-cols-3 2xl:grid-cols-[1.05fr_1.05fr_1.12fr]">
         <Panel title="Sales Trend" info action={<PeriodPill value={period} onChange={applyPeriod} />}>
@@ -578,11 +585,11 @@ export default function ReportsPage() {
           {loading ? <Skeleton className="m-4 h-[178px]" /> : paymentModes.length === 0 ? <EmptyChart /> : (
             <div className="grid min-h-[218px] items-center gap-3 px-3 pb-2 sm:grid-cols-[minmax(170px,0.9fr)_minmax(0,1.1fr)]">
               <div className="relative mx-auto h-[176px] w-[176px]">
-                <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={paymentModes} dataKey="value" nameKey="name" innerRadius={56} outerRadius={84} paddingAngle={1} stroke="#fff" strokeWidth={2}>{paymentModes.map((mode) => <Cell key={mode.name} fill={mode.color} />)}</Pie><Tooltip content={<MoneyTooltip />} /></PieChart></ResponsiveContainer>
-                <div className="pointer-events-none absolute inset-0 grid place-items-center text-center"><div><strong className="block text-[15px] text-[#13244a]">{fmt(paymentTotal)}</strong><span className="text-[10px] text-[#7886a0]">{salesLabel}</span></div></div>
+                <div aria-hidden="true" className="h-full"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie rootTabIndex={-1} data={paymentModes} dataKey="value" nameKey="name" innerRadius={56} outerRadius={84} paddingAngle={1} stroke="#fff" strokeWidth={2}>{paymentModes.map((mode) => <Cell key={mode.name} fill={mode.color} />)}</Pie><Tooltip content={<MoneyTooltip />} /></PieChart></ResponsiveContainer></div>
+                <div className="pointer-events-none absolute inset-0 grid place-items-center text-center"><div><strong className="block text-[15px] text-[#13244a]">{fmt(paymentTotal)}</strong><span className="text-[10px] text-ink-muted">{salesLabel}</span></div></div>
               </div>
               <div className="space-y-3 pr-2">
-                {paymentModes.map((mode) => <div key={mode.name} className="grid grid-cols-[10px_1fr_auto] items-center gap-2 text-[11px]"><span className="h-2 w-2 rounded-full" style={{ background: mode.color }} /><span className="font-semibold text-[#2c3f64]">{mode.name}</span><span className="font-bold text-[#15264b]">{fmt(mode.value)} <em className="font-normal not-italic text-[#75839d]">({paymentTotal ? ((mode.value / paymentTotal) * 100).toFixed(1) : 0}%)</em></span></div>)}
+                {paymentModes.map((mode) => <div key={mode.name} className="grid grid-cols-[10px_1fr_auto] items-center gap-2 text-[11px]"><span className="h-2 w-2 rounded-full" style={{ background: mode.color }} /><span className="font-semibold text-[#2c3f64]">{mode.name}</span><span className="font-bold text-[#15264b]">{fmt(mode.value)} <em className="font-normal not-italic text-ink-muted">({paymentTotal ? ((mode.value / paymentTotal) * 100).toFixed(1) : 0}%)</em></span></div>)}
               </div>
             </div>
           )}
@@ -597,7 +604,7 @@ export default function ReportsPage() {
               title={row.name}
               subtitle={reportCategoryLabel(row.category, t)}
               value={fmt(row.revenue)}
-              meta={`${row.quantitySold.toLocaleString("en-IN")} qty • ${row.marginPct.toFixed(1)}% margin`}
+              meta={`${row.quantitySold.toLocaleString("en-IN")} qty${canViewProfit ? ` • ${row.uncostedRevenue > 0 ? t("finance.costNotSet") : `${row.marginPct.toFixed(1)}% margin`}` : ""}`}
             />
           ))}
         </MobileReportList>
@@ -652,7 +659,7 @@ export default function ReportsPage() {
 
       <section className="hidden items-start gap-4 md:grid xl:grid-cols-3">
         <DenseTable title={t(tradeProfile.topItemsKey)} action="View all" actionHref="/products" headers={["Product", "Category", "Qty Sold", "Sales (₹)", ...(canViewProfit ? ["Margin (%)"] : [])]} loading={loading} empty={!snapshot?.topProducts.length}>
-          {snapshot?.topProducts.slice(0, 5).map((row) => <tr key={row.productId}><Td strong>{row.name}</Td><Td>{reportCategoryLabel(row.category, t)}</Td><Td right>{row.quantitySold}</Td><Td right strong>{fmt(row.revenue)}</Td>{canViewProfit ? <Td right>{row.marginPct.toFixed(1)}%</Td> : null}</tr>)}
+          {snapshot?.topProducts.slice(0, 5).map((row) => <tr key={row.productId}><Td strong>{row.name}</Td><Td>{reportCategoryLabel(row.category, t)}</Td><Td right>{row.quantitySold}</Td><Td right strong>{fmt(row.revenue)}</Td>{canViewProfit ? <Td right>{row.uncostedRevenue > 0 ? t("finance.costNotSet") : `${row.marginPct.toFixed(1)}%`}</Td> : null}</tr>)}
           {snapshot?.topProducts.length ? <tr className="font-bold"><Td>Total</Td><Td /><Td right>—</Td><Td right>{fmt(snapshot.topProducts.reduce((sum, row) => sum + row.revenue, 0))}</Td>{canViewProfit ? <Td /> : null}</tr> : null}
         </DenseTable>
 
@@ -701,7 +708,7 @@ export default function ReportsPage() {
               <>
                 <p><strong className="text-[var(--brand-ink)]">{hourLabel(peakHour.hour)}</strong> is your busiest hour — {fmt(peakHour.sales)} across {peakHour.bills} bill{peakHour.bills === 1 ? "" : "s"} in this period.</p>
                 {quietHour ? <p>Quietest selling hour with any sales: <strong className="text-[var(--brand-ink)]">{hourLabel(quietHour.hour)}</strong> ({fmt(quietHour.sales)}). Schedule restocking, cleaning, or supplier calls there instead of the rush.</p> : null}
-                <p className="text-[11px] text-[#6a758a]">Counted from every non-cancelled bill in the selected period using its own local time. Refunds are deducted from the hour they were recorded in, so these hours add up to Total Sales; the bill count stays the number of sales you rang up.</p>
+                <p className="text-[11px] text-ink-muted">Counted from every non-cancelled bill in the selected period using its own local time. Refunds are deducted from the hour they were recorded in, so these hours add up to Total Sales; the bill count stays the number of sales you rang up.</p>
               </>
             ) : (
               <p>No sales recorded in the selected period yet — the hourly pattern appears after a few billing days.</p>
@@ -721,7 +728,7 @@ export default function ReportsPage() {
         </Panel>
 
         <Panel title="Stock Movement Trend" subtitle="(Value)" info action={<PeriodPill value={period} onChange={applyPeriod} />}>
-          <div className="flex gap-5 px-4 pt-1 text-[10px] font-semibold"><span className="text-[#15a94d]">→ Stock In</span><span className="text-[#ff3b45]">→ Stock Out</span></div>
+          <div className="flex gap-5 px-4 pt-1 text-[10px] font-semibold"><span className="text-success-ink">→ Stock In</span><span className="text-danger-ink">→ Stock Out</span></div>
           <div className="h-[138px] px-2 pb-2">
             {loading ? <Skeleton className="h-full" /> : <ResponsiveContainer width="100%" height="100%"><LineChart data={trend} margin={{ top: 12, right: 8, left: -12, bottom: 0 }}><CartesianGrid vertical={false} stroke={GRID_STROKE} strokeDasharray="2 4" /><XAxis dataKey="label" tick={{ fontSize: 11, fill: AXIS_COLOR }} axisLine={false} tickLine={false} minTickGap={18} /><YAxis tickFormatter={fmtAxis} tick={{ fontSize: 11, fill: AXIS_COLOR }} axisLine={false} tickLine={false} width={50} /><Tooltip content={<MoneyTooltip />} /><Line type="monotone" dataKey="stockIn" name="Stock In" stroke="#15a94d" strokeWidth={2} dot={{ r: 2.4, fill: "white", strokeWidth: 1.5 }} /><Line type="monotone" dataKey="stockOut" name="Stock Out" stroke="#ff3b45" strokeWidth={2} dot={{ r: 2.4, fill: "white", strokeWidth: 1.5 }} /></LineChart></ResponsiveContainer>}
           </div>
@@ -804,8 +811,8 @@ function MobileReportsOverview({
   cash: number;
   upi: number;
   bank: number;
-  profit: number;
-  netProfit: number;
+  profit: number | undefined;
+  netProfit: number | undefined;
   canViewProfit: boolean;
   expenses: number;
   udhar: number;
@@ -863,7 +870,7 @@ function MobileTenderStat({ label, value }: { label: string; value: number }) {
   );
 }
 
-function MobilePulseTile({ label, value, detail, icon, tone }: { label: string; value: number; detail: string; icon: ReactNode; tone: "emerald" | "blue" | "amber" | "rose" }) {
+function MobilePulseTile({ label, value, detail, icon, tone }: { label: string; value: number | undefined; detail: string; icon: ReactNode; tone: "emerald" | "blue" | "amber" | "rose" }) {
   const tones = {
     emerald: "border-emerald-100 bg-[#f0fdf4] text-emerald-700",
     blue: "border-blue-100 bg-[#eff6ff] text-blue-700",
@@ -910,7 +917,7 @@ function Panel({ title, subtitle, info, action, children }: { title: string; sub
           <h2 className="truncate text-[13px] font-extrabold text-[var(--brand-ink)]">{title}</h2>
           {info ? <Info size={12} className="shrink-0 text-[#7e8ca4]" /> : null}
         </div>
-        {subtitle ? <span className="min-w-0 truncate text-[9px] text-[#72809a]">{subtitle}</span> : null}
+        {subtitle ? <span className="min-w-0 truncate text-[9px] text-ink-muted">{subtitle}</span> : null}
       </div>
       <div className="shrink-0">{action}</div>
     </header>
@@ -942,7 +949,7 @@ function ChartFrame({ loading, empty, children }: { loading: boolean; empty: boo
 }
 
 function EmptyChart() {
-  return <div className="grid h-full min-h-[150px] place-items-center text-[11px] text-[#6b768a]">No activity in this period</div>;
+  return <div className="grid h-full min-h-[150px] place-items-center text-[11px] text-ink-muted">No activity in this period</div>;
 }
 
 function MoneyTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ name?: string; value?: number; color?: string }>; label?: string }) {
@@ -956,7 +963,7 @@ function TrendLabel({ current, previous }: { current: number; previous: number }
 }
 
 function DenseTable({ title, action, actionHref, headers, loading, empty, children }: { title: string; action: string; actionHref: string; headers: string[]; loading: boolean; empty: boolean; children: ReactNode }) {
-  return <article className={cn(PANEL, "h-full")}><header className="flex min-h-12 min-w-0 items-center justify-between gap-2 border-b border-[#edf1f6] px-4"><h2 className="truncate text-[12px] font-extrabold text-[var(--brand-ink)]">{title}</h2><Link href={actionHref} className="shrink-0 text-[10px] font-bold text-[var(--brand)] hover:underline">{action}</Link></header>{loading ? <Skeleton className="m-3 h-32" /> : empty ? <div className="grid h-32 place-items-center text-[11px] text-[#6b768a]">No records in this period</div> : <div className="overflow-x-auto p-3" tabIndex={0} role="region" aria-label={title}><table className="w-full min-w-[430px] border-collapse text-[10px]"><thead><tr className="bg-[#f5f7fb]">{headers.map((header, index) => <th key={header} className={cn("border-y border-[#e5ebf3] px-2.5 py-2 font-bold text-[#52617c]", index ? "text-right" : "text-left")}>{header}</th>)}</tr></thead><tbody className="divide-y divide-[#e8edf4]">{children}</tbody></table></div>}</article>;
+  return <article className={cn(PANEL, "h-full")}><header className="flex min-h-12 min-w-0 items-center justify-between gap-2 border-b border-[#edf1f6] px-4"><h2 className="truncate text-[12px] font-extrabold text-[var(--brand-ink)]">{title}</h2><Link href={actionHref} className="shrink-0 text-[10px] font-bold text-[var(--brand)] hover:underline">{action}</Link></header>{loading ? <Skeleton className="m-3 h-32" /> : empty ? <div className="grid h-32 place-items-center text-[11px] text-ink-muted">No records in this period</div> : <div className="overflow-x-auto p-3" tabIndex={0} role="region" aria-label={title}><table className="w-full min-w-[430px] border-collapse text-[10px]"><thead><tr className="bg-[#f5f7fb]">{headers.map((header, index) => <th key={header} className={cn("border-y border-[#e5ebf3] px-2.5 py-2 font-bold text-[#52617c]", index ? "text-right" : "text-left")}>{header}</th>)}</tr></thead><tbody className="divide-y divide-[#e8edf4]">{children}</tbody></table></div>}</article>;
 }
 
 function Td({ children, right, strong }: { children?: ReactNode; right?: boolean; strong?: boolean }) {
@@ -965,16 +972,16 @@ function Td({ children, right, strong }: { children?: ReactNode; right?: boolean
 
 function RiskChip({ balance }: { balance: number }) {
   const level = balance >= 10_000 ? "High" : balance >= 3_000 ? "Medium" : "Low";
-  return <span className={cn("inline-flex rounded-[4px] px-2 py-0.5 text-[9px] font-semibold", level === "High" ? "bg-[#ffeded] text-[#ff334d]" : level === "Medium" ? "bg-[#fff3df] text-[#f08a00]" : "bg-[#eaf9ef] text-[#14a94f]")}>{level}</span>;
+  return <span className={cn("inline-flex rounded-[4px] px-2 py-0.5 text-[9px] font-semibold", level === "High" ? "bg-[#ffeded] text-danger-ink" : level === "Medium" ? "bg-[#fff3df] text-warning-ink" : "bg-[#eaf9ef] text-success-ink")}>{level}</span>;
 }
 
 function StockStat({ icon, label, value, deltaValue, tone }: { icon: ReactNode; label: string; value: string; deltaValue: string; tone: "blue" | "red" | "green" | "amber" }) {
-  const colors = { blue: "bg-[var(--brand-soft)] text-[var(--brand)]", red: "bg-[#ffedef] text-[#ff334d]", green: "bg-[#eaf9ef] text-[var(--success-ink)]", amber: "bg-[#fff3e8] text-[#ff8a00]" }[tone];
-  return <div className="flex min-h-[68px] gap-2.5 p-3"><span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-[7px]", colors)}>{icon}</span><div className="min-w-0"><p className="text-[9px] font-semibold text-[#64738e]">{label}</p><p className="mt-0.5 text-[14px] font-black text-[#15264b]">{value}</p><p className="mt-0.5 text-[8.5px] text-[#7b89a0]">{deltaValue}</p></div></div>;
+  const colors = { blue: "bg-[var(--brand-soft)] text-[var(--brand)]", red: "bg-[#ffedef] text-danger-ink", green: "bg-[#eaf9ef] text-[var(--success-ink)]", amber: "bg-[#fff3e8] text-warning-ink" }[tone];
+  return <div className="flex min-h-[68px] gap-2.5 p-3"><span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-[7px]", colors)}>{icon}</span><div className="min-w-0"><p className="text-[9px] font-semibold text-[#64738e]">{label}</p><p className="mt-0.5 text-[14px] font-black text-[#15264b]">{value}</p><p className="mt-0.5 text-[8.5px] text-ink-muted">{deltaValue}</p></div></div>;
 }
 
 function InsightRow({ tone, title, detail }: { tone: "green" | "amber" | "red"; title: string; detail: string }) {
-  const colors = { green: "bg-[#eaf9ef] text-[var(--success-ink)]", amber: "bg-[#fff3e8] text-[#ff8a00]", red: "bg-[#ffedef] text-[#ff334d]" }[tone];
+  const colors = { green: "bg-[#eaf9ef] text-[var(--success-ink)]", amber: "bg-[#fff3e8] text-warning-ink", red: "bg-[#ffedef] text-danger-ink" }[tone];
   const icon = tone === "green" ? <TrendingUp size={14} /> : tone === "amber" ? <Sparkles size={14} /> : <AlertTriangle size={14} />;
-  return <div className="flex gap-2.5 py-2.5"><span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full", colors)}>{icon}</span><div><p className="text-[10px] font-semibold leading-4 text-[#20345a]">{title}</p><p className="text-[9px] leading-4 text-[#76839b]">{detail}</p></div></div>;
+  return <div className="flex gap-2.5 py-2.5"><span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full", colors)}>{icon}</span><div><p className="text-[10px] font-semibold leading-4 text-[#20345a]">{title}</p><p className="text-[9px] leading-4 text-ink-muted">{detail}</p></div></div>;
 }

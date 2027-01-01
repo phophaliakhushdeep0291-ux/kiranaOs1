@@ -127,11 +127,11 @@ function UnitPicker({ cart = [], value, onChange }: BillingSlotProps) {
     <div className="mt-2 space-y-2 rounded-lg border border-[#dce5f1] bg-white p-2.5" data-testid="serial-picker">
       <div>
         <p className="text-[11px] font-black text-[var(--brand-ink)]">{t("workflow.electronics.billing.title")}</p>
-        <p className="text-[10px] leading-4 text-[#64748b]">{t("workflow.electronics.billing.hint")}</p>
+        <p className="text-[10px] leading-4 text-ink-muted">{t("workflow.electronics.billing.hint")}</p>
       </div>
 
       <div className="relative">
-        <ScanLine size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[#94a3b8]" aria-hidden="true" />
+        <ScanLine size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-ink-icon" aria-hidden="true" />
         <input
           value={code}
           onChange={(event) => { setCode(event.target.value); setNotice(null); }}
@@ -149,11 +149,11 @@ function UnitPicker({ cart = [], value, onChange }: BillingSlotProps) {
           spellCheck={false}
           className="h-9 w-full rounded-md border border-[#dce5f1] pl-7 pr-7 font-mono text-[11px] font-semibold"
         />
-        {looking && <Loader2 size={13} className="absolute right-2 top-1/2 -translate-y-1/2 animate-spin text-[#94a3b8]" aria-hidden="true" />}
+        {looking && <Loader2 size={13} className="absolute right-2 top-1/2 -translate-y-1/2 animate-spin text-ink-icon" aria-hidden="true" />}
       </div>
       {notice && <p role="alert" className="text-[10px] font-semibold leading-4 text-rose-700">{notice}</p>}
 
-      {options.isLoading && <p className="text-[10px] text-[#64748b]">{t("workflow.electronics.billing.loading")}</p>}
+      {options.isLoading && <p className="text-[10px] text-ink-muted">{t("workflow.electronics.billing.loading")}</p>}
       {options.isError && <p role="alert" className="text-[10px] font-semibold leading-4 text-rose-700">{t("workflow.electronics.billing.loadFailed")}</p>}
 
       {shownProductIds.map((productId) => {
@@ -178,7 +178,7 @@ function UnitPicker({ cart = [], value, onChange }: BillingSlotProps) {
               </label>
             ))}
             {listed.map((unit) => (
-              <label key={unit.id} className={`flex min-h-9 items-center gap-2 rounded-md px-2 font-mono text-[11px] ${full ? "text-[#94a3b8]" : "cursor-pointer text-[#344668] hover:bg-[#f3f7ff]"}`}>
+              <label key={unit.id} className={`flex min-h-9 items-center gap-2 rounded-md px-2 font-mono text-[11px] ${full ? "text-ink-muted" : "cursor-pointer text-[#344668] hover:bg-[#f3f7ff]"}`}>
                 <input
                   type="checkbox"
                   className="h-4 w-4 accent-[var(--brand)]"
@@ -194,7 +194,7 @@ function UnitPicker({ cart = [], value, onChange }: BillingSlotProps) {
                 )}
               </label>
             ))}
-            {unlisted > 0 && <p className="px-2 text-[10px] text-[#64748b]">{t("workflow.electronics.billing.more", { count: unlisted })}</p>}
+            {unlisted > 0 && <p className="px-2 text-[10px] text-ink-muted">{t("workflow.electronics.billing.more", { count: unlisted })}</p>}
             {option && option.sellableCount === 0 && chosen.length === 0 && (
               <p className="px-2 text-[10px] font-semibold leading-4 text-amber-800">{t("workflow.electronics.billing.noneInStock")}</p>
             )}

@@ -24,7 +24,7 @@ function timeAgo(value: string | null | undefined, t: Translate, language: AppLa
 function Metric({ label, value, danger }: { label: string; value: number; danger?: boolean }) {
   return (
     <span className="text-muted-foreground">
-      {label}: <span className={`font-bold ${danger && value > 0 ? "text-rose-600" : "text-foreground"}`}>{value}</span>
+      {label}: <span className={`font-bold ${danger && value > 0 ? "text-danger-ink" : "text-foreground"}`}>{value}</span>
     </span>
   );
 }

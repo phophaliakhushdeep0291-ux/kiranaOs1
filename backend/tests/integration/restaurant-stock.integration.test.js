@@ -81,6 +81,29 @@ else {
     assert.equal(rows[0].changeBaseQty, -1.5);
   });
 
+  test("refunding a legacy combo cannot create a ready-made meal in stock", async () => {
+    const f = await fixture();
+    const combo = await createProduct(ctx.db, f.shopId, { name: "Lunch", stockBaseQty: 0, defaultPricePerRateUnit: 120 });
+    await setComboComponents(f.shopId, combo.id, [f.dish, f.drink].map(product => ({
+      componentProductId: product.id, quantity: 1,
+    })));
+    // A stale till can still have the old stock flag. The combo guard already
+    // accounted for the drink. Only the separately sold bottle can be restocked.
+    await ctx.db.product.update({ where: { id: combo.id }, data: { stockTrackingEnabled: true } });
+    const bill = await f.sale([f.line(combo), f.line(f.drink)]);
+    assert.equal(await f.stock(f.drink), 8);
+    const returned = await createSaleReturn(f.shopId, {
+      returnOfBillId: bill.id, refundMode: "cash", reason: "Refund meal and unopened bottle",
+      items: [combo, f.drink].map(product => ({
+        ...f.line(product), originalBillItemId: bill.items.find(line => line.productId === product.id).id,
+      })),
+    });
+    assert.equal(returned.grandTotal, -140);
+    assert.equal(await f.stock(combo), 0);
+    assert.equal(await f.stock(f.drink), 9);
+    assert.equal(await ctx.db.stockLedger.count({ where: { billId: returned.id, productId: combo.id } }), 0);
+  });
+
   test("combo migration stops tracking assembled meals and preserves counted components and history", async (t) => {
     if (!process.env.DATABASE_URL?.startsWith("file:")) return t.skip("SQLite migration proof");
     const f = await fixture();

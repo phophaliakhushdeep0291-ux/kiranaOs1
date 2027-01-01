@@ -1,5 +1,5 @@
 import { getPrinterConfigSync } from "@/features/core/settings/printer-config";
-import { printHtmlViaHardwareBridge } from "@/features/core/hardware/local-hardware-bridge";
+import { printHtmlViaHardwareBridge, PrintJobConflictError } from "@/features/core/hardware/local-hardware-bridge";
 import { ACTIVITY_EVENTS, trackEvent } from "@/lib/activity";
 
 export interface ReceiptShopInfo {
@@ -570,7 +570,7 @@ export function buildReceiptHtml(snapshot: ReceiptSnapshot, options: ReceiptRend
       width: 100%;
       border: 0;
       border-radius: 8px;
-      background: #16a34a;
+      background: #15803d;
       color: white;
       cursor: pointer;
       font-weight: 800;
@@ -683,15 +683,21 @@ function writeUncertainDirectPrintFallback(
   snapshot: ReceiptSnapshot,
   options: ReceiptWindowOptions,
   retrySameJob: () => Promise<void>,
+  failure: unknown,
 ) {
   // A local bridge error can happen after the printer accepted bytes but before the
   // browser received its acknowledgement. Never auto-print through a second path:
   // that could silently duplicate a receipt or open the drawer twice.
-  writeReceiptWindow(popup, snapshot, { ...options, autoPrint: false });
+  writeReceiptWindow(popup, snapshot, { ...options, copies: 1, autoPrint: false });
   const warning = popup.document.createElement("div");
   warning.setAttribute("role", "alert");
   warning.style.cssText = "max-width:88mm;margin:12px auto 0;padding:10px 12px;border:1px solid #f59e0b;border-radius:8px;background:#fffbeb;color:#92400e;font:700 12px/1.4 Arial,sans-serif";
-  warning.textContent = "Direct printer confirmation was lost. Inspect the printer first to avoid a duplicate receipt. Retry same job safely resumes the journaled print without submitting completed copies again.";
+  popup.document.body.insertBefore(warning, popup.document.body.firstChild);
+  if (failure instanceof PrintJobConflictError) {
+    warning.textContent = failure.message;
+    return;
+  }
+  warning.textContent = "Direct printer confirmation was lost. Inspect the printer and drawer first to avoid a duplicate receipt.";
   const retry = popup.document.createElement("button");
   retry.type = "button";
   retry.textContent = "Retry same print job";
@@ -700,6 +706,10 @@ function writeUncertainDirectPrintFallback(
     retry.disabled = true;
     retry.textContent = "Checking print journal…";
     void retrySameJob().catch((error) => {
+      if (error instanceof PrintJobConflictError) {
+        warning.textContent = error.message;
+        return;
+      }
       retry.disabled = false;
       retry.textContent = "Retry same print job";
       const message = error instanceof Error ? error.message : "Printer confirmation failed again.";
@@ -707,7 +717,6 @@ function writeUncertainDirectPrintFallback(
     });
   });
   warning.appendChild(retry);
-  popup.document.body.insertBefore(warning, popup.document.body.firstChild);
 }
 
 export function writeConfiguredReceiptWindow(popup: Window, snapshot: ReceiptSnapshot, options: ReceiptWindowOptions = {}) {
@@ -738,7 +747,7 @@ export function writeConfiguredReceiptWindow(popup: Window, snapshot: ReceiptSna
   void submitSameJob().catch((error) => {
     const message = error instanceof Error ? error.message : "Direct printer confirmation failed.";
     options.onDirectPrintSettled?.({ status: "fallback", message });
-    if (!popup.closed) writeUncertainDirectPrintFallback(popup, snapshot, options, submitSameJob);
+    if (!popup.closed) writeUncertainDirectPrintFallback(popup, snapshot, options, submitSameJob, error);
   });
 }
 

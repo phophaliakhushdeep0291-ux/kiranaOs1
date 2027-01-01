@@ -5,6 +5,7 @@ import { buildOutboxOperation } from "@/features/core/sync/outbox";
 import { ownerPinRequiredActionSchema } from "@/lib/validation";
 import { parseOrThrow } from "@/lib/offline/actions/utils";
 import { buildAuditLogOutboxInput, buildAuditLogRow } from "@/features/core/audit-logs/local-actions";
+import { assertOwnerPinBeforeLocalChange } from "@/features/core/settings/owner-pin-check";
 import type { Customer, Product, Supplier } from "@/types/api";
 
 export type RecyclableEntityType = "customer" | "product" | "supplier";
@@ -72,6 +73,7 @@ export function auditReasonFor(reasons: Map<string, string>, row: Record<string,
 
 export async function restoreEntityFromRecycleBinLocalFirst(type: RecyclableEntityType, id: string, ownerPin: string, reason?: string) {
   parseOrThrow(ownerPinRequiredActionSchema, { action: "restore_from_recycle_bin", ownerPin, entityId: id, reason });
+  await assertOwnerPinBeforeLocalChange(ownerPin);
   const table = TABLE_BY_TYPE[type];
   const rows = await offlineDB.getAll<Record<string, unknown>>(table).catch(() => []);
   const existing = rows.find((row) => row.id === id || row.local_id === id || row.server_id === id);

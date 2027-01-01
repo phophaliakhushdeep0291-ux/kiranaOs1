@@ -1,5 +1,7 @@
+import { knownMarginPct } from "@/features/core/finance/profit-confidence";
 import { allocateAmountByWeights } from "@/lib/gst";
 import { roundMoney } from "@/lib/money";
+import { purchaseRowSize, purchaseSizesDiffer, type PurchaseRowSize } from "@/features/core/purchases/purchase-size";
 import { mergeSupplierPaymentHistory, supplierPurchaseKeys } from "./supplier-payment-history";
 import { filterRowsForCurrentScope, offlineDB } from "@/lib/offline/db";
 import type { Bill, Customer, Expense, Product, Supplier } from "@/types/api";
@@ -76,7 +78,10 @@ export interface ProfitByProductRow {
   revenue: number;
   cost: number;
   profit: number;
+  /** Margin on the sales whose cost is known; 0 when none of them is. */
   marginPct: number;
+  /** Sales with no cost price behind them, booked wholly as profit. */
+  uncostedRevenue: number;
 }
 
 export interface CollectionBreakdown {
@@ -111,6 +116,9 @@ export interface SupplierDueRow {
 interface SupplierDueCandidate extends SupplierDueRow {
   dedupeKeys: string[];
   priority: number;
+  size: PurchaseRowSize;
+  /** The server's id for the bill, when this row is that bill or was received against it. */
+  serverBillId: string;
 }
 
 export interface CashDrawerSummary {
@@ -131,7 +139,11 @@ export interface FinancialAggregationSnapshot {
   date: string;
   revenueToday: number;
   profitToday: number;
+  /** Margin on the sales whose cost is known; 0 when none of them is. */
   grossMarginPct: number;
+  /** Sales of items with no cost price, and how many different items they were. */
+  uncostedRevenueToday: number;
+  uncostedProductsToday: number;
   discountToday: number;
   cashSalesToday: number;
   upiSalesToday: number;
@@ -228,6 +240,10 @@ function dateFromInput(value: string, endOfDay = false): Date {
   return date;
 }
 
+function transactionDate(row: RecordLike): string {
+  return readString(row, ["businessDate", "business_date"]) || getDateValue(row);
+}
+
 function dateRangeFilter(
   range: { from: string; to: string },
   timestamps: WeakMap<RecordLike, number>,
@@ -237,7 +253,7 @@ function dateRangeFilter(
   return (row) => {
     let time = timestamps.get(row);
     if (time === undefined) {
-      const raw = getDateValue(row);
+      const raw = transactionDate(row);
       time = raw ? new Date(raw).getTime() : NaN;
       timestamps.set(row, time);
     }
@@ -605,7 +621,6 @@ function calculateOldUdharRecovery(
 ): TenderTotals {
   const rangeSaleBillIds = saleBillIdsFor(rangeBills);
   const rangeTenderAllowance = buildTodayTenderAllowance(rangeBills, billPayments);
-  const linkedPaymentIds = new Set<string>();
   const total = ledger
     .filter(
       (entry) =>
@@ -619,7 +634,6 @@ function calculateOldUdharRecovery(
     })
     .reduce<TenderTotals>(
       (sum, entry) => {
-        for (const key of ledgerPaymentReferenceKeys(entry)) linkedPaymentIds.add(key);
         addRecoveryTender(sum, ledgerPaymentMode(entry, paymentsByIdentity), Math.abs(ledgerSignedAmount(entry)));
         return sum;
       },
@@ -631,7 +645,6 @@ function calculateOldUdharRecovery(
   for (const payment of dedupePaymentsForDisplay(
     payments.filter((row) => isActivePayment(row) && inRange(row)),
   )) {
-    if (paymentIdentityKeys(payment).some((key) => linkedPaymentIds.has(key))) continue;
     const billId = getBillId(payment);
     const isKnownOldSaleBillPayment = Boolean(billId && saleBillIds.has(billId) && !rangeSaleBillIds.has(billId));
     if (billId && rangeSaleBillIds.has(billId)) continue;
@@ -714,7 +727,7 @@ function buildRevenueBreakdown(
       upi: tender.upi,
       bank: tender.bank,
       udhar: billCredit(bill),
-      date: getDateValue(bill),
+      date: transactionDate(bill),
       status: readString(bill, ["status"], "saved"),
     };
   });
@@ -800,12 +813,16 @@ function calculateProfitByProduct(
         cost: 0,
         profit: 0,
         marginPct: 0,
+        uncostedRevenue: 0,
       };
       existing.quantity = Math.round((existing.quantity + quantity) * 1000) / 1000;
       existing.revenue = roundMoney(existing.revenue + revenue);
       existing.cost = roundMoney(existing.cost + cost);
       existing.profit = roundMoney(existing.profit + profit);
-      existing.marginPct = existing.revenue > 0 ? Math.round((existing.profit / existing.revenue) * 100) : 0;
+      // Only a sale can be missing its cost. A return is stored with the cost of
+      // the sale it reverses, and a free item earned nothing to misreport.
+      if (rawCost === 0 && revenue > 0) existing.uncostedRevenue = roundMoney(existing.uncostedRevenue + revenue);
+      existing.marginPct = Math.round(knownMarginPct({ sales: existing.revenue, profit: existing.profit, uncostedRevenue: existing.uncostedRevenue }) ?? 0);
       rows.set(productId, existing);
     }
   }
@@ -948,6 +965,8 @@ function purchaseStableKey(row: RecordLike): string {
   ].join("|");
 }
 
+const PURCHASE_ID_PREFIX = "purchase-id:";
+
 function purchaseIdentityKeys(row: RecordLike): string[] {
   const purchaseIds = [
     readString(row, ["purchaseHistoryId", "purchase_history_id"]),
@@ -963,7 +982,7 @@ function purchaseIdentityKeys(row: RecordLike): string[] {
     // "Supplier due (unpaid) ₹960" for a single ₹480 bill.
     purchaseSourceBillId(row),
   ].filter(Boolean);
-  return purchaseIds.map((id) => `purchase-id:${id}`);
+  return purchaseIds.map((id) => `${PURCHASE_ID_PREFIX}${id}`);
 }
 
 /**
@@ -1013,31 +1032,54 @@ function buildSupplierDueCandidate(
     paymentMode: purchasePaymentMode(row),
     status: readString(row, statusKeys, due > 0 ? "due" : "paid"),
     source,
-    dedupeKeys: [...purchaseIdentityKeys(row), ...(source === "purchase_bill" ? ["id", "local_id", "server_id", "localId", "serverId"].map((key) => row[key] ? `purchase-id:${row[key]}` : "").filter(Boolean) : []), purchaseStableKey(row), purchaseBusinessKey(row)],
+    dedupeKeys: [...purchaseIdentityKeys(row), ...(source === "purchase_bill" ? ["id", "local_id", "server_id", "localId", "serverId"].map((key) => row[key] ? `${PURCHASE_ID_PREFIX}${row[key]}` : "").filter(Boolean) : []), purchaseStableKey(row), purchaseBusinessKey(row)],
     priority: purchaseRowPriority(row, source),
+    size: purchaseRowSize(row),
+    serverBillId: source === "purchase_bill" ? readString(row, ["server_id", "serverId"]) : "",
   };
 }
 
+/**
+ * Whether two look-alike rows are known to be separate purchases.
+ *
+ * A clothing invoice for ten S and ten M of one shirt is two purchases that agree on
+ * supplier, product, invoice, day and amount. Merging them would halve what the shop
+ * owes, so a resemblance is only believed when nothing says otherwise: a different
+ * size, or two bills the server has under different ids.
+ */
+function areSeparatePurchases(left: SupplierDueCandidate, right: SupplierDueCandidate): boolean {
+  if (purchaseSizesDiffer(left.size, right.size)) return true;
+  return Boolean(left.serverBillId && right.serverBillId && left.serverBillId !== right.serverBillId);
+}
+
 function dedupeSupplierDueCandidates(candidates: SupplierDueCandidate[]): SupplierDueRow[] {
-  const seen = new Set<string>();
+  const byKey = new Map<string, SupplierDueCandidate[]>();
   const picked: SupplierDueCandidate[] = [];
+  const index = (candidate: SupplierDueCandidate, keys: string[]) => keys.forEach((key) => {
+    const rows = byKey.get(key);
+    if (!rows) byKey.set(key, [candidate]);
+    else if (!rows.includes(candidate)) rows.push(candidate);
+  });
   const sorted = [...candidates].sort((a, b) => b.priority - a.priority || b.date.localeCompare(a.date));
   for (const candidate of sorted) {
-    if (candidate.dedupeKeys.some((key) => seen.has(key))) {
-      const existing = picked.find((row) => row.dedupeKeys.some((key) => candidate.dedupeKeys.includes(key)));
-      if (existing) {
-        existing.purchaseKeys = [...new Set([...(existing.purchaseKeys ?? []), ...(candidate.purchaseKeys ?? [])])];
-        existing.dedupeKeys = [...new Set([...existing.dedupeKeys, ...candidate.dedupeKeys])];
-        candidate.dedupeKeys.forEach((key) => seen.add(key));
-      }
+    const isIdentity = (key: string) => key.startsWith(PURCHASE_ID_PREFIX);
+    const existing = candidate.dedupeKeys.filter(isIdentity).map((key) => byKey.get(key)?.[0]).find(Boolean)
+      ?? candidate.dedupeKeys.filter((key) => !isIdentity(key)).flatMap((key) => byKey.get(key) ?? []).find((row) => !areSeparatePurchases(row, candidate));
+    if (existing) {
+      existing.purchaseKeys = [...new Set([...(existing.purchaseKeys ?? []), ...(candidate.purchaseKeys ?? [])])];
+      existing.dedupeKeys = [...new Set([...existing.dedupeKeys, ...candidate.dedupeKeys])];
+      // A bill does not say its size; the movement that received it does.
+      existing.size = { code: existing.size.code || candidate.size.code, id: existing.size.id || candidate.size.id };
+      existing.serverBillId ||= candidate.serverBillId;
+      index(existing, candidate.dedupeKeys);
       continue;
     }
-    candidate.dedupeKeys.forEach((key) => seen.add(key));
+    index(candidate, candidate.dedupeKeys);
     picked.push(candidate);
   }
   return picked
     .sort((a, b) => b.date.localeCompare(a.date))
-    .map(({ dedupeKeys, priority, ...row }) => row);
+    .map(({ dedupeKeys, priority, size, serverBillId, ...row }) => row);
 }
 
 function buildSupplierDueRows(
@@ -1080,6 +1122,20 @@ export function createFinancialAggregator(input: FinancialAggregationInput) {
   const saleBills = bills.filter(isSaleBill);
   const saleBillIds = saleBillIdsFor(saleBills);
   const paymentsByIdentity = buildPaymentByIdentity(payments);
+  // A server payment can be created days after its bill or ledger entry.
+  // Match across the whole snapshot before filtering by the report window.
+  // Keep the old-bill fallback for legacy records without a business date.
+  const datedBillIds = saleBillIdsFor(saleBills.filter((bill) => readString(bill, ["businessDate", "business_date"])));
+  const linkedPaymentIds = new Set<string>();
+  for (const entry of ledger) {
+    if (!isActiveLedgerEntry(entry) || normaliseLedgerType(entry.type, entry.source_type) !== "PAYMENT") continue;
+    for (const key of ledgerPaymentReferenceKeys(entry)) linkedPaymentIds.add(key);
+  }
+  const recoveryPayments = payments.filter((payment) => {
+    const billId = getBillId(payment);
+    if (billId && datedBillIds.has(billId)) return false;
+    return !paymentIdentityKeys(payment).some((key) => linkedPaymentIds.has(key));
+  });
   const outstanding = calculateOutstandingCustomers(ledger, customers);
   const supplierDueBase = buildSupplierDueRows(purchaseBills, inventoryMovements, suppliers);
   const timestamps = new WeakMap<RecordLike, number>();
@@ -1099,7 +1155,9 @@ export function createFinancialAggregator(input: FinancialAggregationInput) {
     const udharSalesToday = roundMoney(revenueBreakdown.reduce((sum, row) => sum + row.udhar, 0));
     const profitByProduct = calculateProfitByProduct(todayBills, profitLookup);
     const profitToday = calculateTotalBillProfit(todayBills, profitLookup);
-    const oldUdhar = calculateOldUdharRecovery(payments, ledger, todayBills, inRange, billPayments, saleBillIds, paymentsByIdentity);
+    const uncostedRows = profitByProduct.filter((row) => row.uncostedRevenue > 0);
+    const uncostedRevenueToday = roundMoney(uncostedRows.reduce((sum, row) => sum + row.uncostedRevenue, 0));
+    const oldUdhar = calculateOldUdharRecovery(recoveryPayments, ledger, todayBills, inRange, billPayments, saleBillIds, paymentsByIdentity);
     const totalCashCollectedToday = roundMoney(cashSalesToday + oldUdhar.cash);
     const totalUpiCollectedToday = roundMoney(upiSalesToday + oldUdhar.upi);
     const totalBankCollectedToday = roundMoney(bankSalesToday + oldUdhar.bank);
@@ -1190,7 +1248,9 @@ export function createFinancialAggregator(input: FinancialAggregationInput) {
       date,
       revenueToday,
       profitToday: roundMoney(profitToday),
-      grossMarginPct: revenueToday > 0 ? Math.round((profitToday / revenueToday) * 100) : 0,
+      grossMarginPct: Math.round(knownMarginPct({ sales: revenueToday, profit: profitToday, uncostedRevenue: uncostedRevenueToday }) ?? 0),
+      uncostedRevenueToday,
+      uncostedProductsToday: uncostedRows.length,
       discountToday,
       cashSalesToday,
       upiSalesToday,
