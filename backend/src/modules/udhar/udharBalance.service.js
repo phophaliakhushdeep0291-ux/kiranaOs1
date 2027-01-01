@@ -6,6 +6,22 @@ export function signedUdharLedgerAmount(entry) {
   return entry?.type === "payment" ? -amount : amount;
 }
 
+/**
+ * Makes other changes to this customer's udhar wait until `tx` ends, and waits for those that are
+ * open. Whoever checks a balance before changing it takes this first, and reads everything after
+ * it, its own idempotency key included: what was read before may be about to change.
+ *
+ * SQLite has one writer, so there is nothing to lock.
+ */
+export async function lockCustomerUdharBalance(tx, shopId, customerId) {
+  if (!/^postgres(?:ql)?:\/\//i.test(process.env.DATABASE_URL || "")) return;
+  await tx.$queryRawUnsafe(
+    'SELECT "id" FROM "Customer" WHERE "id" = $1 AND "shopId" = $2 FOR UPDATE',
+    customerId,
+    shopId
+  );
+}
+
 export async function calculateCustomerUdharRawBalance(tx, shopId, customerId) {
   const entries = await tx.udharLedger.findMany({
     where: { shopId, customerId },

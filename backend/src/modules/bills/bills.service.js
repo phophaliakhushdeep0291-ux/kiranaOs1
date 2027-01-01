@@ -17,6 +17,7 @@ import {
   getLocationQuantity,
   incrementLocationInventory,
   locationAlreadyResolvedForRequest,
+  requestLocationId,
   resolveOperationalLocation,
 } from "../stores/location-context.service.js";
 import { sellingUnitCostPrice, sellingUnitMaxPrice } from "../products/selling-unit-pricing.js";
@@ -31,6 +32,8 @@ import { sendTransactionalEmail } from "../../lib/authEmail.js";
 import { createAuditLog } from "../audit/audit.service.js";
 import { dispatchIntegrationDeliveries, stageIntegrationEvent } from "../integrations/integrations.service.js";
 import { assertSensitiveBillReason, deriveSensitiveBillActions, splitUnaskedCreditLimit } from "./bill-sensitive-approval.js";
+import { findReturnedLine, refundModeOf, returnLineKey } from "./return-request.js";
+import { assertCopyOfSavedBill } from "./saved-bill-copy.js";
 import { stockLedgerProvenance } from "../inventory/stock-ledger-provenance.js";
 import { rateUnitFactor } from "../inventory/rate-unit-factor.js";
 
@@ -433,6 +436,16 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
   } = body;
   const billIdentity = normalizeBillIdentity(shopId, body, actor);
   const requestedLocationId = body.locationId ?? body.location_id ?? actor?.locationId ?? null;
+  // Taken now, because a sale guard may price these lines anew before a race is found. A
+  // branch counts when the request named it: the one filled in for it may be another today.
+  const { req } = actor;
+  const namedLocationId = req ? requestLocationId({ body, query: req.query, headers: req.headers }) : requestedLocationId;
+  const asCopy = {
+    payload: { ...body, items: items.map((item) => ({ ...item })), locationId: namedLocationId, localBillId: actor.localBillId ?? body.localBillId },
+    eventId: actor.syncEventId ?? null,
+    userId: actor.userId ?? null,
+    deviceId: billIdentity.sourceDeviceId,
+  };
 
   const isEstimate = billType === "estimate";
   // Keep the invariant at the service boundary too. HTTP and sync requests are
@@ -494,6 +507,7 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
     const existingBill = await findExistingBillByIdentity(tx, shopId, billIdentity);
     if (existingBill) {
       assertAccountingMarketClaim(body, accountingMarketSnapshot(existingBill));
+      await assertCopyOfSavedBill(tx, shopId, existingBill, asCopy);
       return { bill: existingBill, deliveries: [] };
     }
     const fulfilledStock = fulfilment ? await fulfilment.prepare(tx) : null;
@@ -1207,6 +1221,7 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
       const existingBill = await findExistingBillByIdentity(db, shopId, billIdentity);
       if (!existingBill) throw error;
       assertAccountingMarketClaim(body, accountingMarketSnapshot(existingBill));
+      await assertCopyOfSavedBill(db, shopId, existingBill, asCopy);
       bill = existingBill;
     } else {
       throw error;
@@ -1412,7 +1427,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
     reason,
   } = body;
 
-  const normalizedRefundMode = ["cash", "upi", "bank", "udhar", "gift_card"].includes(String(refundMode)) ? String(refundMode) : "cash";
+  const normalizedRefundMode = refundModeOf(refundMode);
   if (!Array.isArray(items) || items.length === 0) {
     throw new AppError("A return needs at least one item", 400);
   }
@@ -1423,6 +1438,13 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
   }
 
   const billIdentity = normalizeBillIdentity(shopId, body, actor);
+  const asCopy = {
+    payload: body,
+    asReturn: true,
+    eventId: actor?.syncEventId ?? null,
+    userId: actor?.userId ?? null,
+    deviceId: billIdentity.sourceDeviceId,
+  };
 
   let bill;
   let integrationDeliveries = [];
@@ -1434,6 +1456,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
       const existing = await findExistingBillByIdentity(tx, shopId, billIdentity);
       if (existing) {
         assertAccountingMarketClaim(body, accountingMarketSnapshot(existing));
+        await assertCopyOfSavedBill(tx, shopId, existing, asCopy);
         return { bill: existing, deliveries: [] };
       }
 
@@ -1509,12 +1532,6 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
       let itemProfit = 0;
       const billItems = [];
       const restockPlan = []; // { product, qtyInBase, lineCost, damaged }
-      const originalItemById = new Map((original?.items ?? []).map((line) => [line.id, line]));
-
-      const returnLineKey = (line) => [
-        line.productId ? `product:${line.productId}` : `name:${String(line.name ?? "").trim().toLowerCase()}`,
-        `rate:${round2(Math.abs(Number(line.ratePerRateUnit ?? 0)))}`,
-      ].join("|");
 
       // A linked return must reverse the money that the original invoice
       // actually recorded, not recalculate a new sale from the sticker price.
@@ -1603,11 +1620,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
       }
 
       for (const item of items) {
-        let originalItem = item.originalBillItemId ? originalItemById.get(item.originalBillItemId) : null;
-        if (original && !originalItem) {
-          const candidates = original.items.filter((line) => returnLineKey(line) === returnLineKey(item));
-          if (candidates.length === 1) originalItem = candidates[0];
-        }
+        const originalItem = original ? findReturnedLine(original.items, item) : null;
         if (original && !originalItem) {
           const err = new AppError("Return item could not be matched to one original bill line", 409);
           err.code = "RETURN_LINE_NOT_ON_ORIGINAL_SALE";
@@ -2020,6 +2033,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
       const existingBill = await findExistingBillByIdentity(db, shopId, billIdentity);
       if (!existingBill) throw error;
       assertAccountingMarketClaim(body, accountingMarketSnapshot(existingBill));
+      await assertCopyOfSavedBill(db, shopId, existingBill, asCopy);
       bill = existingBill;
     } else {
       throw error;

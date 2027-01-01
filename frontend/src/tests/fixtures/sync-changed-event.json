@@ -1,0 +1,500 @@
+{
+ "queued": {
+  "op_id": "event-1798235657732-9",
+  "eventId": "event-1798235657732-9",
+  "clientEventId": "event-1798235657732-9",
+  "type": "CREATE_BILL",
+  "operation_type": "CREATE_BILL",
+  "entity_type": "bill",
+  "entity_id": "bill_local-1798235657732-7",
+  "retry_count": 0,
+  "client_created_at": "2026-12-20T09:15:00.000Z",
+  "payload": {
+   "billType": "normal_sale",
+   "gstMode": "inclusive",
+   "customerId": "customer_local-1798235657732-6",
+   "customerName": "Meena",
+   "items": [
+    {
+     "productId": "product_local-1798235657732-4",
+     "name": "Rice",
+     "quantity": 3,
+     "enteredUnit": "piece",
+     "ratePerRateUnit": 500,
+     "lineDiscount": 0,
+     "gstRate": 0
+    }
+   ],
+   "discount": 0,
+   "actualAmount": 1500,
+   "payments": [
+    {
+     "mode": "cash",
+     "amount": 1200,
+     "clientPaymentId": "payment_local-1798235657732-8",
+     "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+    }
+   ],
+   "tenderPayments": [
+    {
+     "mode": "cash",
+     "amount": 1200,
+     "clientPaymentId": "payment_local-1798235657732-8",
+     "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+    }
+   ],
+   "paymentBreakdown": [
+    {
+     "mode": "cash",
+     "amount": 1200,
+     "clientPaymentId": "payment_local-1798235657732-8",
+     "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+    }
+   ],
+   "creditPayments": [],
+   "paidAmount": 1200,
+   "buyerPaidAmount": 1200,
+   "creditAmount": 300,
+   "credit_amount": 300,
+   "dueAmount": 300,
+   "paymentStatus": "partial",
+   "customerSnapshot": {
+    "customerId": "customer_local-1798235657732-6",
+    "name": "Meena",
+    "mobile": null
+   },
+   "localBillId": "bill_local-1798235657732-7",
+   "local_bill_id": "bill_local-1798235657732-7",
+   "clientBillId": "bill_local-1798235657732-7",
+   "client_bill_id": "bill_local-1798235657732-7",
+   "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7",
+   "idempotency_key": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7"
+  },
+  "idempotency_key": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7",
+  "device_id": "till-1798235657719-3"
+ },
+ "answer": {
+  "success": true,
+  "data": {
+   "received": 1,
+   "applied": 0,
+   "failed": 1,
+   "results": [
+    {
+     "clientEventId": "event-1798235657732-9",
+     "eventId": "event-1798235657732-9",
+     "type": "CREATE_BILL",
+     "status": "conflict",
+     "success": false,
+     "serverId": null,
+     "error": "An earlier copy of this entry had different details, so this one was not saved. Check both before entering it again.",
+     "code": "SYNC_EVENT_CONTENT_CHANGED",
+     "result": {
+      "code": "SYNC_EVENT_CONTENT_CHANGED",
+      "retryable": false,
+      "conflict": {
+       "id": "cmy3j2xuy004gz7hfm4sbtizr",
+       "source_event_id": null,
+       "client_conflict_id": "changed-event-ed1ad06312f195adb0521a9cab49d9123c0951e10ee364f6c57b94ad487361e0",
+       "device_id": "till-1798235657719-3",
+       "reported_by_user_id": "cmy3j2xji0002z7hfziopgi2o",
+       "entity_type": "bill",
+       "entity_id": "bill_local-1798235657732-7",
+       "reason_code": "SYNC_EVENT_CONTENT_CHANGED",
+       "message": "An earlier copy of this entry had different details, so this one was not saved. Check both before entering it again.",
+       "status": "open",
+       "local_snapshot": {
+        "eventId": "event-1798235657732-9",
+        "clientEventId": "event-1798235657732-9",
+        "type": "CREATE_BILL",
+        "payload": {
+         "billType": "normal_sale",
+         "gstMode": "inclusive",
+         "customerId": "customer_local-1798235657732-6",
+         "customerName": "Meena",
+         "items": [
+          {
+           "productId": "product_local-1798235657732-4",
+           "name": "Rice",
+           "quantity": 3,
+           "enteredUnit": "piece",
+           "ratePerRateUnit": 500,
+           "lineDiscount": 0,
+           "gstRate": 0
+          }
+         ],
+         "discount": 0,
+         "actualAmount": 1500,
+         "payments": [
+          {
+           "mode": "cash",
+           "amount": 1200,
+           "clientPaymentId": "payment_local-1798235657732-8",
+           "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+          }
+         ],
+         "tenderPayments": [
+          {
+           "mode": "cash",
+           "amount": 1200,
+           "clientPaymentId": "payment_local-1798235657732-8",
+           "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+          }
+         ],
+         "paymentBreakdown": [
+          {
+           "mode": "cash",
+           "amount": 1200,
+           "clientPaymentId": "payment_local-1798235657732-8",
+           "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+          }
+         ],
+         "creditPayments": [],
+         "paidAmount": 1200,
+         "buyerPaidAmount": 1200,
+         "creditAmount": 300,
+         "credit_amount": 300,
+         "dueAmount": 300,
+         "paymentStatus": "partial",
+         "customerSnapshot": {
+          "customerId": "customer_local-1798235657732-6",
+          "name": "Meena",
+          "mobile": null
+         },
+         "localBillId": "bill_local-1798235657732-7",
+         "local_bill_id": "bill_local-1798235657732-7",
+         "clientBillId": "bill_local-1798235657732-7",
+         "client_bill_id": "bill_local-1798235657732-7",
+         "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7",
+         "idempotency_key": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7"
+        },
+        "op_id": "event-1798235657732-9",
+        "operation_type": "CREATE_BILL",
+        "entity_type": "bill",
+        "entity_id": "bill_local-1798235657732-7",
+        "retry_count": 0,
+        "client_created_at": "2026-12-20T09:15:00.000Z",
+        "idempotency_key": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7",
+        "device_id": "till-1798235657719-3"
+       },
+       "server_snapshot": {
+        "billType": "normal_sale",
+        "gstMode": "inclusive",
+        "customerId": "customer_local-1798235657732-6",
+        "customerName": "Meena",
+        "items": [
+         {
+          "productId": "product_local-1798235657732-4",
+          "name": "Rice",
+          "quantity": 2,
+          "enteredUnit": "piece",
+          "ratePerRateUnit": 500,
+          "lineDiscount": 0,
+          "gstRate": 0
+         }
+        ],
+        "discount": 0,
+        "actualAmount": 1000,
+        "payments": [
+         {
+          "mode": "cash",
+          "amount": 700,
+          "clientPaymentId": "payment_local-1798235657732-8",
+          "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+         }
+        ],
+        "tenderPayments": [
+         {
+          "mode": "cash",
+          "amount": 700,
+          "clientPaymentId": "payment_local-1798235657732-8",
+          "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+         }
+        ],
+        "paymentBreakdown": [
+         {
+          "mode": "cash",
+          "amount": 700,
+          "clientPaymentId": "payment_local-1798235657732-8",
+          "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+         }
+        ],
+        "creditPayments": [],
+        "paidAmount": 700,
+        "buyerPaidAmount": 700,
+        "creditAmount": 300,
+        "credit_amount": 300,
+        "dueAmount": 300,
+        "paymentStatus": "partial",
+        "customerSnapshot": {
+         "customerId": "customer_local-1798235657732-6",
+         "name": "Meena",
+         "mobile": null
+        },
+        "localBillId": "bill_local-1798235657732-7",
+        "local_bill_id": "bill_local-1798235657732-7",
+        "clientBillId": "bill_local-1798235657732-7",
+        "client_bill_id": "bill_local-1798235657732-7",
+        "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7",
+        "idempotency_key": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7"
+       },
+       "base_snapshot": {
+        "source_event_id": "event-1798235657732-9",
+        "type": "CREATE_BILL",
+        "status": "synced",
+        "first_sent_at": "2026-12-25T21:54:17.919Z",
+        "changed_fields": [
+         "actualAmount",
+         "buyerPaidAmount",
+         "items",
+         "payments"
+        ],
+        "comparison_version": 1
+       },
+       "server_version": null,
+       "resolution": null,
+       "merged_payload": null,
+       "resolution_note": null,
+       "resolved_by_user_id": null,
+       "resolved_by_device_id": null,
+       "version": 1,
+       "detected_at": "2026-12-25T21:54:17.963Z",
+       "resolved_at": null,
+       "expires_at": "2027-03-25T21:54:17.962Z",
+       "created_at": "2026-12-25T21:54:17.963Z",
+       "updated_at": "2026-12-25T21:54:17.963Z"
+      },
+      "conflict_id": "cmy3j2xuy004gz7hfm4sbtizr"
+     }
+    }
+   ],
+   "summary": {
+    "received": 1,
+    "synced": 0,
+    "duplicates": 0,
+    "failed": 1,
+    "conflicts": 1,
+    "retryable": 0
+   },
+   "idMappings": {
+    "products": {},
+    "customers": {},
+    "bills": {},
+    "suppliers": {},
+    "expenses": {},
+    "ledgerEntries": {},
+    "purchaseHistory": {},
+    "stockLedger": {}
+   },
+   "serverTime": "2026-12-25T21:54:17.965Z"
+  },
+  "results": [
+   {
+    "clientEventId": "event-1798235657732-9",
+    "eventId": "event-1798235657732-9",
+    "type": "CREATE_BILL",
+    "status": "conflict",
+    "success": false,
+    "serverId": null,
+    "error": "An earlier copy of this entry had different details, so this one was not saved. Check both before entering it again.",
+    "code": "SYNC_EVENT_CONTENT_CHANGED",
+    "result": {
+     "code": "SYNC_EVENT_CONTENT_CHANGED",
+     "retryable": false,
+     "conflict": {
+      "id": "cmy3j2xuy004gz7hfm4sbtizr",
+      "source_event_id": null,
+      "client_conflict_id": "changed-event-ed1ad06312f195adb0521a9cab49d9123c0951e10ee364f6c57b94ad487361e0",
+      "device_id": "till-1798235657719-3",
+      "reported_by_user_id": "cmy3j2xji0002z7hfziopgi2o",
+      "entity_type": "bill",
+      "entity_id": "bill_local-1798235657732-7",
+      "reason_code": "SYNC_EVENT_CONTENT_CHANGED",
+      "message": "An earlier copy of this entry had different details, so this one was not saved. Check both before entering it again.",
+      "status": "open",
+      "local_snapshot": {
+       "eventId": "event-1798235657732-9",
+       "clientEventId": "event-1798235657732-9",
+       "type": "CREATE_BILL",
+       "payload": {
+        "billType": "normal_sale",
+        "gstMode": "inclusive",
+        "customerId": "customer_local-1798235657732-6",
+        "customerName": "Meena",
+        "items": [
+         {
+          "productId": "product_local-1798235657732-4",
+          "name": "Rice",
+          "quantity": 3,
+          "enteredUnit": "piece",
+          "ratePerRateUnit": 500,
+          "lineDiscount": 0,
+          "gstRate": 0
+         }
+        ],
+        "discount": 0,
+        "actualAmount": 1500,
+        "payments": [
+         {
+          "mode": "cash",
+          "amount": 1200,
+          "clientPaymentId": "payment_local-1798235657732-8",
+          "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+         }
+        ],
+        "tenderPayments": [
+         {
+          "mode": "cash",
+          "amount": 1200,
+          "clientPaymentId": "payment_local-1798235657732-8",
+          "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+         }
+        ],
+        "paymentBreakdown": [
+         {
+          "mode": "cash",
+          "amount": 1200,
+          "clientPaymentId": "payment_local-1798235657732-8",
+          "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+         }
+        ],
+        "creditPayments": [],
+        "paidAmount": 1200,
+        "buyerPaidAmount": 1200,
+        "creditAmount": 300,
+        "credit_amount": 300,
+        "dueAmount": 300,
+        "paymentStatus": "partial",
+        "customerSnapshot": {
+         "customerId": "customer_local-1798235657732-6",
+         "name": "Meena",
+         "mobile": null
+        },
+        "localBillId": "bill_local-1798235657732-7",
+        "local_bill_id": "bill_local-1798235657732-7",
+        "clientBillId": "bill_local-1798235657732-7",
+        "client_bill_id": "bill_local-1798235657732-7",
+        "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7",
+        "idempotency_key": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7"
+       },
+       "op_id": "event-1798235657732-9",
+       "operation_type": "CREATE_BILL",
+       "entity_type": "bill",
+       "entity_id": "bill_local-1798235657732-7",
+       "retry_count": 0,
+       "client_created_at": "2026-12-20T09:15:00.000Z",
+       "idempotency_key": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7",
+       "device_id": "till-1798235657719-3"
+      },
+      "server_snapshot": {
+       "billType": "normal_sale",
+       "gstMode": "inclusive",
+       "customerId": "customer_local-1798235657732-6",
+       "customerName": "Meena",
+       "items": [
+        {
+         "productId": "product_local-1798235657732-4",
+         "name": "Rice",
+         "quantity": 2,
+         "enteredUnit": "piece",
+         "ratePerRateUnit": 500,
+         "lineDiscount": 0,
+         "gstRate": 0
+        }
+       ],
+       "discount": 0,
+       "actualAmount": 1000,
+       "payments": [
+        {
+         "mode": "cash",
+         "amount": 700,
+         "clientPaymentId": "payment_local-1798235657732-8",
+         "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+        }
+       ],
+       "tenderPayments": [
+        {
+         "mode": "cash",
+         "amount": 700,
+         "clientPaymentId": "payment_local-1798235657732-8",
+         "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+        }
+       ],
+       "paymentBreakdown": [
+        {
+         "mode": "cash",
+         "amount": 700,
+         "clientPaymentId": "payment_local-1798235657732-8",
+         "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7:payment:1"
+        }
+       ],
+       "creditPayments": [],
+       "paidAmount": 700,
+       "buyerPaidAmount": 700,
+       "creditAmount": 300,
+       "credit_amount": 300,
+       "dueAmount": 300,
+       "paymentStatus": "partial",
+       "customerSnapshot": {
+        "customerId": "customer_local-1798235657732-6",
+        "name": "Meena",
+        "mobile": null
+       },
+       "localBillId": "bill_local-1798235657732-7",
+       "local_bill_id": "bill_local-1798235657732-7",
+       "clientBillId": "bill_local-1798235657732-7",
+       "client_bill_id": "bill_local-1798235657732-7",
+       "idempotencyKey": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7",
+       "idempotency_key": "create-bill:tenant:store:till-1798235657719-3:bill_local-1798235657732-7"
+      },
+      "base_snapshot": {
+       "source_event_id": "event-1798235657732-9",
+       "type": "CREATE_BILL",
+       "status": "synced",
+       "first_sent_at": "2026-12-25T21:54:17.919Z",
+       "changed_fields": [
+        "actualAmount",
+        "buyerPaidAmount",
+        "items",
+        "payments"
+       ],
+       "comparison_version": 1
+      },
+      "server_version": null,
+      "resolution": null,
+      "merged_payload": null,
+      "resolution_note": null,
+      "resolved_by_user_id": null,
+      "resolved_by_device_id": null,
+      "version": 1,
+      "detected_at": "2026-12-25T21:54:17.963Z",
+      "resolved_at": null,
+      "expires_at": "2027-03-25T21:54:17.962Z",
+      "created_at": "2026-12-25T21:54:17.963Z",
+      "updated_at": "2026-12-25T21:54:17.963Z"
+     },
+     "conflict_id": "cmy3j2xuy004gz7hfm4sbtizr"
+    }
+   }
+  ],
+  "summary": {
+   "received": 1,
+   "synced": 0,
+   "duplicates": 0,
+   "failed": 1,
+   "conflicts": 1,
+   "retryable": 0
+  },
+  "idMappings": {
+   "products": {},
+   "customers": {},
+   "bills": {},
+   "suppliers": {},
+   "expenses": {},
+   "ledgerEntries": {},
+   "purchaseHistory": {},
+   "stockLedger": {}
+  },
+  "serverTime": "2026-12-25T21:54:17.965Z"
+ }
+}

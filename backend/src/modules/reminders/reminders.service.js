@@ -11,7 +11,7 @@ import { getWhatsAppProviderStatus } from "./whatsapp.provider.js";
 import { reconcileReminderDeliveryEvents } from "./whatsapp.webhook.js";
 import { createAuditLog } from "../audit/audit.service.js";
 import { getReminderTemplate } from "./reminderTemplates.service.js";
-import { calculateCustomerUdharBalance } from "../udhar/udharBalance.service.js";
+import { calculateCustomerUdharBalance, lockCustomerUdharBalance } from "../udhar/udharBalance.service.js";
 import {
   DEFAULT_REMINDER_TEMPLATES,
   maskPhone,
@@ -36,15 +36,6 @@ async function withReminderDecisionLock(key, task) {
     release();
     if (reminderDecisionLocks.get(key) === current) reminderDecisionLocks.delete(key);
   }
-}
-
-async function lockReminderCustomer(tx, shopId, customerId) {
-  if (!/^postgres(?:ql)?:\/\//i.test(process.env.DATABASE_URL || "")) return;
-  await tx.$queryRawUnsafe(
-    'SELECT "id" FROM "Customer" WHERE "id" = $1 AND "shopId" = $2 FOR UPDATE',
-    customerId,
-    shopId,
-  );
 }
 
 function appError(message, statusCode, code) {
@@ -235,7 +226,7 @@ async function reserveReminderDecision(shopId, user, input, { req = null, variab
   return withReminderDecisionLock(lockKey, () => serializableTransaction(async (tx) => {
     // PostgreSQL's row lock closes the same race across app instances. The
     // in-process lock above provides deterministic parity for local SQLite.
-    await lockReminderCustomer(tx, shopId, customerId);
+    await lockCustomerUdharBalance(tx, shopId, customerId);
     const { shop, customer } = await getShopAndCustomer(shopId, customerId, tx);
     if (!customer.mobile) throw appError("Customer phone/mobile is required for WhatsApp reminder", 400, "CUSTOMER_PHONE_REQUIRED");
     const derivedBalance = await calculateCustomerUdharBalance(tx, shopId, customerId);

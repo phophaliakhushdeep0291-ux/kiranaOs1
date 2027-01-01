@@ -44,7 +44,8 @@ function receiptResult(bill, type) {
 
 // Both business writes, the receipt mappings and the replay response commit
 // together. A crash after commit must be indistinguishable from a lost reply.
-export async function commitExchange({ shopId, actor, attempt, refund, replacement, refundAmount }) {
+// `saveIds` saves what the receipts' own ids mean, by the rule every event follows.
+export async function commitExchange({ shopId, actor, attempt, refund, replacement, refundAmount, saveIds }) {
   const returned = saleReturnSchema.parse({
     ...defined(refund), items: refund.items.map(defined), reason: refund.reason?.trim() || "Exchange",
   });
@@ -82,12 +83,7 @@ export async function commitExchange({ shopId, actor, attempt, refund, replaceme
       ...receiptResult(credit.bill, "CREATE_EXCHANGE"),
       replacement: receiptResult(debit.bill, "CREATE_BILL"),
     });
-    await tx.syncIdMapping.createMany({
-      data: [result, result.replacement].map(row => ({
-        shopId, entityType: "bill", localId: row.localBillId, serverId: row.billId,
-        sourceEventId: actor.syncEventId, deviceId: actor.deviceId,
-      })),
-    });
+    await saveIds(tx, result);
     await tx.offlineSyncEvent.update({
       where: { shopId_eventId: { shopId, eventId: actor.syncEventId } },
       data: { resultJson: JSON.stringify(result), error: null },

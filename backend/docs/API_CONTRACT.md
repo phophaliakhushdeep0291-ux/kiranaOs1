@@ -129,6 +129,7 @@ Rules:
 6. The response includes idMappings.products/customers/bills. Store these in IndexedDB immediately.
 7. If a dependency is not synced yet, handle SYNC_DEPENDENCY_PENDING as retryable.
 8. If the same event is already processing, handle SYNC_EVENT_IN_PROGRESS as retryable and do not create a new event ID.
+9. Never reuse an event ID for other content. The answer is a conflict, SYNC_EVENT_CONTENT_CHANGED, which is not retryable and saves nothing.
 ```
 
 ## Critical endpoint groups

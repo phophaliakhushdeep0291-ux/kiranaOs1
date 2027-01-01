@@ -92,6 +92,9 @@ export function getEventOwnerPin(event) {
   return raw === undefined || raw === null ? '' : String(raw).trim();
 }
 
+// Other credentials, by the names the till also withholds (`sensitive-data.ts`).
+const CREDENTIAL_KEY = /password|passcode|authorization|apikey|secret|token$/;
+
 export function removeSensitiveSyncFields(value) {
   if (Array.isArray(value)) {
     return value.map(removeSensitiveSyncFields);
@@ -116,6 +119,7 @@ export function removeSensitiveSyncFields(value) {
   const sanitized = {};
   for (const [key, childValue] of Object.entries(value)) {
     if (key.toLowerCase().includes('pin')) continue;
+    if (CREDENTIAL_KEY.test(key.toLowerCase().replace(/[^a-z0-9]/g, ''))) continue;
     sanitized[key] = removeSensitiveSyncFields(childValue);
   }
   return sanitized;

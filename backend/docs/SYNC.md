@@ -178,6 +178,15 @@ Example flow:
 
 Because events are processed sequentially, the product mapping from the first event is available to the bill event in the same batch. This fixes the common offline-first bug where a bill created offline refers to a local product/customer ID and fails after reconnect.
 
+Which record an ID means, in full in `src/modules/sync/sync-id-names.js`:
+
+- An ID is used by later events of the push, and returned, only once its row is saved. An event whose IDs could not be saved is answered `failed` with `retryable: true` and no `serverId`, also when the event itself was saved before.
+- A row that already says the same is never written again, so its `deviceId` is the device that first saved it.
+- An ID never moves to another record by itself. When a second device uses an ID that the first one has, both records are saved, and the second device gets a row of its own, `till:<device>/<localId>`, which only its own events read. `SYNC_LOCAL_ID_SHARED` in the audit log names both records.
+- A device that uses one ID for two records gets each `serverId` in the event's own result, and the ID is left out of `idMappings`. An event that names only that ID gets `SYNC_DEPENDENCY_PENDING` until it names the server's ID.
+- When the first record is gone or deleted and the same device makes a new one, the ID moves to it, with `SYNC_LOCAL_ID_REPLACED` in the audit log.
+- When an event that makes a record fails, later events of the same push that name the record wait with `SYNC_DEPENDENCY_PENDING`, even if another device has a record under that ID.
+
 Frontend rule: after every successful push, merge `idMappings.products`, `idMappings.customers`, and `idMappings.bills` into IndexedDB. Replace local IDs in cached rows/outbox events with returned server IDs where possible. If the frontend loses the response, it can still replay the same event ID; duplicate replay returns cached result and mapping again.
 
 ### Duplicate replay (idempotency)
@@ -187,7 +196,11 @@ The backend stores every processed event in `OfflineSyncEvent` keyed by `(shopId
 - If `status=SYNCED`: returns the cached result with `status: "duplicate"` and `success: true`. No business logic re-runs.
 - If another request is currently processing the same event, the backend returns `SYNC_EVENT_IN_PROGRESS` with `retryable=true` instead of applying business logic twice.
 - If `status=FAILED` or stale `PROCESSING`: the event can be retried/reclaimed. This covers network failures where the frontend never received the response.
+- Every claim raises `attempts`, and only the attempt that claimed the event last can end it, open its review or save its ID mappings. A slower attempt that comes back later changes none of these. It answers with what the other one left: `duplicate`, the open conflict, or `SYNC_EVENT_IN_PROGRESS`. This guards the event, not what the event does to the shop: that needs an idempotency key or a version check of its own.
+- `REVERSE_UDHAR_PAYMENT` has such a key: the reversal's ledger entry keeps its event as `udhar-payment-reversal:<eventId>`, saved with the money. The same event gets the first reversal back, with the balance as it is now. Another event for the same payment, a reversal made at the counter, and one that an older release saved without a key all end in `UDHAR_PAYMENT_ALREADY_REVERSED`.
+- `CREATE_LEDGER_ADJUSTMENT` locks the customer's row before it reads anything, as udhar payments and their reversals do, so on PostgreSQL changes to one customer's udhar run one after the other. The adjustment's own key is looked up after the lock. One that takes off more than is owed by then ends in `UDHAR_ADJUSTMENT_NEGATIVE_BALANCE`, also when it is sent again later: a new event is needed.
 - If `status=CONFLICT`: the event is not retried with the same ID. Fix the payload and queue a new event ID.
+- If the ID comes back with another operation type, or a `CREATE_BILL`, `CREATE_EXCHANGE` or `REVERSE_SUPPLIER_PAYMENT` comes back with other content, none of the above applies: the answer is `status: "conflict"` with `code: "SYNC_EVENT_CONTENT_CHANGED"` and `retryable: false`. The first event keeps its row, result, mappings and bill, and the change gets a review of its own. What counts as other content, and what an honest retry may change, is listed in `src/modules/sync/sync-event-intent.js`.
 
 The frontend must treat `status: "duplicate"` as success and store the returned `serverId`.
 
