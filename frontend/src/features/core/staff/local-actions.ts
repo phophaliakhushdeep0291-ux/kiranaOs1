@@ -213,7 +213,8 @@ export async function createStaffLocalFirst(input: StaffUpsertInput): Promise<St
   ensureOwnerPin(input.ownerPin, input.ownerPinReason || "Add staff permissions");
   if (!input.name.trim()) throw new Error("Staff name is required.");
   if (!input.mobile?.trim() && !input.email?.trim()) throw new Error("Mobile or email is required.");
-  if (!input.password || input.password.trim().length < 6) throw new Error("New staff login needs a password of at least 6 characters.");
+  // How long it must be is checked by the form and decided by the server.
+  if (!input.password?.trim()) throw new Error("New staff login needs a password.");
 
   let user: User;
   try {

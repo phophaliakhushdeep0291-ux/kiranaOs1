@@ -134,7 +134,7 @@ async function main() {
       const response = await fetch(apiUrl + '/auth/register', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-device-id': deviceId },
-        body: JSON.stringify({ shopName: 'Reports UI QA', ownerName: 'KiranaOS QA', city: 'Jodhpur', address: 'Visual QA', mobile: ${JSON.stringify(mobile)}, password: 'Test@12345', ownerPin: '2468' }),
+        body: JSON.stringify({ shopName: 'Reports UI QA', ownerName: 'KiranaOS QA', city: 'Jodhpur', address: 'Visual QA', mobile: ${JSON.stringify(mobile)}, password: 'blue-kettle-river-47', ownerPin: '2468' }),
       });
       const json = await response.json();
       if (!response.ok) throw new Error(JSON.stringify(json));

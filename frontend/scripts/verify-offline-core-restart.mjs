@@ -316,7 +316,7 @@ async function enrollQaDevice(client) {
 async function ensureSession(client) {
   const runId = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
   const outcome = await client.evaluate(`(async()=>{
-    const apiUrl=${JSON.stringify(API_URL)},sessionKey="kiranaos.auth.session.v1",mobileKey="kiranaos.qa.offline.mobile",password="Test@12345";
+    const apiUrl=${JSON.stringify(API_URL)},sessionKey="kiranaos.auth.session.v1",mobileKey="kiranaos.qa.offline.mobile",password="blue-kettle-river-47";
     let deviceId=localStorage.getItem("kiranaos_device_id")||localStorage.getItem("kirana-os:device-id:v1");
     if(!deviceId){deviceId="offline_restart_"+crypto.randomUUID();localStorage.setItem("kiranaos_device_id",deviceId);localStorage.setItem("kirana-os:device-id:v1",deviceId)}
     let stored={};try{stored=JSON.parse(localStorage.getItem(sessionKey)||"{}")||{}}catch{}

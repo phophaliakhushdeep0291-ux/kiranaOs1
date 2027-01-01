@@ -139,7 +139,7 @@ if (ctx.skip) {
           name: "Updated Counter Manager",
           email: "counter.manager@example.com",
           role: "admin",
-          password: "NewStaffPass123",
+          password: "new-mango-lassi-47",
         },
       }));
       assert.equal(updated.id, staff.staff.id);
@@ -151,7 +151,7 @@ if (ctx.skip) {
 
       assertFailure(await ctx.get("/api/auth/me", { token: staffAuth.accessToken }), 401);
       assertFailure(await ctx.post("/api/auth/login", { mobile: staff.staffMobile, password: staff.staffPassword }), 401);
-      assertSuccess(await ctx.post("/api/auth/login", { mobile: staff.staffMobile, password: "NewStaffPass123" }));
+      assertSuccess(await ctx.post("/api/auth/login", { mobile: staff.staffMobile, password: "new-mango-lassi-47" }));
 
       const revoked = await ctx.db.session.count({
         where: { userId: staff.staff.id, shopId: tenant.shop.id, revokedReason: "STAFF_PASSWORD_CHANGED" },
@@ -164,7 +164,7 @@ if (ctx.skip) {
       assert.ok(audit, "the owner-sensitive edit must have a durable audit row");
       assert.match(audit.metadataJson || "", /"passwordChanged":true/);
       assert.match(audit.metadataJson || "", /"sessionsRevoked":true/);
-      assert.doesNotMatch(audit.metadataJson || "", /NewStaffPass123/);
+      assert.doesNotMatch(audit.metadataJson || "", /new-mango-lassi-47/);
     });
 
     test("staff management cannot edit the owner account", async () => {
@@ -195,7 +195,7 @@ if (ctx.skip) {
         await authService.inviteStaff(tenant.shop.id, {
           name: "Must Roll Back",
           mobile: "9000000099",
-          password: "StaffPass123",
+          password: "blue-kettle-river-47",
           role: "staff",
         }, tenant.owner.id);
       } catch (error) {
@@ -223,7 +223,7 @@ if (ctx.skip) {
         {
           name: `Concurrent Staff ${index + 1}`,
           mobile: String(9000000100 + index),
-          password: "StaffPass123",
+          password: "blue-kettle-river-47",
           role: "staff",
         },
         tenant.owner.id,
@@ -254,7 +254,7 @@ if (ctx.skip) {
       const replacement = await authService.inviteStaff(tenant.shop.id, {
         name: "Replacement Staff",
         mobile: "9000000199",
-        password: "StaffPass123",
+        password: "blue-kettle-river-47",
         role: "staff",
       }, tenant.owner.id);
       assert.ok(replacement.id);

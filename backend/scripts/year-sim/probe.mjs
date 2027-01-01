@@ -11,7 +11,7 @@ const mobile = process.env.PROBE_MOBILE;
 const shopId = process.env.PROBE_SHOP;
 const client = makeClient({ deviceId: "sim-probe-device", pin: OWNER_PIN });
 
-const session = await client.post("/auth/login", { mobile, password: "Kirana@2025", shopId });
+const session = await client.post("/auth/login", { mobile, password: "blue-kettle-river-47", shopId });
 client.setToken(session.accessToken ?? session.token);
 
 const products = await client.get("/products");

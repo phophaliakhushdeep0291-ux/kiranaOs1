@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "@/lib/zod";
 import { resetPasswordSchema as schema, authValidationKey } from "@/features/core/auth/form-schemas";
+import { MIN_NEW_PASSWORD_LENGTH, passwordProblem } from "@/features/core/auth/api";
 import { useAppLanguage } from "@/features/core/settings/i18n";
 import { LanguageToggle } from "@/features/core/settings/LanguageToggle";
 import { KeyRound } from "lucide-react";
@@ -33,7 +34,7 @@ export default function ResetPasswordPage() {
         setSuccess(true);
         setServerError(null);
       },
-      onError: (error) => setServerError(error.message || t("auth.resetFailed")),
+      onError: (error) => setServerError(passwordProblem(error, t) ?? (error.message || t("auth.resetFailed"))),
     },
   });
 
@@ -47,7 +48,7 @@ export default function ResetPasswordPage() {
           </div>
           <h1 className="text-2xl font-black text-foreground">{t("auth.resetTitle")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {t("auth.resetDescription")}
+            {t("auth.resetDescription", { min: MIN_NEW_PASSWORD_LENGTH })} {t("auth.passwordHint")}
           </p>
         </div>
 
@@ -78,7 +79,7 @@ export default function ResetPasswordPage() {
               <Label htmlFor="newPassword">{t("auth.newPassword")}</Label>
               <Input id="newPassword" type="password" autoComplete="new-password" aria-invalid={Boolean(form.formState.errors.newPassword)} aria-describedby={form.formState.errors.newPassword ? "newPassword-error" : undefined} className="mt-1 h-11 rounded-xl" {...form.register("newPassword")} />
               {form.formState.errors.newPassword && (
-                <p id="newPassword-error" role="alert" className="mt-1 text-xs text-destructive">{t(authValidationKey(form.formState.errors.newPassword.message))}</p>
+                <p id="newPassword-error" role="alert" className="mt-1 text-xs text-destructive">{t(authValidationKey(form.formState.errors.newPassword.message), { min: MIN_NEW_PASSWORD_LENGTH })}</p>
               )}
             </div>
             <div>

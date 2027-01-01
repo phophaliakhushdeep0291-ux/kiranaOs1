@@ -140,7 +140,7 @@ async function prepareAppOrigin(client) {
 async function startTradeSession(client, trade, records) {
   const runId = `${Date.now()}${Math.floor(Math.random() * 1000)}`, mobile = `6${runId.slice(-9)}`;
   const outcome = await client.evaluate(`(async()=>{
-    const apiUrl=${JSON.stringify(API_URL)},sessionKey="kiranaos.auth.session.v1",password="Test@12345";
+    const apiUrl=${JSON.stringify(API_URL)},sessionKey="kiranaos.auth.session.v1",password="blue-kettle-river-47";
     const bt=${JSON.stringify(trade)},records=${JSON.stringify(records ?? [])};
     // A previous trade's device identity lives in IndexedDB and would outrank
     // anything written below, so the origin starts clean for every shop.

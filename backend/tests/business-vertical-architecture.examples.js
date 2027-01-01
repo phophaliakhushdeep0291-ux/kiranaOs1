@@ -186,7 +186,7 @@ test("signup and the business-type change check accept every registered trade", 
   // Both enums were hand-copied lists of eleven. Manufacturing was registered,
   // offered on the signup screen, then refused by validation: a new factory
   // could not create its shop at all.
-  const signup = { shopName: "QA Works", ownerName: "QA Owner", city: "Pune", address: "Plot 12 MIDC", mobile: "9876501234", password: "secret1" };
+  const signup = { shopName: "QA Works", ownerName: "QA Owner", city: "Pune", address: "Plot 12 MIDC", mobile: "9876501234", password: "blue-kettle-river-47" };
   for (const businessType of BUSINESS_TYPES) {
     assert.equal(registerSchema.safeParse({ ...signup, businessType }).success, true, `signup refuses ${businessType}`);
     assert.equal(businessTypeCompatibilitySchema.safeParse({ targetBusinessType: businessType }).success, true, `type change refuses ${businessType}`);

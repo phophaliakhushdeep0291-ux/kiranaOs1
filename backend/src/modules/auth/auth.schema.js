@@ -2,6 +2,10 @@ import { normalizeUaeMobile } from "../shops/market-policy.js";
 import { z } from "zod";
 import { BUSINESS_TYPES } from "../../verticals/profile.js";
 import { ASSIGNABLE_STAFF_ROLES } from "../../core/permissions/rbac.js";
+import { MIN_NEW_PASSWORD_LENGTH } from "./password-policy.js";
+
+// Only where a password is being chosen. loginSchema must keep accepting any length.
+const newPassword = z.string().min(MIN_NEW_PASSWORD_LENGTH, `Use at least ${MIN_NEW_PASSWORD_LENGTH} characters for the password`);
 
 const trimmedString = (min, message) => z.preprocess((value) => {
   if (typeof value !== "string") return value;
@@ -63,7 +67,7 @@ export const registerSchema = z.object({
   vatRegistered: z.boolean().default(false),
   taxRegistrationNumber: z.string().trim().regex(/^\d{15}$/).optional(),
   email:     optionalEmail,
-  password:  z.string().min(6),
+  password:  newPassword,
   ownerPin:  z.string().regex(/^\d{4}$/, "PIN must be exactly 4 digits").optional(),
   gstNumber: optionalTrimmedString,
   phone:     optionalTrimmedString,
@@ -121,7 +125,7 @@ export const forgotPasswordSchema = resendVerificationSchema;
 
 export const resetPasswordSchema = z.object({
   token: z.string().min(20),
-  newPassword: z.string().min(6),
+  newPassword,
 });
 
 export const setPinSchema = z.object({
@@ -137,7 +141,7 @@ export const inviteStaffSchema = z.object({
   name:     z.string().min(2),
   mobile:   optionalIndianMobile,
   email:    optionalEmail,
-  password: z.string().min(6),
+  password: newPassword,
   // Owners cannot be invited through staff management; owner transfer needs a separate audited flow.
   role:     z.enum(ASSIGNABLE_STAFF_ROLES).default("staff"),
 }).refine((value) => value.mobile || value.email, {
@@ -149,7 +153,7 @@ export const updateStaffSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
   mobile: optionalIndianMobile,
   email: optionalEmail,
-  password: z.string().min(6).optional(),
+  password: newPassword.optional(),
   role: z.enum(ASSIGNABLE_STAFF_ROLES).optional(),
 }).refine((value) => Object.values(value).some((item) => item !== undefined), {
   message: "At least one staff field must be changed",
@@ -182,7 +186,7 @@ export const staffLocationAssignmentsSchema = z.object({
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1),
-  newPassword:     z.string().min(6),
+  newPassword,
 });
 
 export const refreshSchema = z.object({

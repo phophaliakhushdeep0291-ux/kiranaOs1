@@ -63,7 +63,7 @@ async function authenticate(counter, mobile, runId, register) {
     if (!deviceId) throw new Error("Application did not initialize its device identity");
     const response = await fetch(`${apiUrl}/auth/${register ? "register" : "login"}`, {
       method: "POST", headers: { "content-type": "application/json", "x-device-id": deviceId },
-      body: JSON.stringify({ mobile, password: "Test@12345", ...(register ? { shopName: `Two Counter QA ${runId}`, ownerName: "KiranaOS QA", city: "Jodhpur", address: "Disposable two-counter test shop", ownerPin: "2468" } : {}), device: { deviceId, deviceName: `QA counter ${name}`, deviceType: "desktop", platform: "web" } }),
+      body: JSON.stringify({ mobile, password: "blue-kettle-river-47", ...(register ? { shopName: `Two Counter QA ${runId}`, ownerName: "KiranaOS QA", city: "Jodhpur", address: "Disposable two-counter test shop", ownerPin: "2468" } : {}), device: { deviceId, deviceName: `QA counter ${name}`, deviceType: "desktop", platform: "web" } }),
     });
     const json = await response.json();
     if (!response.ok) throw new Error(JSON.stringify(json));
