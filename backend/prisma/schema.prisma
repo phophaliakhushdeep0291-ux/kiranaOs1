@@ -886,6 +886,7 @@ model BillItem {
   gstRate                   Float   @default(0)
   hsn                       String?
   originalBillItemId        String?
+  returnDamaged             Boolean? // null on sales and older returns without a per-line damage record
   note                      String?
   lineDiscount              Float   @default(0)
   lineDiscountPaise         BigInt?

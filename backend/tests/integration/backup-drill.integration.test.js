@@ -8,7 +8,7 @@
  */
 import test, { after, beforeEach, describe } from "node:test";
 import assert from "node:assert/strict";
-import { createIntegrationContext, resetDatabase } from "./setup.js";
+import { assertFailure, assertSuccess, createIntegrationContext, resetDatabase } from "./setup.js";
 import { activateDeviceViaApi, billPayload, createProduct, createTenant, login, productPayload } from "./factories.js";
 import { resolveRetailPaymentIntents } from "../../src/modules/payment-provider/retailPayment.service.js";
 import { resolveOperationalLocation } from "../../src/modules/stores/location-context.service.js";
@@ -118,6 +118,40 @@ if (ctx.skip) {
       // Zero duplicates, and zero lost writes: the restored state is exactly the backup.
       assert.equal(await ctx.db.bill.count({ where: { shopId: tenant.shop.id } }), beforeBills);
     });
+  });
+
+  test("a freshly activated till can recover a mixed refund after restore without restocking damaged units", async () => {
+    const tenant = await createTenant(ctx.db);
+    const shopId = tenant.shop.id;
+    const product = await createProduct(ctx.db, shopId, { stockBaseQty: 10, defaultPricePerRateUnit: 100 });
+    async function counter(deviceId) {
+      const { accessToken } = await login(ctx, tenant.ownerMobile, tenant.ownerPassword, { device: { deviceId } });
+      return { token: accessToken, headers: { "x-device-id": deviceId }, ownerPin: tenant.ownerPin };
+    }
+    const first = await counter("original-till");
+    const sale = billPayload(product, { quantity: 3 });
+    const bill = assertSuccess(await ctx.post("/api/bills/confirm", sale, first), 201);
+    const line = { ...sale.items[0], originalBillItemId: bill.items[0].id };
+    const refund = {
+      idempotencyKey: "return-before-backup", returnOfBillId: bill.id, reason: "Two items damaged",
+      items: [{ ...line, quantity: 2, damaged: true }, { ...line, quantity: 1, damaged: false }],
+    };
+    const saved = assertSuccess(await ctx.post("/api/bills/returns", refund, first), 201);
+    const artifact = await ctx.db.backupArtifact.create({ data: {
+      shopId, requestedByUserId: tenant.owner.id, type: "shop_logical", expiresAt: new Date(Date.now() + 86400000),
+    } });
+    await processShopBackupArtifact(artifact.id, shopId);
+    await restoreShopBackup(shopId, artifact.id, tenant.owner.id, confirmationFor(artifact.id));
+
+    const fresh = await counter("replacement-till");
+    const replay = assertSuccess(await ctx.post("/api/bills/returns", refund, fresh), 201);
+    assert.equal(replay.id, saved.id);
+    assert.equal(replay.grandTotal, -300);
+    const changed = { ...refund, items: refund.items.map(item => ({ ...item, damaged: !item.damaged })) };
+    assert.equal(assertFailure(await ctx.post("/api/bills/returns", changed, fresh), 409).code, "IDEMPOTENCY_KEY_REUSED");
+    assert.equal(await ctx.db.bill.count({ where: { shopId, returnOfBillId: bill.id } }), 1);
+    assert.equal(await ctx.db.payment.count({ where: { shopId, billId: saved.id } }), 1);
+    assert.equal((await ctx.db.product.findUniqueOrThrow({ where: { id: product.id } })).stockBaseQty, 8);
   });
 
   test("restoring an earlier snapshot cannot make a used retail capture spendable again", async () => {

@@ -10,6 +10,7 @@ import { env } from "../../config/env.js";
 import { AppError } from "../../middleware/error.js";
 import { verifyOwnerPinProof } from "../../middleware/permissions.js";
 import { isReadOnlyRole, roleHasPermission } from "../../core/permissions/rbac.js";
+import { assertReturnReplay, differentReturnError } from "../bills/return-replay.js";
 import { assertSaleReplay, differentSaleError } from "../bills/sale-replay.js";
 import { confirmBillSchema } from "../bills/bills.schema.js";
 import { CREDIT_LIMIT_EXCEEDED, assertSensitiveBillReason, deriveSensitiveBillActions, splitUnaskedCreditLimit } from "../bills/bill-sensitive-approval.js";
@@ -1687,20 +1688,27 @@ async function processOneSyncEvent(shopId, event, user, context) {
 
   if (claim.duplicate) {
     const existingResult = safeJsonParse(claim.existing.resultJson);
-    // A duplicate must not map a different sale to the posted receipt. Leave
-    // the successful event intact so the original till can still recover it.
-    if (type === SYNC_EVENT_TYPES.CREATE_BILL || claim.existing.type === SYNC_EVENT_TYPES.CREATE_BILL) {
+    // A duplicate must not map a different sale or refund to the posted receipt.
+    // Leave the successful event intact so the original till can still recover it.
+    const isReturn = type === SYNC_EVENT_TYPES.SALE_RETURN || claim.existing.type === SYNC_EVENT_TYPES.SALE_RETURN;
+    if (isReturn || type === SYNC_EVENT_TYPES.CREATE_BILL || claim.existing.type === SYNC_EVENT_TYPES.CREATE_BILL) {
       try {
-        if (type !== claim.existing.type) throw differentSaleError();
+        const mismatch = isReturn ? differentReturnError : differentSaleError;
+        if (type !== claim.existing.type) throw mismatch();
         const previous = safeJsonParse(claim.existing.requestJson);
         const before = getEventPayload(previous);
         const payload = getEventPayload(event);
         const prior = getCreateBillIdentity(previous, before, before.bill ?? before);
         const next = getCreateBillIdentity(event, payload, payload.bill ?? payload);
         if ((prior.idempotencyKey && next.idempotencyKey && prior.idempotencyKey !== next.idempotencyKey)
-          || (prior.clientBillId && next.clientBillId && prior.clientBillId !== next.clientBillId)) throw differentSaleError();
+          || (prior.clientBillId && next.clientBillId && prior.clientBillId !== next.clientBillId)) throw mismatch();
         if (!isDeepStrictEqual(before, removeSensitiveSyncFields(payload))) {
-          await verifyReplayedSale(shopId, existingResult?.bill, payload.bill ?? payload, context);
+          if (isReturn) {
+            const body = await resolveReturnBody(shopId, payload, context);
+            await assertReturnReplay(db, shopId, existingResult?.bill, body);
+          } else {
+            await verifyReplayedSale(shopId, existingResult?.bill, payload.bill ?? payload, context);
+          }
         }
       } catch (error) {
         const classified = classifySyncError(error);
@@ -2368,8 +2376,7 @@ function rememberExchange(context, result) {
 
 async function applyExchange(shopId, event, user, context, attempt) {
   const { replacement, refundAmount, ...payload } = exchangeSchema.parse(getEventPayload(event));
-  const refund = await resolveBillBodyReferences(shopId, payload, context);
-  refund.returnOfBillId = await resolveSaleReturnOriginal(shopId, payload, context);
+  const refund = await resolveReturnBody(shopId, payload, context);
   const sale = await resolveBillBodyReferences(shopId, replacement, context);
   await validateBillProductExpectations(shopId, sale.items);
   const result = await commitExchange({
@@ -2385,16 +2392,16 @@ async function applyExchange(shopId, event, user, context, attempt) {
   return result;
 }
 
+async function resolveReturnBody(shopId, payload, context) {
+  const resolved = await resolveBillBodyReferences(shopId, payload, context);
+  resolved.returnOfBillId = await resolveSaleReturnOriginal(shopId, payload, context);
+  return resolved;
+}
+
 async function applyCreateSaleReturn(shopId, event, user, context) {
   const payload = getEventPayload(event);
-  // Resolve client product/customer ids to server ids (reuses the CREATE_BILL resolver).
-  const resolved = await resolveBillBodyReferences(shopId, payload, context);
-  const returnOfBillId = await resolveSaleReturnOriginal(shopId, payload, context);
-
-  const bill = await createSaleReturn(shopId, {
-    ...resolved,
-    returnOfBillId,
-  }, {
+  const resolved = await resolveReturnBody(shopId, payload, context);
+  const bill = await createSaleReturn(shopId, resolved, {
     userId: user?.userId ?? null,
     deviceId: pickString(payload.sourceDeviceId, payload.source_device_id, user?.deviceId) || null,
     // Use the same validated till timestamp as the sale and exchange paths.
