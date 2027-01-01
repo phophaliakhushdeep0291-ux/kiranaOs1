@@ -31,6 +31,7 @@ import {
 } from "@/features/core/sync/sync-id-mapping";
 import { getStoredCursor, setStoredCursor } from "@/features/core/sync/sync-pull";
 import { refreshBusinessCaches } from "@/features/core/sync/sync-reconcile";
+import { getLedgerCustomerId, getLedgerDate, isManualAdjustmentEntry, type CustomerLedgerEntry } from "@/features/core/ledger/accounting";
 import {
   entityTypeFromOperation,
   extractIdPair,
@@ -156,6 +157,28 @@ function resolveExchangeReferences(payload: Record<string, unknown>, ids: Record
   };
 }
 
+/**
+ * Reversals that waited in the queue while the owner put the balance right by hand.
+ *
+ * No till could send a reversal before `localCorrectionId`; those older ones name the
+ * same row `correctionId`. They go out now, except where a balance adjustment for that
+ * customer is newer than the reversal. It may already make up for the missing reversal
+ * or have nothing to do with it, and only the owner knows, so that one goes on waiting.
+ */
+async function reversalsForOwnerToDecide(
+  pending: PendingSyncEvent[],
+  idMap: Record<string, string>,
+): Promise<Set<string>> {
+  const older = pending.filter((event) => event.operation_type === "REVERSE_PAYMENT" && event.payload.correctionId);
+  if (older.length === 0) return new Set();
+  const adjustments = filterRowsForCurrentScope(await offlineDB.getAll<CustomerLedgerEntry>("customer_ledger"))
+    .filter((row) => !row.deleted_at && isManualAdjustmentEntry(row));
+  const serverIdOf = (id: unknown) => idMap[String(id)] ?? id;
+  return new Set(older.filter((event) => adjustments.some((row) =>
+    serverIdOf(getLedgerCustomerId(row)) === serverIdOf(event.payload.customerId)
+    && getLedgerDate(row) > event.client_created_at)).map((event) => event.clientEventId));
+}
+
 export async function preparePendingOperations(
   limit = SYNC_BATCH_SIZE,
   maxBytes = SYNC_BATCH_MAX_BYTES,
@@ -166,6 +189,7 @@ export async function preparePendingOperations(
   const pending = filterRowsForCurrentScope(await offlineDB.getPendingEvents()).filter(
     (event) => !isLocalOnlySyncEvent(event),
   );
+  const forOwner = await reversalsForOwnerToDecide(pending, idMap);
   const prepared: PreparedOperation[] = [];
   const preparedEventIds = new Set<string>();
   const preparedLocalIds = new Set<string>();
@@ -182,7 +206,7 @@ export async function preparePendingOperations(
 
     for (const event of pending) {
       if (prepared.length >= limit) break;
-      if (preparedEventIds.has(event.clientEventId)) continue;
+      if (preparedEventIds.has(event.clientEventId) || forOwner.has(event.clientEventId)) continue;
 
       const entityType = entityTypeFromOperation(
         event.operation_type,
@@ -506,6 +530,11 @@ async function handlePushResults(
         await putIdMapping(entityType, localId, serverId);
         await replaceLocalEntityId(entityType, localId, serverId, serverEntity, mergedIds);
         await markEntitySynced(item.event, serverEntity, serverId);
+      }
+      if (item.event.operation_type === "REVERSE_PAYMENT" && isRecord(result.result)) {
+        // The till's correcting row is the server's reversal entry from here on.
+        const { localCorrectionId, correctionId } = item.event.payload;
+        await replaceLocalEntityId("ledger_entry", readString(localCorrectionId ?? correctionId), readString(result.result.reversalLedgerEntryId), undefined, mergedIds);
       }
       settled.push(item.event);
       pushed += 1;

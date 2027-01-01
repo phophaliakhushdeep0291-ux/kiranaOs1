@@ -6,6 +6,7 @@ import { refreshBusinessCaches } from "@/features/core/sync/sync-reconcile";
 import { syncPull } from "@/features/core/sync/api";
 import { loadIdMap } from "@/features/core/sync/sync-id-mapping";
 import { loadPurchaseOverrideMatcher, rowMatchesPurchaseOverride } from "@/features/core/purchases/sync-guards";
+import { asPaymentReversal } from "@/features/core/ledger/accounting";
 import { writeSubscriptionSnapshot } from "@/features/core/subscription/access";
 import { loadAuthSession } from "@/lib/storage/auth-storage";
 import type { Bill, BillListResult, Customer, Product } from "@/types/api";
@@ -452,7 +453,7 @@ async function importUdharLedger() {
   }
   if (entries.length > 0) {
     assertCurrentOfflineScope(scope);
-    await offlineDB.putMany("customer_ledger", entries);
+    await offlineDB.putMany("customer_ledger", entries.map(asPaymentReversal));
   }
   return entries.length;
 }

@@ -326,7 +326,10 @@ export function extractIdPair(
   // the original ledger id; the separate refund arrives in purchase history.
   const originalSupplierLedgerId = (event?.operation_type ?? event?.type) === "REVERSE_SUPPLIER_PAYMENT"
     ? getStringFrom(resultRecord, ["originalLedgerEntryId"]) : undefined;
-  const serverId = originalSupplierLedgerId ?? collectionLedgerId ??
+  // Same for a customer's payment, where the envelope names the new reversal entry.
+  const reversedLedgerId = (event?.operation_type ?? event?.type) === "REVERSE_PAYMENT"
+    ? getStringFrom(resultRecord, ["reversedLedgerEntryId"]) : undefined;
+  const serverId = originalSupplierLedgerId ?? reversedLedgerId ?? collectionLedgerId ??
     getStringFrom(result, entityIdKeys(entityType)) ??
     getStringFrom(resultRecord, entityIdKeys(entityType)) ??
     getStringFrom(entity, entityIdKeys(entityType));
