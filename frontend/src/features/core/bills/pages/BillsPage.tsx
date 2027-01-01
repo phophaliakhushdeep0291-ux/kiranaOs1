@@ -640,10 +640,10 @@ function BillHistory() {
   }, [periodBills, t]);
 
   const backupStatus = isOnline
-    ? { icon: Wifi, label: isSyncing ? "Syncing" : "Synced", sub: isSyncing ? "Backing up now" : "Just now", cls: "border-[#c9efd5] bg-[#eaf9ef] text-[#119447]" }
+    ? { icon: Wifi, label: isSyncing ? "Syncing" : "Synced", sub: isSyncing ? "Backing up now" : "Just now", cls: "border-[#c9efd5] bg-[#eaf9ef] text-success-ink" }
     : isBrowserOnline
       ? { icon: CloudOff, label: backendStatus.checkedAt ? "Cloud paused" : "Checking backup", sub: t("chrome.sync.localDataSafe"), cls: "border-[#dbe9ff] bg-[var(--brand-soft)] text-[var(--brand)]" }
-      : { icon: WifiOff, label: t("chrome.sync.offlineReady"), sub: t("billing.bills.savedLocally"), cls: "border-[#dfe6f0] bg-[#f7f9fc] text-[#64748b]" };
+      : { icon: WifiOff, label: t("chrome.sync.offlineReady"), sub: t("billing.bills.savedLocally"), cls: "border-[#dfe6f0] bg-[#f7f9fc] text-ink-muted" };
   const BackupStatusIcon = backupStatus.icon;
 
   function applyPeriod(nextPeriod: BillPeriod) {
@@ -770,7 +770,7 @@ function BillHistory() {
           <span className={cn("inline-flex h-10 items-center gap-2 rounded-[9px] border px-3 text-[11px] font-bold", backupStatus.cls)}>
             <BackupStatusIcon size={14} />
             <span>{backupStatus.label}</span>
-            <span className="font-semibold opacity-70">{backupStatus.sub}</span>
+            <span className="font-semibold">{backupStatus.sub}</span>
           </span>
           {counts.pending > 0 && <Link href="/sync-status" className="inline-flex h-10 items-center rounded-[9px] border border-amber-200 bg-amber-50 px-3 text-[11px] font-bold text-amber-700">{t("billing.bills.pendingSync", { count: counts.pending })}</Link>}
         </div>
@@ -811,8 +811,8 @@ function BillHistory() {
       <div className="grid grid-cols-2 items-stretch gap-2.5 lg:grid-cols-3 lg:gap-3 xl:grid-cols-6">
         <BillKpiCard showChart={showKpiCharts} label={t("billing.bills.totalBills")} value={String(analytics.totalBills)} delta={analytics.totalBillsDelta} data={analytics.sparks.totalBills} color={BLUE} icon={<ReceiptText size={17} />} iconClass="border-[#d3e2ff] bg-[var(--brand-soft)] text-[var(--brand)] shadow-[0_10px_22px_rgba(7,95,255,0.18)]" loading={isLoading} comparisonLabel={period === "all" ? t("billing.bills.allTime") : t("billing.bills.vsLastWeek")} />
         <BillKpiCard showChart={showKpiCharts} label={t("billing.bills.totalSales")} value={money(analytics.totalSales)} delta={analytics.totalSalesDelta} data={analytics.sparks.totalSales} color={PURPLE} icon={<IndianRupee size={17} />} iconClass="border-[#dfd3ff] bg-[#f1edff] text-[#7c3ff2] shadow-[0_10px_22px_rgba(124,63,242,0.18)]" loading={isLoading} comparisonLabel={period === "all" ? t("billing.bills.allTime") : t("billing.bills.vsLastWeek")} />
-        <BillKpiCard showChart={showKpiCharts} mobileHidden label={t("billing.bills.stats.paid")} value={String(analytics.paidBills)} delta={analytics.paidBillsDelta} data={analytics.sparks.paidBills} color={GREEN} icon={<CheckCircle2 size={17} />} iconClass="border-[#c9efd5] bg-[#eaf9ef] text-[#19a84e] shadow-[0_10px_22px_rgba(25,184,90,0.18)]" loading={isLoading} comparisonLabel={period === "all" ? t("billing.bills.allTime") : t("billing.bills.vsLastWeek")} />
-        <BillKpiCard showChart={showKpiCharts} label={t("billing.bills.stats.udhar")} value={String(analytics.udharBills)} delta={analytics.udharBillsDelta} data={analytics.sparks.udharBills} color={ORANGE} icon={<Wallet size={17} />} iconClass="border-[#ffe1b5] bg-[#fff3df] text-[#f28a00] shadow-[0_10px_22px_rgba(255,159,10,0.18)]" loading={isLoading} comparisonLabel={period === "all" ? t("billing.bills.allTime") : t("billing.bills.vsLastWeek")} deltaPositiveIsBad />
+        <BillKpiCard showChart={showKpiCharts} mobileHidden label={t("billing.bills.stats.paid")} value={String(analytics.paidBills)} delta={analytics.paidBillsDelta} data={analytics.sparks.paidBills} color={GREEN} icon={<CheckCircle2 size={17} />} iconClass="border-[#c9efd5] bg-[#eaf9ef] text-success-ink shadow-[0_10px_22px_rgba(25,184,90,0.18)]" loading={isLoading} comparisonLabel={period === "all" ? t("billing.bills.allTime") : t("billing.bills.vsLastWeek")} />
+        <BillKpiCard showChart={showKpiCharts} label={t("billing.bills.stats.udhar")} value={String(analytics.udharBills)} delta={analytics.udharBillsDelta} data={analytics.sparks.udharBills} color={ORANGE} icon={<Wallet size={17} />} iconClass="border-[#ffe1b5] bg-[#fff3df] text-warning-ink shadow-[0_10px_22px_rgba(255,159,10,0.18)]" loading={isLoading} comparisonLabel={period === "all" ? t("billing.bills.allTime") : t("billing.bills.vsLastWeek")} deltaPositiveIsBad />
         <BillKpiCard showChart={showKpiCharts} mobileHidden label={t("billing.bills.stats.average")} value={money(analytics.avgBill)} delta={analytics.avgBillDelta} data={analytics.sparks.avgBill} color={BLUE} icon={<CreditCard size={17} />} iconClass="border-[#d3e2ff] bg-[var(--brand-soft)] text-[var(--brand)] shadow-[0_10px_22px_rgba(7,95,255,0.18)]" loading={isLoading} comparisonLabel={period === "all" ? t("billing.bills.allTime") : t("billing.bills.vsLastWeek")} />
         <BillKpiCard showChart={showKpiCharts} label={t("billing.bills.stats.cancelled")} value={String(analytics.cancelledBills)} delta={analytics.cancelledBillsDelta} data={analytics.sparks.cancelledBills} color={RED} icon={<Ban size={17} />} iconClass="border-[#ffcfd8] bg-[#ffecef] text-[#ff314f] shadow-[0_10px_22px_rgba(255,49,79,0.18)]" loading={isLoading} comparisonLabel={period === "all" ? t("billing.bills.allTime") : t("billing.bills.vsLastWeek")} deltaPositiveIsBad />
       </div>
@@ -846,10 +846,10 @@ function BillHistory() {
             <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_190px_150px_40px] xl:w-[760px]">
               <div className="relative min-w-0">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7f8da5]" />
-                <Input className="h-10 rounded-[8px] border-[#dfe7f2] bg-white pl-9 text-[12px] font-medium shadow-none placeholder:text-[#71809b] focus-visible:ring-0" placeholder={t("billing.bills.search")} value={search} onChange={(event) => setSearch(event.target.value)} />
+                <Input className="h-10 rounded-[8px] border-[#dfe7f2] bg-white pl-9 text-[12px] font-medium shadow-none placeholder:text-ink-muted focus-visible:ring-0" placeholder={t("billing.bills.search")} value={search} onChange={(event) => setSearch(event.target.value)} />
               </div>
               <Select value={modeFilter} onValueChange={(value) => setModeFilter(value as ModeFilter)}>
-                <SelectTrigger className="h-10 rounded-[8px] border-[#dfe7f2] bg-white text-[12px] font-bold text-[#24385f]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t("customers.receipt.mode")} className="h-10 rounded-[8px] border-[#dfe7f2] bg-white text-[12px] font-bold text-[#24385f]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">{t("billing.bills.allModes")}</SelectItem>
                   <SelectItem value="cash">{t("billing.pay.cash")}</SelectItem>
@@ -861,7 +861,7 @@ function BillHistory() {
                 </SelectContent>
               </Select>
               <Select value={staffFilter} onValueChange={setStaffFilter}>
-                <SelectTrigger className="h-10 rounded-[8px] border-[#dfe7f2] bg-white text-[12px] font-bold text-[#24385f]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t("page.title.staff")} className="h-10 rounded-[8px] border-[#dfe7f2] bg-white text-[12px] font-bold text-[#24385f]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">{t("billing.bills.allStaff")}</SelectItem>
                   {staffOptions.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}
@@ -875,20 +875,20 @@ function BillHistory() {
           {(counts.deleted > 0 || counts.pending > 0 || counts.estimates > 0) && (
             <div className="flex flex-wrap gap-2 text-[10px] font-bold">
               {counts.estimates > 0 && <span className="rounded-full bg-[#f5f0ff] px-2.5 py-1 text-[#6d3df0]">{t("billing.bills.estimatesSeparated", { count: counts.estimates })}</span>}
-              {counts.deleted > 0 && <span className="rounded-full bg-[#eef2f8] px-2.5 py-1 text-[#64748b]">{t("billing.bills.inRecycleBin", { count: counts.deleted })}</span>}
+              {counts.deleted > 0 && <span className="rounded-full bg-[#eef2f8] px-2.5 py-1 text-ink-muted">{t("billing.bills.inRecycleBin", { count: counts.deleted })}</span>}
               {counts.pending > 0 && <span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">{t("billing.bills.waitingBackup", { count: counts.pending })}</span>}
             </div>
           )}
         </div>
 
         {isLoading ? (
-          <div className="grid h-52 place-items-center text-[13px] font-semibold text-[#7a879f]">{t("billing.bills.loading")}</div>
+          <div className="grid h-52 place-items-center text-[13px] font-semibold text-ink-muted">{t("billing.bills.loading")}</div>
         ) : filtered.length === 0 ? (
           <div className="grid h-56 place-items-center px-4 text-center">
             <div>
-              <ReceiptText size={28} className="mx-auto text-[#9aa8bc]" />
+              <ReceiptText size={28} className="mx-auto text-ink-icon" />
               <p className="mt-2 text-[14px] font-bold text-[var(--brand-ink)]">{t("billing.bills.notFound")}</p>
-              <p className="mt-1 text-[12px] text-[#7a879f]">{t("billing.bills.notFoundHelp")}</p>
+              <p className="mt-1 text-[12px] text-ink-muted">{t("billing.bills.notFoundHelp")}</p>
             </div>
           </div>
         ) : (
@@ -907,7 +907,7 @@ function BillHistory() {
                       <Link href={`/bills/${bill.id}`} className="min-w-0 flex-1">
                         <p className="truncate text-[14px] font-extrabold text-[var(--brand)]">{isSalesReturnBill(bill) ? billNo(bill) : t("billing.bills.billNo", { number: compactBillNo(billNo(bill)) })}</p>
                         <p className="mt-1 truncate text-xs font-bold text-[var(--brand-ink)]">{bill.customerName || t("billing.bills.walkInCustomer")}</p>
-                        <p className="mt-0.5 text-[11px] font-medium text-[#71809b]">{date.date} {date.time ? `• ${date.time}` : ""} • {itemsCount(bill) || 0} items</p>
+                        <p className="mt-0.5 text-[11px] font-medium text-ink-muted">{date.date} {date.time ? `• ${date.time}` : ""} • {itemsCount(bill) || 0} items</p>
                       </Link>
                       <div className="text-right">
                         <p className="text-[15px] font-black text-[var(--brand-ink)]">{money(billTotal(bill))}</p>
@@ -937,8 +937,8 @@ function BillHistory() {
                             <DropdownMenuItem onClick={() => requestPinAction("restore", bill)}><RotateCcw size={14} className="mr-2" /> {t("billing.bills.restoreBill")}</DropdownMenuItem>
                           ) : (
                             <>
-                              {bill.status !== "cancelled" && <DropdownMenuItem className="text-amber-600 focus:text-amber-700" onClick={() => requestPinAction("cancel", bill)}><ShieldCheck size={14} className="mr-2" /> {t("billing.bills.cancelBill")}</DropdownMenuItem>}
-                              <DropdownMenuItem className="text-rose-600 focus:text-rose-700" onClick={() => requestPinAction("delete", bill)}><Trash2 size={14} className="mr-2" /> {estimate ? t("billing.bills.moveEstimateToBin") : t("billing.bills.moveToBin")}</DropdownMenuItem>
+                              {bill.status !== "cancelled" && <DropdownMenuItem className="text-warning-ink focus:text-amber-700" onClick={() => requestPinAction("cancel", bill)}><ShieldCheck size={14} className="mr-2" /> {t("billing.bills.cancelBill")}</DropdownMenuItem>}
+                              <DropdownMenuItem className="text-danger-ink focus:text-rose-700" onClick={() => requestPinAction("delete", bill)}><Trash2 size={14} className="mr-2" /> {estimate ? t("billing.bills.moveEstimateToBin") : t("billing.bills.moveToBin")}</DropdownMenuItem>
                             </>
                           )}
                         </DropdownMenuContent>
@@ -994,11 +994,11 @@ function BillHistory() {
                         <td className="whitespace-nowrap px-4 py-2.5 font-black text-[var(--brand)]">{compactBillNo(billNo(bill))}</td>
                         <td className="min-w-[145px] px-4 py-2.5">
                           <p className="font-bold text-[var(--brand-ink)]">{bill.customerName || t("billing.bills.walkInCustomer")}</p>
-                          <p className="mt-0.5 text-[#6f7f9b]">{bill.customerMobile || "-"}</p>
+                          <p className="mt-0.5 text-ink-muted">{bill.customerMobile || "-"}</p>
                         </td>
                         <td className="whitespace-nowrap px-4 py-2.5">
                           <p className="font-semibold">{date.date}</p>
-                          <p className="mt-0.5 text-[#6f7f9b]">{date.time}</p>
+                          <p className="mt-0.5 text-ink-muted">{date.time}</p>
                         </td>
                         <td className="px-4 py-2.5 text-right font-bold">{itemsCount(bill) || "-"}</td>
                         <td className="px-4 py-2.5"><ModeBadge mode={mode} /></td>
@@ -1017,7 +1017,7 @@ function BillHistory() {
                                 type="button"
                                 title={t("billing.bills.deleteEstimate")}
                                 onClick={() => requestPinAction("delete", bill)}
-                                className="inline-flex h-11 items-center gap-1 whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50 px-3 text-[11px] font-bold text-rose-600 transition-colors hover:border-rose-300 hover:bg-rose-100"
+                                className="inline-flex h-11 items-center gap-1 whitespace-nowrap rounded-xl border border-rose-200 bg-rose-50 px-3 text-[11px] font-bold text-danger-ink transition-colors hover:border-rose-300 hover:bg-rose-100"
                               >
                                 <Trash2 size={13} /> {t("billing.bills.delete")}
                               </button>
@@ -1034,8 +1034,8 @@ function BillHistory() {
                                   <DropdownMenuItem onClick={() => requestPinAction("restore", bill)}><RotateCcw size={14} className="mr-2" /> {t("billing.bills.restoreBill")}</DropdownMenuItem>
                                 ) : (
                                   <>
-                                    {bill.status !== "cancelled" && <DropdownMenuItem className="text-amber-600 focus:text-amber-700" onClick={() => requestPinAction("cancel", bill)}><ShieldCheck size={14} className="mr-2" /> {t("billing.bills.cancelBill")}</DropdownMenuItem>}
-                                    <DropdownMenuItem className="text-rose-600 focus:text-rose-700" onClick={() => requestPinAction("delete", bill)}><Trash2 size={14} className="mr-2" /> {estimate ? t("billing.bills.moveEstimateToBin") : t("billing.bills.moveToBin")}</DropdownMenuItem>
+                                    {bill.status !== "cancelled" && <DropdownMenuItem className="text-warning-ink focus:text-amber-700" onClick={() => requestPinAction("cancel", bill)}><ShieldCheck size={14} className="mr-2" /> {t("billing.bills.cancelBill")}</DropdownMenuItem>}
+                                    <DropdownMenuItem className="text-danger-ink focus:text-rose-700" onClick={() => requestPinAction("delete", bill)}><Trash2 size={14} className="mr-2" /> {estimate ? t("billing.bills.moveEstimateToBin") : t("billing.bills.moveToBin")}</DropdownMenuItem>
                                   </>
                                 )}
                               </DropdownMenuContent>
@@ -1061,7 +1061,7 @@ function BillHistory() {
                       return acc;
                     }, [])
                     .map((p, idx) => p === "..."
-                      ? <span key={`gap-${idx}`} className="px-1 text-[12px] text-[#94a3b8]">...</span>
+                      ? <span key={`gap-${idx}`} className="px-1 text-[12px] text-ink-muted">...</span>
                       : <PageBtn key={p} active={p === safePage} onClick={() => setPage(p as number)}>{p}</PageBtn>)}
                   <PageBtn ariaLabel="Next page" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}><ChevronRight size={14} aria-hidden="true" /></PageBtn>
                 </div>
@@ -1122,10 +1122,10 @@ function BillKpiCard({ label, value, delta, data, color, icon, iconClass, loadin
       </div>
       <p className="mt-2 min-h-[24px] truncate font-display text-[22px] font-black leading-none text-[var(--brand-ink)]">{loading ? "..." : value}</p>
       <div className="mt-2 flex h-4 items-center gap-1 text-[10px]">
-        <span className={cn("inline-flex items-center gap-0.5 font-black", delta === 0 ? "text-[#70809a]" : bad ? "text-[#ff334d]" : "text-[var(--success-ink)]")}>
+        <span className={cn("inline-flex items-center gap-0.5 font-black", delta === 0 ? "text-ink-muted" : bad ? "text-danger-ink" : "text-[var(--success-ink)]")}>
           {DeltaIcon ? <DeltaIcon size={11} /> : null}{Math.abs(delta)}%
         </span>
-        <span className="font-semibold text-[#7a879f]">{comparisonLabel ?? t("billing.bills.vsLastWeek")}</span>
+        <span className="font-semibold text-ink-muted">{comparisonLabel ?? t("billing.bills.vsLastWeek")}</span>
       </div>
       <div className="mt-auto hidden h-9 pt-2 lg:block">
         {showChart ? (
@@ -1195,7 +1195,7 @@ function PageBtn({ children, active, disabled, ariaLabel, onClick }: { children:
 
 function RecentActivityCard({ rows }: { rows: Array<{ id: string; title: string; sub: string; time: string; tone: string; bill: BillRecord }> }) {
   const { t } = useAppLanguage();
-  const toneClass = (tone: string) => tone === "emerald" ? "bg-[#eaf9ef] text-[#119447]" : tone === "orange" ? "bg-[#fff3df] text-[#f28a00]" : "bg-[#ffecef] text-[#ff314f]";
+  const toneClass = (tone: string) => tone === "emerald" ? "bg-[#eaf9ef] text-success-ink" : tone === "orange" ? "bg-[#fff3df] text-warning-ink" : "bg-[#ffecef] text-danger-ink";
   return (
     <section className={cn(CARD, "overflow-hidden")}>
       <header className="flex h-12 items-center justify-between border-b border-[#e8edf4] px-4">
@@ -1204,13 +1204,13 @@ function RecentActivityCard({ rows }: { rows: Array<{ id: string; title: string;
       </header>
       <div className="divide-y divide-[#edf2f8]">
         {rows.length === 0 ? (
-          <div className="grid h-44 place-items-center text-[12px] font-semibold text-[#8290a8]">{t("billing.bills.noActivity")}</div>
+          <div className="grid h-44 place-items-center text-[12px] font-semibold text-ink-muted">{t("billing.bills.noActivity")}</div>
         ) : rows.map((row) => (
           <Link key={row.id} href={`/bills/${row.bill.id}`} className="grid grid-cols-[34px_1fr_auto] items-center gap-3 px-4 py-3 transition-colors hover:bg-[#fbfcfe]">
             <span className={cn("grid h-8 w-8 place-items-center rounded-full", toneClass(row.tone))}><IndianRupee size={14} /></span>
             <span className="min-w-0">
               <span className="block truncate text-[12px] font-black text-[var(--brand-ink)]">{row.title}</span>
-              <span className="mt-0.5 block truncate text-[10.5px] font-semibold text-[#6f7f9b]">{row.sub}</span>
+              <span className="mt-0.5 block truncate text-[10.5px] font-semibold text-ink-muted">{row.sub}</span>
             </span>
             <span className="text-[10.5px] font-semibold text-[#405273]">{row.time}</span>
           </Link>
@@ -1231,28 +1231,30 @@ function PaymentBreakdownCard({ rows, total, period }: { rows: Array<{ key: stri
       </header>
       <div className="grid min-h-[220px] items-center gap-3 px-4 py-4 sm:grid-cols-[184px_1fr]">
         <div className="relative mx-auto h-[176px] w-[176px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={chartRows} dataKey="value" nameKey="label" innerRadius={56} outerRadius={84} paddingAngle={1.5} stroke="#fff" strokeWidth={3}>
-                {chartRows.map((row) => <Cell key={row.key} fill={row.color} />)}
-              </Pie>
-            </PieChart>
-          </ResponsiveContainer>
+          <div aria-hidden="true" className="h-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie rootTabIndex={-1} data={chartRows} dataKey="value" nameKey="label" innerRadius={56} outerRadius={84} paddingAngle={1.5} stroke="#fff" strokeWidth={3}>
+                  {chartRows.map((row) => <Cell key={row.key} fill={row.color} />)}
+                </Pie>
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
           <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
             <div>
               <p className="text-[16px] font-black text-[#13244a]">{money(total)}</p>
-              <p className="mt-1 text-[10px] text-[#7886a0]">{t("billing.bills.totalSales")}</p>
+              <p className="mt-1 text-[10px] text-ink-muted">{t("billing.bills.totalSales")}</p>
             </div>
           </div>
         </div>
         <div className="space-y-3">
-          {rows.length === 0 ? <p className="text-center text-[12px] font-semibold text-[#8290a8]">{t("billing.bills.noPaymentActivity")}</p> : rows.map((row) => {
+          {rows.length === 0 ? <p className="text-center text-[12px] font-semibold text-ink-muted">{t("billing.bills.noPaymentActivity")}</p> : rows.map((row) => {
             const pct = total > 0 ? (row.value / total) * 100 : 0;
             return (
               <div key={row.key} className="grid grid-cols-[10px_1fr_auto] items-center gap-2 text-[11px]">
                 <span className="h-2 w-2 rounded-full" style={{ background: row.color }} />
                 <span className="font-semibold text-[#2c3f64]">{row.label}</span>
-                <span className="font-black text-[#15264b]">{money(row.value)} <em className="font-normal not-italic text-[#75839d]">({pct.toFixed(1)}%)</em></span>
+                <span className="font-black text-[#15264b]">{money(row.value)} <em className="font-normal not-italic text-ink-muted">({pct.toFixed(1)}%)</em></span>
               </div>
             );
           })}
@@ -1271,7 +1273,7 @@ function TopCustomersCard({ rows }: { rows: Array<{ name: string; bills: number;
         <Link href="/customers" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl px-2 text-[11px] font-bold text-[var(--brand)] transition-colors hover:bg-[#edf4ff]">{t("billing.bills.viewAll")}</Link>
       </header>
       {rows.length === 0 ? (
-        <div className="grid h-44 place-items-center text-[12px] font-semibold text-[#8290a8]">{t("billing.bills.noCustomerSales")}</div>
+        <div className="grid h-44 place-items-center text-[12px] font-semibold text-ink-muted">{t("billing.bills.noCustomerSales")}</div>
       ) : (
         <div className="overflow-x-auto px-3 pb-3">
           <table className="w-full text-[10.5px]">

@@ -61,7 +61,7 @@ export function SettingsShell({ children, className }: { children: ReactNode; cl
                 >
                   <m.icon size={16} className={isActive ? "text-[var(--brand)]" : "text-[#536583]"} />
                   <span className="flex-1 truncate">{m.label}</span>
-                  {isActive && <ChevronRight size={14} className="text-[#9aa6bb]" />}
+                  {isActive && <ChevronRight size={14} className="text-ink-icon" />}
                 </button>
               );
             })}

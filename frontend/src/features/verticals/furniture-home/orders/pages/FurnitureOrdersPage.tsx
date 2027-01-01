@@ -215,7 +215,7 @@ export default function FurnitureOrdersPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef2f8] px-5 py-3.5">
             <div>
               <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">Order book</h3>
-              <p className="mt-0.5 text-[11.5px] text-[#64748b]">Quote, advance, make, deliver, install — and what is still owed at every step.</p>
+              <p className="mt-0.5 text-[11.5px] text-ink-muted">Quote, advance, make, deliver, install — and what is still owed at every step.</p>
             </div>
             <Button
               onClick={() => { setEditing(null); setPanelOpen(true); }}
@@ -251,13 +251,13 @@ export default function FurnitureOrdersPage() {
               </button>
             </div>
             <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-[280px]">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
               <Input className="h-11 lg:mouse:h-9 pl-8" placeholder="Customer, order no., item" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
           </div>
 
           {ordersQ.isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[#64748b]"><Loader2 size={16} className="animate-spin" /> Loading…</div>
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-muted"><Loader2 size={16} className="animate-spin" /> Loading…</div>
           ) : ordersQ.isError ? (
             <div className="py-12 text-center text-[13px] text-rose-600">Couldn't load the order book. Check your connection.</div>
           ) : orders.length === 0 ? (
@@ -266,7 +266,7 @@ export default function FurnitureOrdersPage() {
               <p className="text-[13px] font-bold text-[var(--brand-ink)]">
                 {(ordersQ.data ?? []).length === 0 ? "No orders yet" : "Nothing matches this filter"}
               </p>
-              <p className="max-w-[440px] text-[12px] text-[#64748b]">
+              <p className="max-w-[440px] text-[12px] text-ink-muted">
                 {(ordersQ.data ?? []).length === 0
                   ? "Write a quotation, take an advance against it, and the app keeps track of what was promised, what has been paid and when it is due — right through to installation."
                   : "Try another status, or turn off \"Late only\"."}
@@ -369,7 +369,7 @@ function OrderRow({ order, busy, onAdvance, onPay, onAdjust, onCollect, onReconc
             {order.customerName}
             {order.isCustom && <span className="ml-1.5 text-[11px] font-semibold text-violet-600">made to order</span>}
           </p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-[#8492ac]">
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-muted">
             <span className="rounded-[5px] bg-[#f1f5fa] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#52627e]">{order.orderNumber}</span>
             <span>{order.items.length} item{order.items.length === 1 ? "" : "s"}</span>
             {order.promisedOnKey && (
@@ -390,7 +390,7 @@ function OrderRow({ order, busy, onAdvance, onPay, onAdjust, onCollect, onReconc
           )}
           <div className="text-right">
             <p className="text-[13px] font-black text-[var(--brand-ink)]">{inr(order.grandTotal)}</p>
-            <p className={cn("text-[11px] font-semibold", order.isPaidUp ? "text-emerald-700" : "text-[#8492ac]")}>
+            <p className={cn("text-[11px] font-semibold", order.isPaidUp ? "text-emerald-700" : "text-ink-muted")}>
               {order.isPaidUp ? "paid up" : `${inr(order.balanceDue)} due`}
             </p>
           </div>
@@ -442,7 +442,7 @@ function OrderRow({ order, busy, onAdvance, onPay, onAdjust, onCollect, onReconc
               <li key={item.id ?? index} className="flex flex-wrap items-baseline gap-2 text-[12px]">
                 <span className="min-w-0 flex-1 truncate text-[#344668]">
                   <span className="font-semibold">{item.qty}</span> × {item.name}
-                  {item.variant && <span className="text-[#8492ac]"> · {item.variant}</span>}
+                  {item.variant && <span className="text-ink-muted"> · {item.variant}</span>}
                   {item.reserveStock && ["confirmed", "in_production", "ready"].includes(order.status) && <span className="ml-1 text-[10.5px] text-violet-600">held</span>}
                 </span>
                 <span className="font-semibold text-[var(--brand-ink)]">{inr(item.amount)}</span>
@@ -451,7 +451,7 @@ function OrderRow({ order, busy, onAdvance, onPay, onAdjust, onCollect, onReconc
           </ul>
 
           {(order.discount > 0 || order.deliveryCharge > 0 || order.installCharge > 0) && (
-            <p className="border-t border-[#e2e8f0] pt-2 text-[11px] text-[#64748b]">
+            <p className="border-t border-[#e2e8f0] pt-2 text-[11px] text-ink-muted">
               {order.discount > 0 && <>Discount {inr(order.discount)} · </>}
               {order.deliveryCharge > 0 && <>Delivery {inr(order.deliveryCharge)} · </>}
               {order.installCharge > 0 && <>Installation {inr(order.installCharge)}</>}
@@ -460,7 +460,7 @@ function OrderRow({ order, busy, onAdvance, onPay, onAdjust, onCollect, onReconc
 
           {order.payments.length > 0 && (
             <div className="border-t border-[#e2e8f0] pt-2">
-              <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8492ac]">Paid so far</p>
+              <p className="text-[10.5px] font-bold uppercase tracking-wide text-ink-muted">Paid so far</p>
               <ul className="mt-1 space-y-0.5">
                 {order.payments.map((payment) => (
                   <li key={payment.id} className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#52627e]">
@@ -483,8 +483,8 @@ function OrderRow({ order, busy, onAdvance, onPay, onAdjust, onCollect, onReconc
             </p>
           )}
 
-          {order.deliveryAddress && <p className="text-[11px] text-[#8492ac]">Deliver to: {order.deliveryAddress}</p>}
-          {order.notes && <p className="whitespace-pre-line text-[11px] text-[#8492ac]">{order.notes}</p>}
+          {order.deliveryAddress && <p className="text-[11px] text-ink-muted">Deliver to: {order.deliveryAddress}</p>}
+          {order.notes && <p className="whitespace-pre-line text-[11px] text-ink-muted">{order.notes}</p>}
         </div>
       )}
     </div>
@@ -538,13 +538,13 @@ function PaymentDialog({ order, saving, onClose, onConfirm }: {
             >
               Collect the whole balance ({inr(order.balanceDue)})
             </button>
-            <p className="text-[11px] text-[#8492ac]">
+            <p className="text-[11px] text-ink-muted">
               {t("furniture.payment.help")}
             </p>
             <div className="flex gap-2.5 pt-1">
               <Button variant="outline" className="h-11 flex-1 rounded-[10px] font-bold" disabled={saving} onClick={onClose}>Cancel</Button>
               <Button
-                className="h-11 flex-1 gap-2 rounded-[10px] bg-emerald-600 font-black text-white hover:bg-emerald-700"
+                className="h-11 flex-1 gap-2 rounded-[10px] bg-emerald-700 font-black text-white hover:bg-emerald-800"
                 disabled={saving || !(Number(amount) > 0) || Number(amount) > order.balanceDue}
                 onClick={() => onConfirm(Number(amount) || 0, mode, clientRequestId)}
               >
@@ -567,12 +567,12 @@ function Kpi({ icon, label, value, tone }: {
   const ring =
     tone === "blue" ? "bg-[var(--brand-soft)] text-[var(--brand)]"
       : tone === "violet" ? "bg-violet-50 text-violet-600"
-        : tone === "rose" ? "bg-rose-50 text-rose-600"
-          : "bg-emerald-50 text-emerald-600";
+        : tone === "rose" ? "bg-rose-50 text-danger-ink"
+          : "bg-emerald-50 text-success-ink";
   return (
     <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold text-[#64748b]">{label}</p>
+        <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
         <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-[9px] ${ring}`}>{icon}</span>
       </div>
       <p className="mt-1.5 truncate font-display text-[24px] font-black leading-none text-[var(--brand-ink)]">{value}</p>

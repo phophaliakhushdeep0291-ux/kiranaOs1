@@ -233,7 +233,7 @@ export default function SecuritySettingsPage() {
               <span className="font-mono text-[18px] tracking-[0.3em] text-[var(--brand-ink)]">{pinQ.data?.hasPin ? "••••" : "—"}</span>
               <div className="flex-1">
                 <p className="text-[12px] font-bold text-[var(--brand-ink)]">{pinQ.data?.hasPin ? t("settings.security.pinActive") : pinQ.isError ? t("settings.security.statusOffline") : t("settings.security.noPinYet")}</p>
-                <p className="text-[11px] text-[#64748b]">
+                <p className="text-[11px] text-ink-muted">
                   {pinQ.data?.hasPin
                     ? `${protectedCount} of ${PROTECTED_ACTIONS.length} actions ask for it`
                     : "Set one so protected actions can be approved"}
@@ -243,7 +243,7 @@ export default function SecuritySettingsPage() {
             <div className="flex gap-2">
               <Button disabled={user?.role !== "owner"} onClick={() => setPwOpen(true)} style={{ background: "linear-gradient(180deg,var(--brand) 0%,var(--brand-strong) 100%)" }} className="h-10 flex-1 gap-2 rounded-[10px] font-black text-white hover:opacity-95"><KeyRound size={15} /> {t("settings.security.changePin")}</Button>
             </div>
-            <p className="text-[11px] text-[#9aa6bb]">{t("settings.security.forgotPin")}</p>
+            <p className="text-[11px] text-ink-muted">{t("settings.security.forgotPin")}</p>
           </div>
         </Card>
 
@@ -253,7 +253,7 @@ export default function SecuritySettingsPage() {
           <div className="px-5 pb-4">
             <RowToggle label={t("settings.security.sessionTimeout")} desc={sec.autoLock ? t("settings.security.lockIdle") : t("settings.security.signOutIdle")} pill={
               <Select value={sec.sessionTimeout} onValueChange={(v) => update({ sessionTimeout: v })}>
-                <SelectTrigger className="min-h-11 w-[140px] text-[12px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t("settings.security.sessionTimeout")} className="min-h-11 w-[140px] text-[12px]"><SelectValue /></SelectTrigger>
                 <SelectContent>{SESSION_TIMEOUT_OPTIONS.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
               </Select>} />
             <RowToggle label={t("settings.security.autoLock")} desc={t("settings.security.autoLockHelp")} pill={<Switch checked={sec.autoLock} onCheckedChange={(v) => update({ autoLock: v })} />} />
@@ -270,8 +270,8 @@ export default function SecuritySettingsPage() {
             />
             <RowToggle label={t("settings.security.unlockOnStart")} desc={t("settings.security.unlockOnStartHelp")} pill={<Switch checked={sec.requireLoginOnStart} onCheckedChange={(v) => update({ requireLoginOnStart: v })} />} />
             <RowToggle label={t("settings.security.rememberDevice")} desc={t("settings.security.rememberDeviceHelp")} pill={<Switch checked={sec.rememberDevice} onCheckedChange={(v) => update({ rememberDevice: v })} />} last />
-            <p className="mt-2 text-[11px] text-[#9aa6bb]">{t("settings.security.twoFactorHelp")}</p>
-            <p className="mt-2 text-[12px] text-[#64748b]">{t("settings.lock.connectionHelp")}</p>
+            <p className="mt-2 text-[11px] text-ink-muted">{t("settings.security.twoFactorHelp")}</p>
+            <p className="mt-2 text-[12px] text-ink-muted">{t("settings.lock.connectionHelp")}</p>
           </div>
         </Card>
       </div>
@@ -302,7 +302,7 @@ export default function SecuritySettingsPage() {
                     />
                   </div>
                   <div>
-                    <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-[#64748b]">{t("settings.security.whoApproves")}</p>
+                    <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-ink-muted">{t("settings.security.whoApproves")}</p>
                     <Select value={rule.approver} onValueChange={(value) => setAction(action.key, { ...rule, approver: value as ActionRule["approver"] })}>
                       <SelectTrigger className="min-h-11 w-full text-[12px]" disabled={locked || !on} aria-label={`Approver for ${action.label}`}><SelectValue /></SelectTrigger>
                       <SelectContent>
@@ -312,7 +312,7 @@ export default function SecuritySettingsPage() {
                     </Select>
                   </div>
                   <div className="flex items-center justify-between gap-3 border-t border-[#e7edf7] pt-3">
-                    <span className="text-[11px] font-semibold text-[#64748b]">{t("settings.security.auditTrail")}</span>
+                    <span className="text-[11px] font-semibold text-ink-muted">{t("settings.security.auditTrail")}</span>
                     <Badge tone={on ? "green" : "gray"}>{on ? t("settings.security.logged") : t("settings.security.off")}</Badge>
                   </div>
                 </section>
@@ -321,7 +321,7 @@ export default function SecuritySettingsPage() {
           </div>
           <div className="app-table-scroll hidden overflow-x-auto rounded-[10px] border border-[#eef2f8] lg:block">
             <table className="min-w-[720px] w-full text-[12px]">
-              <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+              <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                 <tr>
                   <th className="px-3 py-2 text-left font-bold">{t("settings.security.action")}</th>
                   <th className="px-3 py-2 text-center font-bold">{t("settings.security.protected")}</th>
@@ -354,7 +354,7 @@ export default function SecuritySettingsPage() {
                       </td>
                       <td className="px-3 py-2.5">
                         <Select value={rule.approver} onValueChange={(v) => setAction(a.key, { ...rule, approver: v as ActionRule["approver"] })}>
-                          <SelectTrigger className="min-h-11 w-[170px] text-[12px]" disabled={locked || !on}><SelectValue /></SelectTrigger>
+                          <SelectTrigger aria-label={`${t("settings.security.whoApproves")}: ${a.label}`} className="min-h-11 w-[170px] text-[12px]" disabled={locked || !on}><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="owner">{t("settings.security.ownerOnly")}</SelectItem>
                             <SelectItem value="ownerManager">{t("settings.security.ownerOrManager")}</SelectItem>
@@ -368,7 +368,7 @@ export default function SecuritySettingsPage() {
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-[11px] text-[#9aa6bb]">{t("settings.security.protectedHelpBefore")} <strong>{t("settings.security.serverEnforced")}</strong> {t("settings.security.protectedHelpAfter")}</p>
+          <p className="mt-2 text-[11px] text-ink-muted">{t("settings.security.protectedHelpBefore")} <strong>{t("settings.security.serverEnforced")}</strong> {t("settings.security.protectedHelpAfter")}</p>
         </div>
       </Card>
 
@@ -383,11 +383,11 @@ export default function SecuritySettingsPage() {
           />
           <div className="px-5 pb-4">
             {devicesQ.isLoading ? (
-              <p className="flex items-center justify-center gap-2 py-8 text-[12px] text-[#64748b]"><Loader2 size={14} className="animate-spin" /> {t("settings.security.loadingDevices")}</p>
+              <p className="flex items-center justify-center gap-2 py-8 text-[12px] text-ink-muted"><Loader2 size={14} className="animate-spin" /> {t("settings.security.loadingDevices")}</p>
             ) : devicesQ.isError ? (
               <p className="rounded-[10px] bg-amber-50 px-3 py-3 text-[12px] font-semibold text-amber-900">{t("settings.security.devicesUnavailable")}</p>
             ) : devices.length === 0 ? (
-              <p className="rounded-[10px] bg-[#f6f8fc] px-3 py-6 text-center text-[12px] text-[#64748b]">{t("settings.security.noDevices")}</p>
+              <p className="rounded-[10px] bg-[#f6f8fc] px-3 py-6 text-center text-[12px] text-ink-muted">{t("settings.security.noDevices")}</p>
             ) : devices.map((device, i) => {
               const id = deviceId(device);
               const isCurrent = id === currentDeviceId;
@@ -397,7 +397,7 @@ export default function SecuritySettingsPage() {
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[#f4f7fb] text-[#536583]"><MonitorSmartphone size={15} /></span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] font-bold text-[var(--brand-ink)]">{deviceLabel(device)}{isCurrent && <span className="ml-1.5"><Badge tone="blue">{t("settings.security.current")}</Badge></span>}</p>
-                    <p className="text-[11px] text-[#64748b]">{[device.platform || device.operatingSystem, `last seen ${relativeTime(deviceSeenAt(device))}`].filter(Boolean).join(" · ")}</p>
+                    <p className="text-[11px] text-ink-muted">{[device.platform || device.operatingSystem, `last seen ${relativeTime(deviceSeenAt(device))}`].filter(Boolean).join(" · ")}</p>
                   </div>
                   <Badge tone={blocked ? "red" : device.status === "active" ? "green" : "gray"}>{blocked ? t("settings.security.deviceBlocked") : device.status === "active" ? t("settings.security.deviceActive") : device.status || t("settings.security.deviceIdle")}</Badge>
                   {!isCurrent && (
@@ -420,12 +420,12 @@ export default function SecuritySettingsPage() {
           />
           <div className="px-5 pb-4">
             {eventsQ.isLoading ? (
-              <p className="flex items-center justify-center gap-2 py-8 text-[12px] text-[#64748b]"><Loader2 size={14} className="animate-spin" /> {t("settings.security.readingAudit")}</p>
+              <p className="flex items-center justify-center gap-2 py-8 text-[12px] text-ink-muted"><Loader2 size={14} className="animate-spin" /> {t("settings.security.readingAudit")}</p>
             ) : (eventsQ.data ?? []).length === 0 ? (
               <div className="py-8 text-center">
-                <ShieldCheck className="mx-auto text-[#b5c0d2]" size={26} />
+                <ShieldCheck className="mx-auto text-ink-icon" size={26} />
                 <p className="mt-2 text-[13px] font-black text-[var(--brand-ink)]">{t("settings.security.noEvents")}</p>
-                <p className="mt-1 text-[11px] text-[#64748b]">{t("settings.security.noEventsHelp")}</p>
+                <p className="mt-1 text-[11px] text-ink-muted">{t("settings.security.noEventsHelp")}</p>
               </div>
             ) : (eventsQ.data ?? []).map((row, i, arr) => {
               const denied = DENIED_ACTIONS.has(String(row.action));
@@ -433,7 +433,7 @@ export default function SecuritySettingsPage() {
                 <div key={String(row.id)} className={`flex items-center gap-3 py-2.5 ${i < arr.length - 1 ? "border-b border-[#eef2f8]" : ""}`}>
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${denied ? "bg-rose-500" : "bg-emerald-500"}`} />
                   <p className={`min-w-0 flex-1 truncate text-[12px] font-medium ${denied ? "text-rose-700" : "text-[#344668]"}`} title={summarise(row)}>{summarise(row)}</p>
-                  <span className="shrink-0 text-[11px] text-[#9aa6bb]">{relativeTime(row.created_at)}</span>
+                  <span className="shrink-0 text-[11px] text-ink-muted">{relativeTime(row.created_at)}</span>
                 </div>
               );
             })}
@@ -493,7 +493,7 @@ function ChangePinDialog({ open, onOpenChange, onChanged }: { open: boolean; onO
       <DialogContent className="max-w-[400px]">
         <DialogHeader>
           <DialogTitle className="font-display text-[17px] font-black tracking-tight text-[var(--brand-ink)]">{t("settings.security.updateOwnerPin")}</DialogTitle>
-          <p className="text-[12px] text-[#6d7c98]">{t("settings.security.updateOwnerPinHelp")}</p>
+          <p className="text-[12px] text-ink-muted">{t("settings.security.updateOwnerPinHelp")}</p>
         </DialogHeader>
         <form onSubmit={form.handleSubmit((data) => { if (!changePin.isPending) changePin.mutate(data); })} className="space-y-3.5">
           <Fld label={t("settings.security.currentPin")} err={form.formState.errors.currentPassword?.message}>

@@ -76,7 +76,7 @@ export function BillingOrderQrButton() {
           <div className="w-[min(92vw,360px)] rounded-3xl bg-white p-6 text-center shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <p className="font-display text-base font-black text-[var(--brand-ink)]">Order here</p>
-              <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="grid h-11 w-11 place-items-center rounded-lg text-[#64748b] hover:bg-[#f1f5fb]">
+              <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="grid h-11 w-11 place-items-center rounded-lg text-ink-muted hover:bg-[#f1f5fb]">
                 <X size={18} />
               </button>
             </div>
@@ -128,7 +128,7 @@ export function BillingOrderQrButton() {
                 >
                   {enabling ? "Turning on..." : "Turn on QR ordering"}
                 </Button>
-                <p className="mt-2 text-[11px] text-[#8290a8]">You can turn it off anytime in Settings → Store Profile.</p>
+                <p className="mt-2 text-[11px] text-ink-muted">You can turn it off anytime in Settings → Store Profile.</p>
               </>
             )}
           </div>

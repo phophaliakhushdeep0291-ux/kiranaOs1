@@ -849,7 +849,7 @@ export default function InventoryPage() {
           <DropdownMenuTrigger asChild>
             <button type="button" data-inventory-history-menu className="group col-span-2 flex min-h-[82px] w-full items-center gap-3 rounded-[16px] border border-[#e2e8f1] bg-white px-3.5 text-left shadow-[0_4px_14px_rgba(30,55,90,0.04)] transition-all hover:-translate-y-0.5 hover:border-[#cbd8e8] hover:shadow-[0_8px_20px_rgba(30,55,90,0.07)] lg:col-span-1">
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-[#eef4ff] text-[var(--brand)]"><Ellipsis size={20} /></span>
-              <span className="min-w-0"><span className="block text-[13px] font-bold text-[#13223f]">{t("inventory.page.moreActions")}</span><span className="mt-1 block text-[11px] leading-4 text-[#6d7c98]">{t("inventory.page.moreActionsHelp")}</span></span>
+              <span className="min-w-0"><span className="block text-[13px] font-bold text-[#13223f]">{t("inventory.page.moreActions")}</span><span className="mt-1 block text-[11px] leading-4 text-ink-muted">{t("inventory.page.moreActionsHelp")}</span></span>
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
@@ -868,7 +868,7 @@ export default function InventoryPage() {
       <div className="space-y-4">
         {activeTab !== "dashboard" ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#e2e8f1] bg-white px-4 py-3">
-            <div><p className="text-[14px] font-semibold text-[#13223f]">{activeTab === "movements" ? t("inventory.page.movementHistory") : activeTab === "purchase-bills" ? t("inventory.page.purchaseBills") : t("inventory.page.insights")}</p><p className="text-[11px] text-[#718096]">{t("inventory.page.detailRecords")}</p></div>
+            <div><p className="text-[14px] font-semibold text-[#13223f]">{activeTab === "movements" ? t("inventory.page.movementHistory") : activeTab === "purchase-bills" ? t("inventory.page.purchaseBills") : t("inventory.page.insights")}</p><p className="text-[11px] text-ink-muted">{t("inventory.page.detailRecords")}</p></div>
             <Button variant="outline" className="h-11 rounded-[8px] text-[11px] lg:mouse:h-9" onClick={() => setActiveTab("dashboard")}><ChevronLeft size={14} className="mr-1.5" />{t("inventory.page.backToStock")}</Button>
           </div>
         ) : null}
@@ -884,7 +884,7 @@ export default function InventoryPage() {
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                   <div>
                     <h2 className="text-[15px] font-semibold text-[#13223f]">{t(tradeProfile.stockTitleKey)}</h2>
-                    <p className="mt-0.5 text-[11px] text-[#6d7c98]">{t("inventory.page.productStockHelp")}</p>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">{t("inventory.page.productStockHelp")}</p>
                     {shortageCount > 0 && (
                       <button type="button" className="mt-2 rounded-md bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800"
                         onClick={() => {
@@ -926,7 +926,7 @@ export default function InventoryPage() {
                 {inventory.isLoading ? Array.from({ length: 5 }).map((_, index) => (
                   <div key={index} className="p-4"><Skeleton className="h-20 w-full rounded-[14px]" /></div>
                 )) : pagedInventoryRows.length === 0 ? (
-                  <div className="px-4 py-12 text-center"><Package className="mx-auto text-[#a2aec0]" size={28} /><p className="mt-2 text-sm font-semibold text-[#243653]">{t("inventory.page.noMatch")}</p><p className="mt-1 text-xs text-[#718096]">{t("inventory.page.noMatchHelp")}</p></div>
+                  <div className="px-4 py-12 text-center"><Package className="mx-auto text-ink-icon" size={28} /><p className="mt-2 text-sm font-semibold text-[#243653]">{t("inventory.page.noMatch")}</p><p className="mt-1 text-xs text-ink-muted">{t("inventory.page.noMatchHelp")}</p></div>
                 ) : pagedInventoryRows.map((item) => {
                   const unit = inventoryUnitLabel(item);
                   const qty = inventoryDisplayQuantity(item);
@@ -944,11 +944,11 @@ export default function InventoryPage() {
                         <span className="min-w-0">
                           <span className="block truncate text-[14px] font-extrabold text-[var(--brand-ink)]">{item.name}</span>
                           <span className="mt-1 block truncate text-[12px] font-medium text-[#52627d]">{t("inventory.page.skuLabel", { value: item.sku ?? item.barcode ?? "-" })}</span>
-                          <span className="mt-1 block truncate text-[12px] text-[#718096]">{t("inventory.page.categoryLabel", { value: categoryLabel(item.category, t) })}</span>
+                          <span className="mt-1 block truncate text-[12px] text-ink-muted">{t("inventory.page.categoryLabel", { value: categoryLabel(item.category, t) })}</span>
                         </span>
                         <span className="min-w-[88px] text-right">
-                          <span className={cn("block text-[16px] font-black", out ? "text-[#ff304f]" : low ? "text-[#f08a00]" : "text-[var(--success-ink)]")}>{tracked ? `${qty.toLocaleString("en-IN")} ${unit}` : t("inventory.page.notTracked")}</span>
-                          <span className="mt-1 block text-[12px] text-[#718096]">{t("inventory.page.valueLabel", { value: fmtMoney(qty * cost) })}</span>
+                          <span className={cn("block text-[16px] font-black", out ? "text-danger-ink" : low ? "text-warning-ink" : "text-[var(--success-ink)]")}>{tracked ? `${qty.toLocaleString("en-IN")} ${unit}` : t("inventory.page.notTracked")}</span>
+                          <span className="mt-1 block text-[12px] text-ink-muted">{t("inventory.page.valueLabel", { value: fmtMoney(qty * cost) })}</span>
                           <span className="mt-2 inline-block"><InventoryStatusBadge status={hasStockShortfall(item) ? "short" : out ? "out" : low ? "low" : "in"} /></span>
                         </span>
                       </span>
@@ -957,7 +957,7 @@ export default function InventoryPage() {
                           {packRows.map((row) => (
                             <span key={row.key} className="flex items-center justify-between gap-3 text-[12px]">
                               <span className="min-w-0 truncate font-semibold text-[#243653]">{row.label}</span>
-                              <span className={cn("shrink-0 font-black", row.isOut ? "text-[#ff304f]" : row.isLow ? "text-[#f08a00]" : "text-[var(--success-ink)]")}>{row.quantity.toLocaleString("en-IN")}</span>
+                              <span className={cn("shrink-0 font-black", row.isOut ? "text-danger-ink" : row.isLow ? "text-warning-ink" : "text-[var(--success-ink)]")}>{row.quantity.toLocaleString("en-IN")}</span>
                             </span>
                           ))}
                         </span>
@@ -974,12 +974,12 @@ export default function InventoryPage() {
                 tabIndex={0}
               >
                 <table className="w-full min-w-[860px] text-left text-[12px]">
-                  <thead><tr className="border-b border-[#e4eaf2] bg-[#f8fafc] text-[10px] font-semibold uppercase tracking-[0.02em] text-[#718096]">
+                  <thead><tr className="border-b border-[#e4eaf2] bg-[#f8fafc] text-[10px] font-semibold uppercase tracking-[0.02em] text-ink-muted">
                     <th className="px-4 py-3">{t("inventory.col.product")}</th><th className="px-3 py-3">{t("inventory.col.skuBarcode")}</th><th className="px-3 py-3">{t("inventory.col.category")}</th><th className="px-3 py-3">{t("inventory.col.unit")}</th><th className="px-3 py-3 text-right">{t("inventory.col.stock")}</th><th className="px-3 py-3 text-right">{t("inventory.page.cost")}</th><th className="px-3 py-3 text-right">{t("inventory.page.totalValue")}</th><th className="px-4 py-3 text-center">{t("inventory.col.status")}</th>
                   </tr></thead>
                   <tbody>
                     {inventory.isLoading ? Array.from({ length: 7 }).map((_, index) => <tr key={index}><td colSpan={8} className="px-4 py-3"><Skeleton className="h-7 w-full" /></td></tr>) : pagedInventoryRows.length === 0 ? (
-                      <tr><td colSpan={8} className="px-4 py-16 text-center"><Package className="mx-auto text-[#a2aec0]" size={28} /><p className="mt-2 text-sm font-semibold text-[#243653]">{t("inventory.page.noMatch")}</p><p className="mt-1 text-xs text-[#718096]">{t("inventory.page.noMatchHelp")}</p></td></tr>
+                      <tr><td colSpan={8} className="px-4 py-16 text-center"><Package className="mx-auto text-ink-icon" size={28} /><p className="mt-2 text-sm font-semibold text-[#243653]">{t("inventory.page.noMatch")}</p><p className="mt-1 text-xs text-ink-muted">{t("inventory.page.noMatchHelp")}</p></td></tr>
                     ) : pagedInventoryRows.map((item) => {
                       const unit = inventoryUnitLabel(item);
                       const qty = inventoryDisplayQuantity(item);
@@ -992,7 +992,7 @@ export default function InventoryPage() {
                       const packRows = item.packagingMode === "per_pack" ? inventoryStockRows(item) : [];
                       return <Fragment key={item.id}>
                         <tr onClick={() => openMovement("purchase", item)} className="cursor-pointer border-b border-[#eef2f6] text-[#243653] transition-colors last:border-0 hover:bg-[#f8fbff]">
-                        <td className="px-4 py-2.5"><div className="flex min-w-[160px] items-center gap-2.5"><InventoryProductAvatar item={item} /><div className="min-w-0"><p className="truncate font-semibold text-[#13223f]">{item.name}</p><p className="truncate text-[10px] text-[#7a89a3]">{item.brand ?? t("inventory.page.unbranded")}</p></div></div></td>
+                        <td className="px-4 py-2.5"><div className="flex min-w-[160px] items-center gap-2.5"><InventoryProductAvatar item={item} /><div className="min-w-0"><p className="truncate font-semibold text-[#13223f]">{item.name}</p><p className="truncate text-[10px] text-ink-muted">{item.brand ?? t("inventory.page.unbranded")}</p></div></div></td>
                         <td className="px-3 py-2.5 font-mono text-[10px] text-[#52627d]">{item.sku ?? item.barcode ?? "-"}</td>
                         <td className="px-3 py-2.5 text-[#52627d]">{categoryLabel(item.category, t)}</td>
                         <td className="px-3 py-2.5 capitalize text-[#52627d]">{packRows.length > 0 ? t("inventory.page.sizesCount", { count: packRows.length }) : unit}</td>
@@ -1027,7 +1027,7 @@ export default function InventoryPage() {
                 t("inventory.page.reorder") buttons off the edge of the stock list. */}
             <aside className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-1">
               <section className="min-w-0 rounded-[12px] border border-[#e2e8f1] bg-white p-4 shadow-[0_5px_18px_rgba(30,55,90,0.045)]">
-                <h2 className="text-[14px] font-semibold text-[#13223f]">{t("inventory.page.locationOverview")}</h2><p className="mt-0.5 text-[11px] text-[#718096]">{t("inventory.page.locationOverviewHelp")}</p>
+                <h2 className="text-[14px] font-semibold text-[#13223f]">{t("inventory.page.locationOverview")}</h2><p className="mt-0.5 text-[11px] text-ink-muted">{t("inventory.page.locationOverviewHelp")}</p>
                 <div className="mt-2 grid grid-cols-[minmax(0,110px)_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[132px_1fr]">
                   <div
                     className="h-[128px]"
@@ -1044,24 +1044,24 @@ export default function InventoryPage() {
                       </ResponsiveContainer>
                     </div>
                   </div>
-                  <div><div className="flex items-center gap-2 text-[11px]"><span className="h-2 w-2 rounded-full bg-[var(--brand)]" /><span className="font-semibold text-[#243653]">{t("inventory.page.mainStore")}</span></div><p className="ml-4 mt-1 text-[11px] text-[#718096]">{t("inventory.page.allTrackedStock")}</p></div>
+                  <div><div className="flex items-center gap-2 text-[11px]"><span className="h-2 w-2 rounded-full bg-[var(--brand)]" /><span className="font-semibold text-[#243653]">{t("inventory.page.mainStore")}</span></div><p className="ml-4 mt-1 text-[11px] text-ink-muted">{t("inventory.page.allTrackedStock")}</p></div>
                 </div>
-                <div className="flex items-center justify-between border-t border-[#edf1f6] pt-3 text-[11px]"><span className="text-[#718096]">{t("inventory.page.totalValue")}</span><span className="font-bold text-[#13223f]">{fmtMoney(stockStats.stockValue)}</span></div>
+                <div className="flex items-center justify-between border-t border-[#edf1f6] pt-3 text-[11px]"><span className="text-ink-muted">{t("inventory.page.totalValue")}</span><span className="font-bold text-[#13223f]">{fmtMoney(stockStats.stockValue)}</span></div>
               </section>
 
               <section className="min-w-0 rounded-[12px] border border-[#e2e8f1] bg-white p-4 shadow-[0_5px_18px_rgba(30,55,90,0.045)]">
-                <div className="flex items-start justify-between"><div><h2 className="text-[14px] font-semibold text-[#13223f]">{t("inventory.page.lowStockAlerts")}</h2><p className="mt-0.5 text-[11px] text-[#718096]">{t("inventory.page.lowStockAlertsHelp")}</p></div><button type="button" onClick={() => setStockFilter("low")} className="tap-target text-[11px] font-semibold text-[var(--brand)]">{t("inventory.page.viewAll")}</button></div>
+                <div className="flex items-start justify-between"><div><h2 className="text-[14px] font-semibold text-[#13223f]">{t("inventory.page.lowStockAlerts")}</h2><p className="mt-0.5 text-[11px] text-ink-muted">{t("inventory.page.lowStockAlertsHelp")}</p></div><button type="button" onClick={() => setStockFilter("low")} className="tap-target text-[11px] font-semibold text-[var(--brand)]">{t("inventory.page.viewAll")}</button></div>
                 <div className="mt-2 divide-y divide-[#edf1f6]">
-                  {lowStockRows.length === 0 ? <p className="py-7 text-center text-xs text-[#718096]">{t("inventory.page.healthyStock")}</p> : lowStockRows.slice(0, 3).map((item) => {
+                  {lowStockRows.length === 0 ? <p className="py-7 text-center text-xs text-ink-muted">{t("inventory.page.healthyStock")}</p> : lowStockRows.slice(0, 3).map((item) => {
                     const unit = inventoryUnitLabel(item);
-                    return <div key={item.id} className="flex items-center gap-2.5 py-2.5"><InventoryProductAvatar item={item} compact /><div className="min-w-0 flex-1"><p className="truncate text-[11px] font-semibold text-[#243653]">{item.name}</p><p className="mt-0.5 text-[10px] text-[#ff304f]">{t("inventory.page.quantityLeft", { quantity: inventoryDisplayQuantity(item), unit })}</p></div><Button variant="outline" size="sm" className="h-7 rounded-[7px] border-[#ffd7a6] bg-[#fff9ef] px-2.5 text-[10px] font-semibold text-[#f08a00]" onClick={() => openMovement("purchase", item)}>{t("inventory.page.reorder")}</Button></div>;
+                    return <div key={item.id} className="flex items-center gap-2.5 py-2.5"><InventoryProductAvatar item={item} compact /><div className="min-w-0 flex-1"><p className="truncate text-[11px] font-semibold text-[#243653]">{item.name}</p><p className="mt-0.5 text-[10px] text-danger-ink">{t("inventory.page.quantityLeft", { quantity: inventoryDisplayQuantity(item), unit })}</p></div><Button variant="outline" size="sm" className="h-7 rounded-[7px] border-[#ffd7a6] bg-[#fff9ef] px-2.5 text-[10px] font-semibold text-warning-ink" onClick={() => openMovement("purchase", item)}>{t("inventory.page.reorder")}</Button></div>;
                   })}
                 </div>
               </section>
 
               <section className="min-w-0 rounded-[12px] border border-[#e2e8f1] bg-white p-4 shadow-[0_5px_18px_rgba(30,55,90,0.045)] md:col-span-2 xl:col-span-1">
-                <div className="flex items-start justify-between"><div><h2 className="text-[14px] font-semibold text-[#13223f]">{t("inventory.page.recentUpdates")}</h2><p className="mt-0.5 text-[11px] text-[#718096]">{t("inventory.page.recentUpdatesHelp")}</p></div><button type="button" onClick={() => setActiveTab("movements")} className="tap-target text-[11px] font-semibold text-[var(--brand)]">{t("inventory.page.viewAll")}</button></div>
-                <div className="mt-2 divide-y divide-[#edf1f6]">{recentMovements.length === 0 ? <p className="py-7 text-center text-xs text-[#718096]">{t("inventory.page.noUpdates")}</p> : recentMovements.map((entry) => <RecentMovementRow key={entry.id} entry={entry} />)}</div>
+                <div className="flex items-start justify-between"><div><h2 className="text-[14px] font-semibold text-[#13223f]">{t("inventory.page.recentUpdates")}</h2><p className="mt-0.5 text-[11px] text-ink-muted">{t("inventory.page.recentUpdatesHelp")}</p></div><button type="button" onClick={() => setActiveTab("movements")} className="tap-target text-[11px] font-semibold text-[var(--brand)]">{t("inventory.page.viewAll")}</button></div>
+                <div className="mt-2 divide-y divide-[#edf1f6]">{recentMovements.length === 0 ? <p className="py-7 text-center text-xs text-ink-muted">{t("inventory.page.noUpdates")}</p> : recentMovements.map((entry) => <RecentMovementRow key={entry.id} entry={entry} />)}</div>
               </section>
             </aside>
           </div>
@@ -1076,7 +1076,7 @@ export default function InventoryPage() {
           <section data-inventory-trace className="overflow-hidden rounded-[18px] border border-[#dfe7f2] bg-white shadow-[0_14px_40px_rgba(23,43,77,0.07)]">
             <div className="border-b border-[#e8edf5] bg-[linear-gradient(135deg,#f8fbff_0%,#f7f4ff_100%)] px-4 py-4 sm:px-5">
               <p className="text-[13px] font-black text-[#152542]">{t("inventory.page.movementTrace")}</p>
-              <p className="mt-1 text-[11px] leading-4 text-[#687995]">{t("inventory.page.movementTraceHelp")}</p>
+              <p className="mt-1 text-[11px] leading-4 text-ink-muted">{t("inventory.page.movementTraceHelp")}</p>
             </div>
             {movementRows.length === 0 ? <p className="px-4 py-12 text-center text-sm text-muted-foreground">{t("inventory.page.noMovements")}</p> : (
               <div className="divide-y divide-[#e9eef5] md:hidden">
@@ -1268,10 +1268,10 @@ type InventoryTone = "blue" | "violet" | "amber" | "rose" | "green" | "orange";
 const INVENTORY_TONES: Record<InventoryTone, string> = {
   blue: "border-[var(--brand-border)] bg-[#eaf2ff] text-[var(--brand)]",
   violet: "border-[#ddd3ff] bg-[#f0ebff] text-[#7047eb]",
-  amber: "border-[#ffdca8] bg-[#fff2df] text-[#f08a00]",
-  rose: "border-[#ffcfd7] bg-[#ffecef] text-[#ff304f]",
-  green: "border-[#c8f1d5] bg-[#e7faee] text-[#11a84b]",
-  orange: "border-[#ffd7ae] bg-[#fff3e7] text-[#ff7a00]",
+  amber: "border-[#ffdca8] bg-[#fff2df] text-warning-ink",
+  rose: "border-[#ffcfd7] bg-[#ffecef] text-danger-ink",
+  green: "border-[#c8f1d5] bg-[#e7faee] text-success-ink",
+  orange: "border-[#ffd7ae] bg-[#fff3e7] text-warning-ink",
 };
 
 /**
@@ -1297,11 +1297,11 @@ function InventoryMetricCard({ label, value, detail, tone, icon }: { label: stri
   return (
     <div className="min-h-[108px] rounded-[12px] border border-[#e2e8f1] bg-white p-4 shadow-[0_5px_18px_rgba(30,55,90,0.045)]">
       <div className="flex items-start justify-between gap-3">
-        <p className="min-w-0 text-[11px] font-medium text-[#6d7c98]">{label}</p>
+        <p className="min-w-0 text-[11px] font-medium text-ink-muted">{label}</p>
         <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border ${INVENTORY_TONES[tone]}`}>{icon}</span>
       </div>
       <p className="mt-2 break-words text-[21px] font-bold leading-none tabular-nums text-[#13223f]">{value}</p>
-      <p className={`mt-3 text-[10px] font-medium ${tone === "green" ? "text-[#15803d]" : "text-[#718096]"}`}>{detail}</p>
+      <p className={`mt-3 text-[10px] font-medium ${tone === "green" ? "text-[#15803d]" : "text-ink-muted"}`}>{detail}</p>
     </div>
   );
 }
@@ -1310,7 +1310,7 @@ function InventoryActionCard({ label, detail, tone, icon, onClick }: { label: st
   return (
     <button type="button" onClick={onClick} className="group flex min-h-[82px] w-full items-center gap-3 rounded-[16px] border border-[#e2e8f1] bg-white px-3.5 text-left shadow-[0_4px_14px_rgba(30,55,90,0.04)] transition-all hover:-translate-y-0.5 hover:border-[#cbd8e8] hover:shadow-[0_8px_20px_rgba(30,55,90,0.07)]">
       <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[14px] border ${INVENTORY_TONES[tone]}`}>{icon}</span>
-      <span className="min-w-0"><span className="block text-[13px] font-bold leading-4 text-[#13223f]">{label}</span><span className="mt-1 block text-[11px] leading-4 text-[#6d7c98]">{detail}</span></span>
+      <span className="min-w-0"><span className="block text-[13px] font-bold leading-4 text-[#13223f]">{label}</span><span className="mt-1 block text-[11px] leading-4 text-ink-muted">{detail}</span></span>
     </button>
   );
 }
@@ -1338,7 +1338,7 @@ function InventoryProductAvatar({ item, compact = false }: { item: InventoryItem
 
 function InventoryStatusBadge({ status }: { status: "in" | "low" | "out" | "short" }) {
   const { t } = useAppLanguage();
-  const style = status === "in" ? "border-[#c7ecd4] bg-[#eaf9ef] text-[#169447]" : status === "low" ? "border-[#ffddb1] bg-[#fff5e8] text-[#ed8a00]" : "border-[#ffcdd4] bg-[#fff0f2] text-[#f2384f]";
+  const style = status === "in" ? "border-[#c7ecd4] bg-[#eaf9ef] text-success-ink" : status === "low" ? "border-[#ffddb1] bg-[#fff5e8] text-warning-ink" : "border-[#ffcdd4] bg-[#fff0f2] text-danger-ink";
   return <span className={`inline-flex rounded-[6px] border px-2 py-1 text-[10px] font-semibold ${style}`}>{status === "short" ? t("inventory.stock.short") : status === "in" ? t("inventory.stock.inStock") : status === "low" ? t("inventory.stock.lowStock") : t("inventory.stock.outOfStock")}</span>;
 }
 
@@ -1349,13 +1349,13 @@ function InventoryPagination({ page, pages, total, onChange }: { page: number; p
   const visible = Array.from({ length: Math.min(pages, 3) }, (_, index) => Math.min(Math.max(1, page - 1) + index, pages)).filter((value, index, rows) => rows.indexOf(value) === index);
   return (
     <div className="flex flex-col items-center justify-between gap-3 border-t border-[#e8edf4] px-4 py-3 sm:flex-row">
-      <p className="text-[10px] text-[#718096]">{t("inventory.page.showingRange", { first, last, total: total.toLocaleString("en-IN") })}</p>
+      <p className="text-[10px] text-ink-muted">{t("inventory.page.showingRange", { first, last, total: total.toLocaleString("en-IN") })}</p>
       {/* Real 44px boxes rather than `.tap-target` overlays: these buttons sit
           4px apart, and at that spacing each overlay would reach across into its
           neighbour's visible box and take the tap. Density comes back for a
           mouse via `lg:mouse:`. */}
       <div className="flex items-center gap-1.5 lg:mouse:gap-1"><button type="button" aria-label={t("products.previousPage")} disabled={page === 1} onClick={() => onChange(page - 1)} className="grid h-11 w-11 place-items-center rounded-[7px] border border-[#dfe6ef] text-[#52627d] disabled:opacity-35 lg:mouse:h-8 lg:mouse:w-8"><ChevronLeft size={14} /></button>{visible.map((number) => <button type="button" key={number} aria-label={t("inventory.page.pageNumber", { number })} aria-current={number === page ? "page" : undefined} onClick={() => onChange(number)} className={`grid h-11 min-w-11 place-items-center rounded-[7px] px-2 text-[11px] font-semibold lg:mouse:h-8 lg:mouse:min-w-8 ${number === page ? "bg-[var(--brand)] text-white" : "border border-[#dfe6ef] text-[#52627d]"}`}>{number}</button>)}<button type="button" aria-label={t("products.nextPage")} disabled={page === pages} onClick={() => onChange(page + 1)} className="grid h-11 w-11 place-items-center rounded-[7px] border border-[#dfe6ef] text-[#52627d] disabled:opacity-35 lg:mouse:h-8 lg:mouse:w-8"><ChevronRight size={14} /></button></div>
-      <p className="text-[10px] text-[#718096]">{t("inventory.page.rowsPerPage", { count: STOCK_ROWS_PER_PAGE })}</p>
+      <p className="text-[10px] text-ink-muted">{t("inventory.page.rowsPerPage", { count: STOCK_ROWS_PER_PAGE })}</p>
     </div>
   );
 }
@@ -1414,7 +1414,7 @@ function RecentMovementRow({ entry }: { entry: MovementEntry }) {
   return (
     <div className="flex items-center gap-2.5 py-2.5">
       <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border ${INVENTORY_TONES[tone]}`}>{icon}</span>
-      <div className="min-w-0 flex-1"><p className="truncate text-[11px] font-semibold text-[#243653]">{movementLabel(type, t)}</p><p className="truncate text-[10px] text-[#718096]">{entry.productName ?? t("inventory.page.inventoryItem")} · {movementActor(entry, t)} · {format(safeDate(entry.createdAt ?? entry.created_at), "d MMM, h:mm a")}</p></div>
+      <div className="min-w-0 flex-1"><p className="truncate text-[11px] font-semibold text-[#243653]">{movementLabel(type, t)}</p><p className="truncate text-[10px] text-ink-muted">{entry.productName ?? t("inventory.page.inventoryItem")} · {movementActor(entry, t)} · {format(safeDate(entry.createdAt ?? entry.created_at), "d MMM, h:mm a")}</p></div>
       <span className={`text-[11px] font-semibold ${positive ? "text-[#15803d]" : "text-[#be123c]"}`}>{positive ? "+" : ""}{quantity} {entry.unit ?? ""}</span>
     </div>
   );

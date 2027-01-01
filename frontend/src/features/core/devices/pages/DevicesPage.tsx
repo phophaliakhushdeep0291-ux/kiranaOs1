@@ -102,7 +102,7 @@ function DeviceHealthStrip({ health }: { health?: DeviceHealthDto }) {
             {item.label}: <span className="font-semibold text-[var(--brand-ink)]">{item.value}</span>
           </span>
         ))}
-        <span className="ml-auto text-[11px] text-[#8a97ab]">{t("devices.health.checkedAt", { when: relative(health.createdAt) })}</span>
+        <span className="ml-auto text-[11px] text-ink-muted">{t("devices.health.checkedAt", { when: relative(health.createdAt) })}</span>
       </div>
     </div>
   );
@@ -364,18 +364,18 @@ export default function DevicesPage({ embedded = false }: { embedded?: boolean }
                       <Badge variant="outline" className={statusStyle(status)}>{status.replace(/_/g, " ")}</Badge>
                     </div>
                     <p className="mt-1 truncate text-xs text-[#60708e]">{[device.browser, device.operatingSystem].filter(Boolean).join(" on ") || device.platform || t("devices.card.webInstallation")}</p>
-                    <p className="mt-1 text-[11px] text-[#8a97ab]">{t("devices.card.registeredOn", { date: fullDate(device.registeredAt) })}</p>
+                    <p className="mt-1 text-[11px] text-ink-muted">{t("devices.card.registeredOn", { date: fullDate(device.registeredAt) })}</p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-xs xl:grid-cols-1">
-                  <div><p className="font-semibold text-[#8a97ab]">{t("devices.card.lastActive")}</p><p className="mt-1 font-bold text-[var(--brand-ink)]">{relative(device.lastSeenAt || device.last_active_at)}</p></div>
-                  <div><p className="font-semibold text-[#8a97ab]">{t("devices.card.lastLogin")}</p><p className="mt-1 font-bold text-[var(--brand-ink)]">{relative(device.lastLoginAt)}</p></div>
+                  <div><p className="font-semibold text-ink-muted">{t("devices.card.lastActive")}</p><p className="mt-1 font-bold text-[var(--brand-ink)]">{relative(device.lastSeenAt || device.last_active_at)}</p></div>
+                  <div><p className="font-semibold text-ink-muted">{t("devices.card.lastLogin")}</p><p className="mt-1 font-bold text-[var(--brand-ink)]">{relative(device.lastLoginAt)}</p></div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-xs xl:grid-cols-1">
-                  <div><p className="font-semibold text-[#8a97ab]">{t("devices.card.signedIn")}</p><p className="mt-1 font-bold text-[var(--brand-ink)]">{/* Who holds a live session, not who happened to log in last: on a shared counter tablet those differ. */}{device.signedInUsers?.length ? device.signedInUsers.map((user) => user.name || user.role || t("devices.card.unknownUser")).join(", ") : device.lastUserName || t("devices.card.nobody")}</p></div>
-                  <div className="flex items-center gap-1.5 font-bold text-[var(--brand-ink)]">{device.activity === "online" ? <Wifi className="h-3.5 w-3.5 text-emerald-600" /> : <WifiOff className="h-3.5 w-3.5 text-[#94a3b8]" />}{t("devices.card.lastSync", { when: relative(device.lastSyncAt) })}</div>
+                  <div><p className="font-semibold text-ink-muted">{t("devices.card.signedIn")}</p><p className="mt-1 font-bold text-[var(--brand-ink)]">{/* Who holds a live session, not who happened to log in last: on a shared counter tablet those differ. */}{device.signedInUsers?.length ? device.signedInUsers.map((user) => user.name || user.role || t("devices.card.unknownUser")).join(", ") : device.lastUserName || t("devices.card.nobody")}</p></div>
+                  <div className="flex items-center gap-1.5 font-bold text-[var(--brand-ink)]">{device.activity === "online" ? <Wifi className="h-3.5 w-3.5 text-emerald-600" /> : <WifiOff className="h-3.5 w-3.5 text-ink-icon" />}{t("devices.card.lastSync", { when: relative(device.lastSyncAt) })}</div>
                 </div>
 
                 {canManageDevices ? <div className="flex min-w-0 flex-wrap gap-2 xl:justify-end">
@@ -386,7 +386,7 @@ export default function DevicesPage({ embedded = false }: { embedded?: boolean }
                   ) : (
                     <Button size="icon" variant="outline" title={t("devices.action.block")} onClick={() => openProtectedAction(device, "block")} disabled={offlineFallback || current || status === "revoked"}><Ban className="h-4 w-4" /></Button>
                   )}
-                  <Button size={current ? "sm" : "icon"} variant="outline" title={t(current ? "devices.action.logoutAndRemoveTitle" : "devices.action.remove")} className="text-rose-600 hover:text-rose-700" onClick={() => openProtectedAction(device, "remove")} disabled={offlineFallback || status === "revoked"}><Trash2 className={current ? "mr-1.5 h-4 w-4" : "h-4 w-4"} />{current ? t("devices.action.logoutAndRemove") : null}</Button>
+                  <Button size={current ? "sm" : "icon"} variant="outline" title={t(current ? "devices.action.logoutAndRemoveTitle" : "devices.action.remove")} className="text-danger-ink hover:text-rose-700" onClick={() => openProtectedAction(device, "remove")} disabled={offlineFallback || status === "revoked"}><Trash2 className={current ? "mr-1.5 h-4 w-4" : "h-4 w-4"} />{current ? t("devices.action.logoutAndRemove") : null}</Button>
                 </div> : null}
                 <DeviceHealthStrip health={healthByDevice[id]} />
               </article>
@@ -417,7 +417,7 @@ export default function DevicesPage({ embedded = false }: { embedded?: boolean }
               return (
                 <article key={device.id || id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                   <div className="flex min-w-0 gap-3">
-                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#f1f5f9] text-[#64748b]"><DeviceIcon device={device} /></div>
+                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#f1f5f9] text-ink-muted"><DeviceIcon device={device} /></div>
                     <div className="min-w-0">
                       <p className="truncate font-bold text-[var(--brand-ink)]">{device.deviceName || device.device_name || t("devices.idle.unnamed")}</p>
                       <p className="mt-0.5 truncate text-xs text-[#60708e]">{t("devices.idle.lastSeen", { when: relative(device.lastSeenAt) })}{device.lastUserName ? ` · ${t("devices.idle.lastUsedBy", { name: device.lastUserName })}` : ""}</p>
@@ -426,7 +426,7 @@ export default function DevicesPage({ embedded = false }: { embedded?: boolean }
                   <div className="flex items-center gap-2">
                     <Badge variant="outline" className={statusStyle(status)}>{status === "revoked" ? t("devices.idle.removed") : status}</Badge>
                     {canManageDevices ? (
-                      <Button size="icon" variant="outline" title={t("devices.action.remove")} className="text-rose-600 hover:text-rose-700" onClick={() => openProtectedAction(device, "remove")} disabled={offlineFallback || status === "revoked"}><Trash2 className="h-4 w-4" /></Button>
+                      <Button size="icon" variant="outline" title={t("devices.action.remove")} className="text-danger-ink hover:text-rose-700" onClick={() => openProtectedAction(device, "remove")} disabled={offlineFallback || status === "revoked"}><Trash2 className="h-4 w-4" /></Button>
                     ) : null}
                   </div>
                 </article>

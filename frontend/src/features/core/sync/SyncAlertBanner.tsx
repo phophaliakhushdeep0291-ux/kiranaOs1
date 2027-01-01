@@ -143,7 +143,7 @@ export function SyncAlertBanner() {
           : <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />}
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-bold leading-tight">{headline}</div>
-        <div className="text-[11px] leading-tight opacity-80">{sub}</div>
+        <div className="text-[11px] leading-tight">{sub}</div>
       </div>
       {/* Nothing to retry while the queue is already moving — offering it there
           invites a second cycle that the engine would only serialise anyway. And

@@ -85,7 +85,7 @@ export default function KitchenStockPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-[#64748b]">
+      <div className="flex min-h-[50vh] items-center justify-center text-ink-muted">
         <Loader2 className="mr-2 animate-spin" size={18} /> {t("restaurant.kitchenStock.reading")}
       </div>
     );
@@ -140,7 +140,7 @@ export default function KitchenStockPage() {
       </div>
 
       <section className="space-y-2">
-        <h2 className="text-[12px] font-black uppercase tracking-wider text-[#64748b]">{t("restaurant.kitchenStock.runningOut")}</h2>
+        <h2 className="text-[12px] font-black uppercase tracking-wider text-ink-muted">{t("restaurant.kitchenStock.runningOut")}</h2>
         {(stock?.ingredients.length ?? 0) === 0 ? (
           <EmptyCard>
             {t("restaurant.kitchenStock.noIngredients")}
@@ -155,13 +155,13 @@ export default function KitchenStockPage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-bold text-[var(--brand-ink)]">{row.name}</div>
-                  <div className="text-[11px] text-[#64748b]">
+                  <div className="text-[11px] text-ink-muted">
                     used in {row.usedInDishes} dish{row.usedInDishes === 1 ? "" : "es"}
                     {row.threshold > 0 ? ` · alert at ${qtyLabel(row.threshold, row.baseUnit)}` : ""}
                   </div>
                 </div>
                 <div className={cn("shrink-0 text-right font-display text-[15px] font-black",
-                  row.status === "out" ? "text-[#dc2626]" : row.status === "low" ? "text-[#d97706]" : "text-[var(--brand-ink)]")}>
+                  row.status === "out" ? "text-[#dc2626]" : row.status === "low" ? "text-warning-ink" : "text-[var(--brand-ink)]")}>
                   {qtyLabel(row.stockBaseQty, row.baseUnit)}
                 </div>
               </div>
@@ -171,7 +171,7 @@ export default function KitchenStockPage() {
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-[12px] font-black uppercase tracking-wider text-[#64748b]">{t("restaurant.kitchenStock.canServe")}</h2>
+        <h2 className="text-[12px] font-black uppercase tracking-wider text-ink-muted">{t("restaurant.kitchenStock.canServe")}</h2>
         {(stock?.dishes.length ?? 0) === 0 ? (
           <EmptyCard>{t("restaurant.kitchenStock.noRecipes")}</EmptyCard>
         ) : (
@@ -193,7 +193,7 @@ export default function KitchenStockPage() {
                       {row.portionsPossible === null ? "no limit" : `${row.portionsPossible} left`}
                     </span>
                   </div>
-                  <div className="mt-1 text-[11px] text-[#64748b]">
+                  <div className="mt-1 text-[11px] text-ink-muted">
                     {row.componentCount} ingredient{row.componentCount === 1 ? "" : "s"}
                     {row.menuCourse ? ` · ${row.menuCourse}` : ""}
                   </div>
@@ -211,10 +211,10 @@ export default function KitchenStockPage() {
 
       {withoutRecipe.length > 0 ? (
         <section className="space-y-2">
-          <h2 className="text-[12px] font-black uppercase tracking-wider text-[#64748b]">
+          <h2 className="text-[12px] font-black uppercase tracking-wider text-ink-muted">
             {t("restaurant.kitchenStock.noRecipeYet")}
           </h2>
-          <p className="text-[12px] text-[#64748b]">
+          <p className="text-[12px] text-ink-muted">
             {t("restaurant.kitchenStock.noRecipeHelp")}
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -249,13 +249,13 @@ export default function KitchenStockPage() {
 }
 
 function EmptyCard({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-2xl border border-dashed p-8 text-center text-[13px] text-[#64748b]">{children}</div>;
+  return <div className="rounded-2xl border border-dashed p-8 text-center text-[13px] text-ink-muted">{children}</div>;
 }
 
 function Stat({ icon, label, value, alarming }: { icon: React.ReactNode; label: string; value: string; alarming?: boolean }) {
   return (
     <div className={cn("rounded-2xl border bg-white p-3.5", alarming && "border-[#fed7aa] bg-[#fff7ed]")}>
-      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#64748b]">
+      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-ink-muted">
         {icon} {label}
       </div>
       <div className={cn("mt-1 font-display text-[20px] font-black", alarming ? "text-[#c2410c]" : "text-[var(--brand-ink)]")}>{value}</div>
@@ -356,17 +356,17 @@ function RecipeEditor({
         <DialogHeader><DialogTitle>{t("restaurant.kitchenStock.whatGoesInto", { dish: dish.name })}</DialogTitle></DialogHeader>
 
         {loading ? (
-          <div className="flex items-center gap-2 py-8 text-[13px] text-[#64748b]">
+          <div className="flex items-center gap-2 py-8 text-[13px] text-ink-muted">
             <Loader2 className="animate-spin" size={16} /> {t("restaurant.kitchenStock.loadingRecipe")}
           </div>
         ) : (
           <div className="space-y-3 py-1">
-            <p className="text-[12px] leading-relaxed text-[#64748b]">
+            <p className="text-[12px] leading-relaxed text-ink-muted">
               {t("restaurant.kitchenStock.perPortionHelp")}
             </p>
 
             {rows.length === 0 ? (
-              <div className="rounded-xl border border-dashed p-5 text-center text-[12px] text-[#64748b]">
+              <div className="rounded-xl border border-dashed p-5 text-center text-[12px] text-ink-muted">
                 {t("restaurant.kitchenStock.emptyRecipe")}
               </div>
             ) : null}
@@ -385,7 +385,7 @@ function RecipeEditor({
                       type="button"
                       aria-label={`Remove ${row.ingredientName}`}
                       onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}
-                      className="grid h-11 w-11 place-items-center lg:mouse:h-8 lg:mouse:w-8 rounded-lg text-[#94a3b8] hover:bg-[#f1f5fb]"
+                      className="grid h-11 w-11 place-items-center lg:mouse:h-8 lg:mouse:w-8 rounded-lg text-ink-icon hover:bg-[#f1f5fb]"
                     >
                       <Trash2 size={14} />
                     </button>
@@ -424,9 +424,9 @@ function RecipeEditor({
                       onClick={() => addIngredient(product)}
                       className="flex w-full items-center gap-2 border-b px-3 py-2 text-left text-[13px] last:border-b-0 hover:bg-[#f8fafc]"
                     >
-                      <Package size={14} className="text-[#94a3b8]" />
+                      <Package size={14} className="text-ink-icon" />
                       <span className="min-w-0 flex-1 truncate">{product.name}</span>
-                      <span className="text-[11px] text-[#94a3b8]">
+                      <span className="text-[11px] text-ink-muted">
                         {qtyLabel(Number(product.stockBaseQty ?? 0), product.baseUnit ?? null)}
                       </span>
                     </button>
@@ -436,7 +436,7 @@ function RecipeEditor({
             </div>
 
             {cost > 0 ? (
-              <p className="text-[12px] text-[#64748b]">
+              <p className="text-[12px] text-ink-muted">
                 {t("restaurant.kitchenStock.lastCost", { amount: rupees(cost) })}
                 {dish.price > 0 ? ` against a ${rupees(dish.price)} price` : ""}.
               </p>

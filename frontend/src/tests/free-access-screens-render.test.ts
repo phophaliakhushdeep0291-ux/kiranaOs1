@@ -111,7 +111,7 @@ describe("screens during the launch promotion", () => {
     expect(html).not.toContain("Compare and upgrade");
     expect(html).not.toContain("Cancel plan");
     expect(html).toContain('text-emerald-700">Free</p>');
-    expect(html).not.toContain('text-[#66758d]">/month');
+    expect(html).not.toContain('text-ink-muted">/month');
     // The comparison grid is still shown, as the prices that apply afterwards, but cannot start a checkout.
     expect(html.match(/<button[^>]*disabled=""[^>]*>/g)?.length ?? 0).toBeGreaterThanOrEqual(3);
   });

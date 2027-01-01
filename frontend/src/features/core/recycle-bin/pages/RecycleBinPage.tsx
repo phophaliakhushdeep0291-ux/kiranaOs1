@@ -13,6 +13,7 @@ import { restoreBillWithOwnerPinLocalFirst } from "@/features/core/bills/local-a
 import { isMergedBillTwin } from "@/features/core/sync/bill-reconciliation";
 import { auditReasonFor, deleteReasonsByEntity, permanentDeleteDisabledMessage, restoreEntityFromRecycleBinLocalFirst, type RecyclableEntityType } from "@/features/core/recycle-bin/local-actions";
 import { DataTableCard, EmptyState, FilterBar, PageHeader, PageShell, SearchInputWithIcon, SyncBadge } from "@/components/shared";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 interface RecycleRow extends Record<string, unknown> {
   id: string;
@@ -108,6 +109,7 @@ function dateText(value: string) {
 }
 
 export default function RecycleBinPage() {
+  const { t } = useAppLanguage();
   const { toast } = useToast();
   const { data: rows = [], isLoading, refetch } = useRecycleRows();
   const [search, setSearch] = useState("");
@@ -166,7 +168,7 @@ export default function RecycleBinPage() {
       <FilterBar actions={<Button variant="outline" onClick={() => void refetch()}><RefreshCcw size={15} className="mr-1" />Refresh</Button>}>
         <SearchInputWithIcon label="Search recycle bin" placeholder="Search deleted items" value={search} onChange={(event) => setSearch(event.target.value)} />
         <Select value={filter} onValueChange={(value) => setFilter(value as EntityFilter)}>
-          <SelectTrigger className="w-full sm:w-56"><SelectValue placeholder="Type" /></SelectTrigger>
+          <SelectTrigger aria-label={t("settings.sync.type")} className="w-full sm:w-56"><SelectValue placeholder="Type" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All deleted records</SelectItem>
             <SelectItem value="bill">Bills</SelectItem>

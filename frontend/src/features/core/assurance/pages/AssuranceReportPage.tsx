@@ -90,7 +90,7 @@ export default function AssuranceReportPage() {
             <StatCard
               label={t("assurance.report.criticalOpen")}
               value={report.findings.openCritical}
-              tone={report.findings.openCritical > 0 ? "text-[#ef4444]" : undefined}
+              tone={report.findings.openCritical > 0 ? "text-danger-ink" : undefined}
             />
             <StatCard
               label={t("assurance.stat.toCheck")}

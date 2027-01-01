@@ -239,7 +239,7 @@ export default function NotificationsSettingsPage() {
                         {statusQ.isError ? "Status unavailable" : liveStatus.label}
                       </Badge>
                     </div>
-                    <p className="mt-1 max-w-xl text-[12px] text-[#64748b]">
+                    <p className="mt-1 max-w-xl text-[12px] text-ink-muted">
                       {statusQ.isError ? "The backend status request failed. No channel is being shown as connected." : liveStatus.detail}
                     </p>
                   </div>
@@ -291,13 +291,13 @@ export default function NotificationsSettingsPage() {
           <CardHead icon={<ServerCog size={15} />} title={t("settings.notify.templatesTitle")} sub={t("settings.notify.templatesSub")} />
           <div className="space-y-2.5 px-5 pb-5">
             {!automationEnabled ? (
-              <p className="rounded-[10px] bg-[#f6f8fc] px-3 py-6 text-center text-[12px] text-[#64748b]">{t("settings.notify.withWhatsapp")}</p>
+              <p className="rounded-[10px] bg-[#f6f8fc] px-3 py-6 text-center text-[12px] text-ink-muted">{t("settings.notify.withWhatsapp")}</p>
             ) : templatesQ.isLoading ? (
-              <p className="flex items-center justify-center gap-2 py-8 text-[12px] text-[#64748b]"><Loader2 size={14} className="animate-spin" /> {t("settings.notify.loadingTemplates")}</p>
+              <p className="flex items-center justify-center gap-2 py-8 text-[12px] text-ink-muted"><Loader2 size={14} className="animate-spin" /> {t("settings.notify.loadingTemplates")}</p>
             ) : templatesQ.isError ? (
               <p className="rounded-[10px] bg-rose-50 px-3 py-3 text-[12px] font-semibold text-rose-700">{t("settings.notify.templatesFailed")}</p>
             ) : (templatesQ.data ?? []).length === 0 ? (
-              <p className="rounded-[10px] bg-[#f6f8fc] px-3 py-6 text-center text-[12px] text-[#64748b]">{t("settings.notify.noTemplates")}</p>
+              <p className="rounded-[10px] bg-[#f6f8fc] px-3 py-6 text-center text-[12px] text-ink-muted">{t("settings.notify.noTemplates")}</p>
             ) : (
               (templatesQ.data ?? []).map((template) => (
                 <div key={template.id} className="rounded-[11px] border border-[#e7edf7] px-3.5 py-3">
@@ -307,9 +307,10 @@ export default function NotificationsSettingsPage() {
                         <p className="truncate text-[13px] font-black text-[var(--brand-ink)]">{template.name}</p>
                         <Badge tone={template.active ? "green" : "gray"}>{template.active ? t("settings.notify.templateActive") : t("settings.notify.templatePaused")}</Badge>
                       </div>
-                      <p className="mt-1 line-clamp-2 text-[11px] leading-5 text-[#64748b]">{template.templateText}</p>
+                      <p className="mt-1 line-clamp-2 text-[11px] leading-5 text-ink-muted">{template.templateText}</p>
                     </div>
                     <Switch
+                      aria-label={template.name}
                       checked={template.active}
                       disabled={updateTemplate.isPending}
                       onCheckedChange={(active) => updateTemplate.mutate({ id: template.id, data: { active } })}
@@ -331,35 +332,35 @@ export default function NotificationsSettingsPage() {
           icon={<Clock3 size={15} />}
           title={t("settings.notify.historyTitle")}
           sub={t("settings.notify.historySub")}
-          action={logsQ.isFetching ? <Loader2 size={14} className="animate-spin text-[#64748b]" /> : undefined}
+          action={logsQ.isFetching ? <Loader2 size={14} className="animate-spin text-ink-muted" /> : undefined}
         />
         <div className="px-5 pb-5">
           {!automationEnabled ? (
-            <p className="rounded-[10px] bg-[#f6f8fc] px-3 py-6 text-center text-[12px] text-[#64748b]">{t("settings.notify.historyWithWhatsapp")}</p>
+            <p className="rounded-[10px] bg-[#f6f8fc] px-3 py-6 text-center text-[12px] text-ink-muted">{t("settings.notify.historyWithWhatsapp")}</p>
           ) : logsQ.isError ? (
             <p className="rounded-[10px] bg-rose-50 px-3 py-3 text-[12px] font-semibold text-rose-700">{t("settings.notify.historyFailed")}</p>
           ) : logsQ.isLoading ? (
-            <p className="flex items-center justify-center gap-2 py-8 text-[12px] text-[#64748b]"><Loader2 size={14} className="animate-spin" /> {t("settings.notify.loadingDeliveries")}</p>
+            <p className="flex items-center justify-center gap-2 py-8 text-[12px] text-ink-muted"><Loader2 size={14} className="animate-spin" /> {t("settings.notify.loadingDeliveries")}</p>
           ) : logs.length === 0 ? (
             <div className="py-10 text-center">
-              <MessageCircle className="mx-auto text-[#b5c0d2]" size={28} />
+              <MessageCircle className="mx-auto text-ink-icon" size={28} />
               <p className="mt-2 text-[13px] font-black text-[var(--brand-ink)]">{t("settings.notify.noAttempts")}</p>
-              <p className="mt-1 text-[11px] text-[#64748b]">{t("settings.notify.noAttemptsHelp")}</p>
+              <p className="mt-1 text-[11px] text-ink-muted">{t("settings.notify.noAttemptsHelp")}</p>
             </div>
           ) : (
             <div className="app-table-scroll overflow-x-auto rounded-[11px] border border-[#e7edf7]">
               <table className="w-full min-w-[760px] text-left text-[12px]">
-                <thead className="bg-[#f7f9fd] text-[10px] font-black uppercase tracking-wide text-[#64748b]">
+                <thead className="bg-[#f7f9fd] text-[10px] font-black uppercase tracking-wide text-ink-muted">
                   <tr><th className="px-4 py-2.5">{t("settings.notify.customer")}</th><th className="px-4 py-2.5">{t("settings.notify.message")}</th><th className="px-4 py-2.5">{t("settings.notify.provider")}</th><th className="px-4 py-2.5">{t("settings.notify.status")}</th><th className="px-4 py-2.5">{t("settings.notify.time")}</th></tr>
                 </thead>
                 <tbody>
                   {logs.map((log) => (
                     <tr key={log.id} className="border-t border-[#eef2f8]">
-                      <td className="px-4 py-3"><p className="font-black text-[var(--brand-ink)]">{log.customerName || t("settings.notify.customer")}</p><p className="text-[10px] text-[#8290a8]">{log.customerMobileMasked || t("settings.notify.noMobile")}</p></td>
-                      <td className="max-w-[340px] px-4 py-3 text-[#52627e]"><p className="line-clamp-2">{log.messagePreview}</p>{log.error ? <p className="mt-1 text-[10px] font-bold text-rose-600">{log.error}</p> : null}</td>
+                      <td className="px-4 py-3"><p className="font-black text-[var(--brand-ink)]">{log.customerName || t("settings.notify.customer")}</p><p className="text-[10px] text-ink-muted">{log.customerMobileMasked || t("settings.notify.noMobile")}</p></td>
+                      <td className="max-w-[340px] px-4 py-3 text-[#52627e]"><p className="line-clamp-2">{log.messagePreview}</p>{log.error ? <p className="mt-1 text-[10px] font-bold text-danger-ink">{log.error}</p> : null}</td>
                       <td className="px-4 py-3 font-bold uppercase text-[#52627e]">{log.provider || "disabled"}</td>
                       <td className="px-4 py-3"><DeliveryBadge status={log.status} /></td>
-                      <td className="whitespace-nowrap px-4 py-3 text-[#64748b]">{readableDate(log.readAt || log.deliveredAt || log.sentAt || log.acceptedAt || log.failedAt || log.createdAt, t)}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-ink-muted">{readableDate(log.readAt || log.deliveredAt || log.sentAt || log.acceptedAt || log.failedAt || log.createdAt, t)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -381,7 +382,7 @@ export default function NotificationsSettingsPage() {
               maxLength={1000}
               onChange={(event) => setDraft(event.target.value)}
             />
-            <p className="text-[11px] leading-5 text-[#64748b]">Allowed variables: {ALLOWED_VARIABLES.map((variable) => "{{" + variable + "}}").join(", ")}</p>
+            <p className="text-[11px] leading-5 text-ink-muted">Allowed variables: {ALLOWED_VARIABLES.map((variable) => "{{" + variable + "}}").join(", ")}</p>
             <div className="rounded-[10px] bg-[#f6f8fc] px-3 py-2 text-[11px] text-[#52627e]">
               <span className="font-black">{t("settings.notify.renderedPreview")}</span> {previewTemplate(draft)}
             </div>
@@ -403,7 +404,7 @@ function ReadinessCheck({ label, ready, value }: { label: string; ready: boolean
     <div className="rounded-[10px] border border-[#e5ebf5] bg-white px-3 py-2.5">
       <div className="flex items-center gap-1.5">
         {ready ? <CheckCircle2 size={13} className="text-emerald-600" /> : <AlertTriangle size={13} className="text-amber-600" />}
-        <span className="text-[10px] font-black uppercase tracking-wide text-[#64748b]">{label}</span>
+        <span className="text-[10px] font-black uppercase tracking-wide text-ink-muted">{label}</span>
       </div>
       <p className="mt-1 truncate text-[12px] font-black text-[var(--brand-ink)]">{value}</p>
     </div>

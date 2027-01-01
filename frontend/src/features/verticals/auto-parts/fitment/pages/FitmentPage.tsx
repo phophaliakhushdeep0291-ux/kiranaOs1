@@ -193,7 +193,7 @@ export default function FitmentPage() {
             <span className="grid h-11 w-11 place-items-center lg:mouse:h-8 lg:mouse:w-8 rounded-[9px] bg-[var(--brand-soft)] text-[var(--brand)]"><Car size={16} /></span>
             <div>
               <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">What fits this vehicle?</h3>
-              <p className="text-[11.5px] text-[#64748b]">Pick the make, then narrow as far as the customer can tell you.</p>
+              <p className="text-[11.5px] text-ink-muted">Pick the make, then narrow as far as the customer can tell you.</p>
             </div>
           </div>
 
@@ -237,7 +237,7 @@ export default function FitmentPage() {
 
           <div className="mt-2.5 flex flex-wrap gap-2">
             <div className="relative min-w-[180px] flex-1">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
               <Input className="h-11 lg:mouse:h-10 pl-8" placeholder="Narrow by part — e.g. filter, brake" value={partSearch} onChange={(e) => setPartSearch(e.target.value)} />
             </div>
             <Button
@@ -263,7 +263,7 @@ export default function FitmentPage() {
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h3 className="font-display text-[14px] font-black text-[var(--brand-ink)]">{t("shopType.fitment.number.title")}</h3>
-              <p className="mt-0.5 text-[11.5px] text-[#64748b]">{t("shopType.fitment.number.help")}</p>
+              <p className="mt-0.5 text-[11.5px] text-ink-muted">{t("shopType.fitment.number.help")}</p>
             </div>
             <Button type="button" variant="outline" className="h-11 gap-2" disabled={!canManage} onClick={() => setAddingNumber(true)}>
               <Plus size={15} /> {t("shopType.fitment.number.record")}
@@ -302,7 +302,7 @@ export default function FitmentPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef2f8] px-5 py-3.5">
             <div>
               <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">Fitment book</h3>
-              <p className="mt-0.5 text-[11.5px] text-[#64748b]">
+              <p className="mt-0.5 text-[11.5px] text-ink-muted">
                 {summary && summary.unmappedParts > 0
                   ? `${summary.unmappedParts} of your ${summary.catalogueSize} parts are still invisible to a vehicle search.`
                   : "Every part you have told the app about, and the vehicles it fits."}
@@ -314,25 +314,25 @@ export default function FitmentPage() {
           </div>
 
           {allFitmentsQ.isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[#64748b]"><Loader2 size={16} className="animate-spin" /> Loading…</div>
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-muted"><Loader2 size={16} className="animate-spin" /> Loading…</div>
           ) : allFitmentsQ.isError ? (
             <div role="alert" className="flex flex-col items-center gap-2 px-5 py-10 text-center">
               <p className="text-[13px] font-bold text-[var(--brand-ink)]">{t("shopType.fitment.book.unavailable")}</p>
-              <p className="text-[12px] text-[#64748b]">{t("shopType.fitment.book.retryHelp")}</p>
+              <p className="text-[12px] text-ink-muted">{t("shopType.fitment.book.retryHelp")}</p>
               <Button type="button" variant="outline" className="h-11" onClick={() => void allFitmentsQ.refetch()}>{t("shopType.fitment.book.retry")}</Button>
             </div>
           ) : recent.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Wrench size={22} /></span>
               <p className="text-[13px] font-bold text-[var(--brand-ink)]">Nothing mapped yet</p>
-              <p className="max-w-[420px] text-[12px] text-[#64748b]">
+              <p className="max-w-[420px] text-[12px] text-ink-muted">
                 Record which vehicles a part fits and the counter can answer "Swift, 2015, diesel" without anyone having to remember the box.
               </p>
             </div>
           ) : (
             <div className="app-table-scroll overflow-x-auto">
               <table className="trade-mobile-table w-full text-[13px]">
-                <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+                <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                   <tr>
                     <th className="px-5 py-2.5 text-left font-bold">Part</th>
                     <th className="px-5 py-2.5 text-left font-bold">Fits</th>
@@ -345,11 +345,11 @@ export default function FitmentPage() {
                     <tr key={fitment.id} className={i < recent.length - 1 ? "border-b border-[#eef2f8]" : ""}>
                       <td data-label="Part" className="px-5 py-3 align-top">
                         <p className="font-bold text-[var(--brand-ink)]">{fitment.productName}</p>
-                        {fitment.inCatalogue === false && <p className="text-[11px] text-[#64748b]">{t("shopType.fitment.catalogueRemoved")}</p>}
+                        {fitment.inCatalogue === false && <p className="text-[11px] text-ink-muted">{t("shopType.fitment.catalogueRemoved")}</p>}
                       </td>
                       <td data-label="Fits" className="px-5 py-3 align-top">
                         <p className="font-semibold text-[var(--brand-ink)]">{fitment.make} {fitment.model}</p>
-                        <p className="mt-0.5 text-[11px] text-[#8492ac]">{fitment.variant || "All variants"}</p>
+                        <p className="mt-0.5 text-[11px] text-ink-muted">{fitment.variant || "All variants"}</p>
                       </td>
                       <td data-label="Years" className="px-5 py-3 align-top">
                         <span className="rounded-[7px] bg-[#f1f5fa] px-2 py-[3px] text-[11px] font-bold text-[#52627e]">{fitment.yearLabel}</span>
@@ -387,7 +387,7 @@ export default function FitmentPage() {
         <DialogContent className="max-w-[400px]">
           <DialogHeader><DialogTitle>{t("shopType.fitment.number.removeTitle")}</DialogTitle></DialogHeader>
           <p className="text-[13px]">{removingReference?.partNumber} · {removingReference?.productName}</p>
-          <p className="text-[12px] text-[#64748b]">{t("shopType.fitment.number.removeHelp")}</p>
+          <p className="text-[12px] text-ink-muted">{t("shopType.fitment.number.removeHelp")}</p>
           <div className="flex gap-2">
             <Button variant="outline" disabled={removeReferenceMut.isPending} onClick={() => setRemovingReference(null)}>{t("shopType.fitment.number.cancel")}</Button>
             <Button disabled={!canManage || removeReferenceMut.isPending} onClick={() => canManage && removingReference && removeReferenceMut.mutate(removingReference.id)}>{t("shopType.fitment.number.remove")}</Button>
@@ -429,13 +429,13 @@ function PartNumberResults({ result, onSell, selling, onRemove, canRemove }: {
     <div className="mt-3 space-y-3" role="region" aria-label={t("shopType.fitment.number.results", { number: result.partNumber })}>
       {result.products.length > 0 && (
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wide text-[#64748b]">{t("shopType.fitment.number.catalogue")}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-ink-muted">{t("shopType.fitment.number.catalogue")}</p>
           <ul className="mt-1 divide-y divide-[#eef2f8] rounded-[9px] border border-[#e6ecf4]">
             {result.products.map((part) => (
               <li key={part.productId} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] font-bold text-[var(--brand-ink)]">{part.productName}</p>
-                  <p className="text-[11.5px] text-[#64748b]">{part.stockQty > 0 ? t("shopType.fitment.number.inStock", { count: part.stockQty }) : t("shopType.fitment.number.outOfStock")}{part.price > 0 ? ` · ${inr(part.price)}` : ""}</p>
+                  <p className="text-[11.5px] text-ink-muted">{part.stockQty > 0 ? t("shopType.fitment.number.inStock", { count: part.stockQty }) : t("shopType.fitment.number.outOfStock")}{part.price > 0 ? ` · ${inr(part.price)}` : ""}</p>
                 </div>
                 <Button type="button" variant="outline" className="h-11 gap-1.5" disabled={selling} onClick={() => onSell(part)}>{selling ? <Loader2 size={14} className="animate-spin" /> : <Receipt size={14} />} {t("shopType.fitment.sell")}</Button>
               </li>
@@ -445,16 +445,16 @@ function PartNumberResults({ result, onSell, selling, onRemove, canRemove }: {
       )}
       {result.references.length > 0 && (
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-wide text-[#64748b]">{t("shopType.fitment.number.references")}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-ink-muted">{t("shopType.fitment.number.references")}</p>
           <ul className="mt-1 divide-y divide-[#eef2f8] rounded-[9px] border border-[#e6ecf4]">
             {result.references.map((reference) => (
               <li key={reference.id} className="px-3 py-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <div><p className="text-[13px] font-bold text-[var(--brand-ink)]">{reference.productName}</p>
-                  {reference.inCatalogue === false && <p className="text-[11px] text-[#64748b]">{t("shopType.fitment.catalogueRemoved")}</p>}</div>
+                  {reference.inCatalogue === false && <p className="text-[11px] text-ink-muted">{t("shopType.fitment.catalogueRemoved")}</p>}</div>
                   <Button type="button" variant="ghost" className="h-11" disabled={!canRemove} aria-label={t("shopType.fitment.number.removeNamed", { number: reference.partNumber })} onClick={() => onRemove(reference)}><Trash2 size={14} /></Button>
                 </div>
-                <p className="text-[11.5px] text-[#64748b]">
+                <p className="text-[11.5px] text-ink-muted">
                   {reference.kind === "oem" ? t("shopType.fitment.reference.oem")
                     : reference.kind === "supersedes" ? t("shopType.fitment.reference.supersedes")
                       : reference.kind === "superseded_by" ? t("shopType.fitment.reference.supersededBy")
@@ -484,9 +484,9 @@ function VehicleResults({ results, searched, onSell, selling, sellLabel }: {
   if (results.length === 0) {
     return (
       <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-8 text-center shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
-        <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-[#f1f5fa] text-[#64748b]"><Car size={22} /></span>
+        <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-[#f1f5fa] text-ink-muted"><Car size={22} /></span>
         <p className="mt-2 text-[13px] font-bold text-[var(--brand-ink)]">Nothing recorded for {label || "that vehicle"}</p>
-        <p className="mx-auto mt-1 max-w-[420px] text-[12px] text-[#64748b]">
+        <p className="mx-auto mt-1 max-w-[420px] text-[12px] text-ink-muted">
           That does not mean you have nothing that fits — only that nobody has mapped it yet. Record a fitment once and it answers this question forever.
         </p>
       </div>
@@ -499,19 +499,19 @@ function VehicleResults({ results, searched, onSell, selling, sellLabel }: {
         <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">
           {results.length} part{results.length === 1 ? "" : "s"} fit {label}
         </h3>
-        <p className="mt-0.5 text-[11.5px] text-[#64748b]">
+        <p className="mt-0.5 text-[11.5px] text-ink-muted">
           {results.some((part) => part.stockKnown === false) ? t("shopType.fitment.stockUnknown") : inStock.length > 0 ? `${inStock.length} of them on the shelf right now.` : "None of them are in stock at the moment."}
         </p>
       </div>
       <ul className="divide-y divide-[#eef2f8]">
         {results.map((part) => (
           <li key={part.productId} className="flex flex-wrap items-start gap-3 px-5 py-3">
-            <span className={cn("mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-[9px]", part.stockQty > 0 ? "bg-emerald-50 text-emerald-600" : "bg-[#f1f5fa] text-[#8492ac]")}>
+            <span className={cn("mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-[9px]", part.stockQty > 0 ? "bg-emerald-50 text-emerald-600" : "bg-[#f1f5fa] text-ink-icon")}>
               {part.stockQty > 0 ? <Check size={16} /> : <Package size={16} />}
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-bold text-[var(--brand-ink)]">{part.productName}</p>
-              <p className="mt-0.5 text-[11.5px] text-[#8492ac]">
+              <p className="mt-0.5 text-[11.5px] text-ink-muted">
                 {[part.brand, part.sku].filter(Boolean).join(" · ") || "No part number recorded"}
               </p>
               <div className="mt-1 flex flex-wrap gap-1">
@@ -525,7 +525,7 @@ function VehicleResults({ results, searched, onSell, selling, sellLabel }: {
             <div className="text-right">
               {part.inCatalogue ? (
                 <>
-                  <p className={cn("text-[13px] font-black", part.stockQty > 0 ? "text-emerald-700" : "text-[#8492ac]")}>
+                  <p className={cn("text-[13px] font-black", part.stockQty > 0 ? "text-emerald-700" : "text-ink-muted")}>
                     {part.stockQty > 0 ? `${part.stockQty} in stock` : "Out of stock"}
                   </p>
                   {part.price > 0 && <p className="mt-0.5 text-[11.5px] text-[#52627e]">{inr(part.price)}</p>}
@@ -613,7 +613,7 @@ function AddPartNumberDialog({ open, saving, canSave, onClose, onSubmit }: {
                 <div className="absolute z-30 mt-1 max-h-[200px] w-full overflow-y-auto rounded-[10px] border bg-white shadow-lg">
                   {matches.length ? matches.map((product) => (
                     <button key={product.id} type="button" className="block min-h-11 w-full border-b px-3 py-2 text-left text-[12.5px] font-bold last:border-0 hover:bg-[#f7f9fd]" onClick={() => setProductId(product.id)}>{product.name}{product.sku ? ` · ${product.sku}` : ""}</button>
-                  )) : <p className="px-3 py-4 text-[12px] text-[#64748b]">{t("shopType.fitment.number.noParts")}</p>}
+                  )) : <p className="px-3 py-4 text-[12px] text-ink-muted">{t("shopType.fitment.number.noParts")}</p>}
                 </div>
               )}
             </div>
@@ -713,19 +713,19 @@ function AddFitmentDialog({ open, saving, canSave, knownMakes, onClose, onSubmit
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-[var(--brand-soft)] text-[var(--brand)]"><Package size={16} /></span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-bold text-[var(--brand-ink)]">{chosen.name}</p>
-                {chosen.sku && <p className="truncate text-[11px] text-[#8492ac]">{chosen.sku}</p>}
+                {chosen.sku && <p className="truncate text-[11px] text-ink-muted">{chosen.sku}</p>}
               </div>
               <button type="button" className="text-[11.5px] font-bold text-[var(--brand)] hover:underline" onClick={() => { setProductId(""); setProductSearch(""); }}>Change</button>
             </div>
           ) : (
             <div className="relative">
               <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Which part *</Label>
-              <Search size={14} className="pointer-events-none absolute left-3 top-[34px] text-[#94a3b8]" />
+              <Search size={14} className="pointer-events-none absolute left-3 top-[34px] text-ink-icon" />
               <Input className="h-11 lg:mouse:h-10 pl-8" placeholder="Search by name or part number" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} />
               {productSearch.trim() && (
                 <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-[200px] overflow-y-auto rounded-[10px] border border-[#e2e8f0] bg-white shadow-[0_12px_30px_rgba(15,35,80,0.10)]">
                   {matches.length === 0 ? (
-                    <p className="px-3.5 py-4 text-center text-[12px] text-[#8492ac]">Nothing matches. Add the part to your catalogue first.</p>
+                    <p className="px-3.5 py-4 text-center text-[12px] text-ink-muted">Nothing matches. Add the part to your catalogue first.</p>
                   ) : (
                     <ul className="divide-y divide-[#eef2f8]">
                       {matches.map((product) => (
@@ -733,7 +733,7 @@ function AddFitmentDialog({ open, saving, canSave, knownMakes, onClose, onSubmit
                           <button type="button" className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-[#f7f9fd]" onClick={() => setProductId(product.id)}>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{product.name}</span>
-                              {product.sku && <span className="block truncate text-[11px] text-[#8492ac]">{product.sku}</span>}
+                              {product.sku && <span className="block truncate text-[11px] text-ink-muted">{product.sku}</span>}
                             </span>
                             <Plus size={14} className="shrink-0 text-[#8492ac]" />
                           </button>
@@ -800,7 +800,7 @@ function Fld({ label, hint, children }: { label: string; hint?: string; children
     <label className="block">
       <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-[11px] text-[#9aa6bb]">{hint}</span>}
+      {hint && <span className="mt-1 block text-[11px] text-ink-muted">{hint}</span>}
     </label>
   );
 }
@@ -814,12 +814,12 @@ function Kpi({ icon, label, value, tone }: {
   const ring =
     tone === "blue" ? "bg-[var(--brand-soft)] text-[var(--brand)]"
       : tone === "violet" ? "bg-violet-50 text-violet-600"
-        : tone === "amber" ? "bg-amber-50 text-amber-600"
-          : "bg-emerald-50 text-emerald-600";
+        : tone === "amber" ? "bg-amber-50 text-warning-ink"
+          : "bg-emerald-50 text-success-ink";
   return (
     <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold text-[#64748b]">{label}</p>
+        <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
         <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-[9px] ${ring}`}>{icon}</span>
       </div>
       <p className="mt-1.5 truncate font-display text-[24px] font-black leading-none text-[var(--brand-ink)]">{value}</p>

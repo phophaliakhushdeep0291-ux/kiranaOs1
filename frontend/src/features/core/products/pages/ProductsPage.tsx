@@ -569,7 +569,7 @@ export default function ProductsPage() {
           <Input
             data-testid="input-search"
             aria-label={t(tradeProfile.searchPlaceholderKey)}
-            className="h-11 rounded-[10px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] placeholder:text-[#6b7a9a] focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
+            className="h-11 rounded-[10px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] placeholder:text-ink-muted focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
             placeholder={t(tradeProfile.searchPlaceholderKey)}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
@@ -628,10 +628,10 @@ export default function ProductsPage() {
       <div className="mt-3.5 overflow-hidden rounded-[14px] border border-[#e6ecf4] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
         <div className="space-y-2.5 p-2.5 lg:hidden">
           {products.isLoading && rows.length === 0 ? (
-            <div className="py-12 text-center text-sm font-semibold text-[#64748b]">{t("products.list.loading")}</div>
+            <div className="py-12 text-center text-sm font-semibold text-ink-muted">{t("products.list.loading")}</div>
           ) : pagedRows.length === 0 ? (
             <div className="rounded-[16px] border border-dashed border-[#d8e2f1] px-4 py-12 text-center">
-              <Package size={26} className="mx-auto text-[#94a3b8]" />
+              <Package size={26} className="mx-auto text-ink-icon" />
               <div className="mt-2">
                 <EmptyCatalogue
                   filtered={catalogueIsFiltered}
@@ -676,10 +676,10 @@ export default function ProductsPage() {
                         </span>
                       )}
                     </p>
-                    <p className="mt-0.5 truncate text-[11px] font-semibold capitalize text-[#64748b]">{product.category ? translateCategory(product.category, t) : t("products.filter.general")} · {unit}</p>
+                    <p className="mt-0.5 truncate text-[11px] font-semibold capitalize text-ink-muted">{product.category ? translateCategory(product.category, t) : t("products.filter.general")} · {unit}</p>
                     {cardAlternates.length > 0 && (
                       <p
-                        className="mt-0.5 truncate text-[11px] font-semibold normal-case text-[#8a97ad]"
+                        className="mt-0.5 truncate text-[11px] font-semibold normal-case text-ink-muted"
                         data-testid={`card-pack-sizes-${product.id}`}
                       >
                         {summariseList(cardAlternates.map(packSizeLabel))}
@@ -691,7 +691,7 @@ export default function ProductsPage() {
                     </div>
                     {cardPackCounts.length > 0 && (
                       <p
-                        className="mt-1 truncate text-[11px] font-semibold text-[#8a97ad]"
+                        className="mt-1 truncate text-[11px] font-semibold text-ink-muted"
                         data-testid={`card-pack-stock-${product.id}`}
                       >
                         {summariseList(cardPackCounts)}
@@ -728,7 +728,7 @@ export default function ProductsPage() {
         <div className="app-table-scroll hidden overflow-x-auto lg:block">
           <table className="w-full min-w-[920px] text-left text-[13px]">
             <thead>
-              <tr className="border-b-2 border-[#e6ecf4] bg-[#f9fbfd] text-[11px] font-bold uppercase tracking-wide text-[#7a89a3]">
+              <tr className="border-b-2 border-[#e6ecf4] bg-[#f9fbfd] text-[11px] font-bold uppercase tracking-wide text-ink-muted">
                 <th className="px-3 py-3">
                   <input
                     type="checkbox"
@@ -826,7 +826,7 @@ export default function ProductsPage() {
                                 </span>
                               )}
                             </div>
-                            {brandLine && <p className="truncate text-[11px] text-[#8a97ad]">{brandLine}</p>}
+                            {brandLine && <p className="truncate text-[11px] text-ink-muted">{brandLine}</p>}
                           </div>
                         </div>
                       </td>
@@ -842,30 +842,30 @@ export default function ProductsPage() {
                         {unit}
                         {alternatePacks.length > 0 && (
                           <p
-                            className="mt-0.5 text-[11px] font-semibold normal-case text-[#8a97ad]"
+                            className="mt-0.5 text-[11px] font-semibold normal-case text-ink-muted"
                             data-testid={`pack-sizes-${product.id}`}
                           >
                             {summariseList(alternatePacks.map(packSizeLabel))}
                           </p>
                         )}
                       </td>
-                      <td className="px-3 py-3 text-right font-semibold text-[#45577a]">{mrp === null ? <span className="text-[#93a3bd]">—</span> : rs(mrp)}</td>
+                      <td className="px-3 py-3 text-right font-semibold text-[#45577a]">{mrp === null ? <span className="text-ink-muted">—</span> : rs(mrp)}</td>
                       <td className="px-3 py-3 text-right font-semibold text-[#45577a]">{rs(averageCost(product))}</td>
                       <td className="px-3 py-3 text-right font-extrabold text-[#13274d]">{rs(product.sellingPrice ?? product.defaultPricePerRateUnit)}</td>
                       {/* Stock + status underneath, centered */}
                       <td className="px-3 py-3">
                         <div className="flex flex-col items-center gap-1">
-                          <span className={`font-bold ${outOfStock ? "text-rose-600" : low ? "text-amber-600" : "text-[#13274d]"}`}>{tracked ? stock : "—"}</span>
+                          <span className={`font-bold ${outOfStock ? "text-danger-ink" : low ? "text-warning-ink" : "text-[#13274d]"}`}>{tracked ? stock : "—"}</span>
                           {perPackCounts.length > 0 && (
                             <p
-                              className="text-center text-[10.5px] font-semibold leading-tight text-[#8a97ad]"
+                              className="text-center text-[10.5px] font-semibold leading-tight text-ink-muted"
                               data-testid={`pack-stock-${product.id}`}
                             >
                               {summariseList(perPackCounts)}
                             </p>
                           )}
                           {!tracked ? (
-                            <span className="text-xs text-slate-500">{t("inventory.stock.notCounted")}</span>
+                            <span className="text-xs text-ink-muted">{t("inventory.stock.notCounted")}</span>
                           ) : outOfStock ? (
                             <StatusPill tone="rose">{t("products.badge.outOfStock")}</StatusPill>
                           ) : low ? (
@@ -927,16 +927,16 @@ export default function ProductsPage() {
         {/* Pagination */}
         {rows.length > 0 && (
           <div className="flex flex-col items-center gap-3 border-t border-[#eef1f6] px-4 py-3 sm:grid sm:grid-cols-3 sm:gap-0">
-            <p className="text-[12px] text-[#6d7c98] sm:justify-self-start">
+            <p className="text-[12px] text-ink-muted sm:justify-self-start">
               Showing <span className="font-bold text-[#13274d]">{firstRow}</span> to <span className="font-bold text-[#13274d]">{lastRow}</span> of <span className="font-bold text-[#13274d]">{rows.length.toLocaleString("en-IN")}</span> products
             </p>
             <div className="sm:justify-self-center">
               <Pagination page={safePage} totalPages={totalPages} onChange={setPage} />
             </div>
             <div className="flex items-center gap-1.5 sm:justify-self-end">
-              <span className="text-[12px] text-[#6d7c98]">{t("products.rowsPerPage")}</span>
+              <span className="text-[12px] text-ink-muted">{t("products.rowsPerPage")}</span>
               <Select value={String(rowsPerPage)} onValueChange={(v) => setRowsPerPage(Number(v))}>
-                <SelectTrigger className="h-8 w-[68px] rounded-lg border-[#e3eaf3] text-[12px] font-semibold"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t("products.rowsPerPage")} className="h-8 w-[68px] rounded-lg border-[#e3eaf3] text-[12px] font-semibold"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {ROWS_PER_PAGE_OPTIONS.map((n) => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}
                 </SelectContent>
@@ -1064,9 +1064,9 @@ function StatCard({ icon, iconClass, label, value, sub }: { icon: React.ReactNod
     <div className="flex min-h-[92px] items-center gap-2.5 rounded-[14px] border border-[#e6ecf4] bg-white p-3 shadow-[0_8px_24px_rgba(15,23,42,0.04)] sm:gap-3.5 sm:p-4">
       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-[11px] sm:h-11 sm:w-11 sm:rounded-[12px] ${iconClass}`}>{icon}</span>
       <div className="min-w-0">
-        <p className="text-[11px] font-semibold leading-tight text-[#6d7c98] sm:text-[12px]">{label}</p>
+        <p className="text-[11px] font-semibold leading-tight text-ink-muted sm:text-[12px]">{label}</p>
         <p className="font-display text-[20px] font-black leading-tight tracking-tight text-[var(--brand-ink)] sm:text-[22px]">{value}</p>
-        <p className="hidden text-[11px] text-[#9aa6bb] sm:block">{sub}</p>
+        <p className="hidden text-[11px] text-ink-muted sm:block">{sub}</p>
       </div>
     </div>
   );
@@ -1115,14 +1115,14 @@ function EmptyCatalogue({
     return (
       <>
         <p className="text-sm font-black text-[var(--brand-ink)]">{t("products.list.emptyTitle")}</p>
-        <p className="mt-1 text-xs text-[#64748b]">{t("products.list.emptyHintFilters")}</p>
+        <p className="mt-1 text-xs text-ink-muted">{t("products.list.emptyHintFilters")}</p>
       </>
     );
   }
   return (
     <div className="mx-auto max-w-md">
       <p className="text-sm font-black text-[var(--brand-ink)]">{t("products.list.emptyStartTitle")}</p>
-      <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-[#64748b]">{t("products.list.emptyStartHint")}</p>
+      <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-ink-muted">{t("products.list.emptyStartHint")}</p>
       <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
         <Button size="sm" onClick={onStarter} disabled={!canManage} data-testid="empty-starter-catalog" className="gap-1.5 font-bold">
           <Sparkles size={14} /> {t("products.list.emptyStarterCta")}
@@ -1194,7 +1194,7 @@ function FilterGroup({ label, value, onChange, options }: { label: string; value
   const { t } = useAppLanguage();
   return (
     <div>
-      <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[#7a89a3]">{label}</p>
+      <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-ink-muted">{label}</p>
       <div className="flex flex-wrap gap-1.5">
         {options.map(([v, l]) => (
           <button
@@ -1232,7 +1232,7 @@ function Pagination({ page, totalPages, onChange }: { page: number; totalPages: 
       </button>
       {pages.map((p, i) =>
         p === "…" ? (
-          <span key={`e${i}`} className="px-1.5 text-[12px] text-[#9aa6bb]">…</span>
+          <span key={`e${i}`} className="px-1.5 text-[12px] text-ink-muted">…</span>
         ) : (
           <button
             key={p}

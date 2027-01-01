@@ -27,12 +27,12 @@ describe("the stock metric card holds a real shop's numbers", () => {
     // The exact shape that broke: label and value nested in one flex child
     // opposite a shrink-0 badge.
     expect(source).not.toContain(
-      '<div className="flex items-start justify-between gap-3"><div><p className="text-[11px] font-medium text-[#6d7c98]">{label}</p>',
+      '<div className="flex items-start justify-between gap-3"><div><p className="text-[11px] font-medium text-ink-muted">{label}</p>',
     );
   });
 
   it("pairs the badge with the label instead", () => {
-    expect(source).toContain('<p className="min-w-0 text-[11px] font-medium text-[#6d7c98]">{label}</p>');
+    expect(source).toContain('<p className="min-w-0 text-[11px] font-medium text-ink-muted">{label}</p>');
   });
 
   it("gives the value the full width of the card", () => {

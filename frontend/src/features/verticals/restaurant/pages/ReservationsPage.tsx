@@ -285,7 +285,7 @@ export default function ReservationsPage() {
                 ))}
               </select>
             </div>
-            {error && <p className="text-[12px] font-bold text-rose-600">{error}</p>}
+            {error && <p className="text-[12px] font-bold text-danger-ink">{error}</p>}
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>{t("restaurant.reservations.close")}</Button>

@@ -56,7 +56,7 @@ export function ProblemCard({ finding, compact = false }: { finding: Finding; co
       {/* The engine's own sentence, kept verbatim and findable — this is the
           line an accountant will want to quote back. */}
       {!compact ? (
-        <p className="mt-2 text-[11px] text-muted-foreground/70">
+        <p className="mt-2 text-[11px] text-ink-warm">
           {t("assurance.reference")}: {finding.title}
         </p>
       ) : null}

@@ -349,7 +349,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
               <div className="space-y-2 border-t px-3 py-3">
                 <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
                   <select
-                    data-testid="exchange-product-select"
+                    aria-label={t("inventory.col.product")} data-testid="exchange-product-select"
                     value={exchangeProductId}
                     onChange={(event) => chooseProduct(event.target.value)}
                     className="h-9 w-full rounded-lg border bg-white px-2 text-sm"

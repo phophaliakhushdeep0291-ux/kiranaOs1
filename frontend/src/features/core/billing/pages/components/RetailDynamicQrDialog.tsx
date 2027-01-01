@@ -152,7 +152,7 @@ export function RetailDynamicQrDialog({ checkout, onConfirmed, onClose, onStatus
         {checkout ? <div className="space-y-4">
           <div className="flex items-center justify-between rounded-xl border border-violet-100 bg-violet-50 px-3 py-2.5">
             <div><p className="text-[10px] font-black uppercase tracking-wide text-violet-600">{t("billing.pay.dynamicQr.collect")}</p><p className="text-2xl font-black text-violet-950">₹{(checkout.amountPaise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</p></div>
-            <div className="text-right"><p className="text-xs font-black text-slate-800">{checkout.location.name}</p><p className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-slate-500"><TimerReset size={13} /> {formatCountdown(remaining)}</p></div>
+            <div className="text-right"><p className="text-xs font-black text-slate-800">{checkout.location.name}</p><p className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-ink-muted"><TimerReset size={13} /> {formatCountdown(remaining)}</p></div>
           </div>
 
           {collectable && trustedImage ? <div className="grid place-items-center rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><img src={trustedImage} alt={t("billing.pay.dynamicQr.imageAlt", { amount: (checkout.amountPaise / 100).toFixed(2) })} className="h-56 w-56 max-w-full rounded-xl object-contain" referrerPolicy="no-referrer" /></div> : null}

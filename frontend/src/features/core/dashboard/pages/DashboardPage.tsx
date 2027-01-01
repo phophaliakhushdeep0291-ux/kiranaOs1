@@ -48,7 +48,7 @@ import { orderByUsage, usageScores, usePersonalization } from "@/lib/activity";
 const DASH_CARD = "min-w-0 rounded-[12px] border border-[#e2e8f1] bg-white shadow-[0_4px_16px_rgba(32,55,92,0.045),0_1px_2px_rgba(32,55,92,0.025)] ring-1 ring-white transition-[border-color,box-shadow,transform] duration-300 ease-out dark:border-slate-800 dark:bg-card dark:ring-slate-800";
 const DASH_CARD_INTERACTIVE = "hover:-translate-y-0.5 hover:border-[#cbd8e8] hover:shadow-[0_10px_26px_rgba(32,55,92,0.075)] active:translate-y-0";
 const DASH_TITLE = "font-sans text-[14px] font-semibold leading-5 text-[#13223f] dark:text-card-foreground";
-const DASH_MUTED = "text-[#62708a] dark:text-muted-foreground";
+const DASH_MUTED = "text-ink-muted dark:text-muted-foreground";
 
 // Recent-bills payment label: derive the real tender/credit mode from the saved
 // bill instead of assuming cash. A bill with any outstanding credit must read
@@ -81,7 +81,7 @@ function RecentBillPaymentBadge({ mode }: { mode: string }) {
     : normalized === "upi" || normalized === "bank" || normalized === "bank_transfer"
       ? "border-[#ccdcff] bg-[#eaf1ff] text-[#2864e8]"
       : normalized === "udhar" || normalized === "credit"
-        ? "border-[#ffdda8] bg-[#fff3e1] text-[#e98400]"
+        ? "border-[#ffdda8] bg-[#fff3e1] text-warning-ink"
         : normalized === "split" || normalized === "card"
           ? "border-[#ded3ff] bg-[#f1edff] text-[#6e4ce1]"
           : "border-[#dce4ef] bg-[#f4f7fb] text-[#5d6d84]";
@@ -704,7 +704,7 @@ function GeneralLayout({ businessType, dashboard, ownerReport, isLoading, lowSto
           delta={cashDelta}
           deltaLabel="vs yesterday"
           icon={<Wallet size={18} />}
-          iconBg="border border-[#c8f1d5] bg-[#e7faee] text-[#11a84b] shadow-[0_0_0_4px_rgba(17,168,75,0.035),0_10px_26px_rgba(17,168,75,0.20)]"
+          iconBg="border border-[#c8f1d5] bg-[#e7faee] text-success-ink shadow-[0_0_0_4px_rgba(17,168,75,0.035),0_10px_26px_rgba(17,168,75,0.20)]"
           color="#18ad50"
           spark={mobileSparkline(dashboard.previousCashCollected, dashboard.cashCollected)}
           loading={isLoading}
@@ -755,7 +755,7 @@ function GeneralLayout({ businessType, dashboard, ownerReport, isLoading, lowSto
           delta={profitDelta}
           deltaLabel="vs yesterday"
           icon={<TrendingUp size={18} />}
-          iconBg="border border-[#c8f1d5] bg-[#e7faee] text-[#11a84b] shadow-[0_0_0_4px_rgba(17,168,75,0.035),0_10px_26px_rgba(17,168,75,0.20)]"
+          iconBg="border border-[#c8f1d5] bg-[#e7faee] text-success-ink shadow-[0_0_0_4px_rgba(17,168,75,0.035),0_10px_26px_rgba(17,168,75,0.20)]"
           color="#18ad50"
           spark={mobileSparkline(dashboard.previousGrossProfit, dashboard.grossProfit)}
           loading={isLoading}
@@ -768,7 +768,7 @@ function GeneralLayout({ businessType, dashboard, ownerReport, isLoading, lowSto
             delta={null}
             footer={<span className="text-xs font-semibold text-primary">{t("dashboard.viewAll")}</span>}
             icon={<Package size={18} />}
-            iconBg={lowStockCount > 0 ? "border border-[#ffdca8] bg-[#fff2df] text-[#ff8500] shadow-[0_0_0_4px_rgba(255,133,0,0.035),0_10px_26px_rgba(255,133,0,0.22)]" : "border border-[#c8f1d5] bg-[#e7faee] text-[#11a84b] shadow-[0_0_0_4px_rgba(17,168,75,0.035),0_10px_26px_rgba(17,168,75,0.20)]"}
+            iconBg={lowStockCount > 0 ? "border border-[#ffdca8] bg-[#fff2df] text-warning-ink shadow-[0_0_0_4px_rgba(255,133,0,0.035),0_10px_26px_rgba(255,133,0,0.22)]" : "border border-[#c8f1d5] bg-[#e7faee] text-success-ink shadow-[0_0_0_4px_rgba(17,168,75,0.035),0_10px_26px_rgba(17,168,75,0.20)]"}
             loading={isLoading}
           />
         </Link>
@@ -791,11 +791,11 @@ function GeneralLayout({ businessType, dashboard, ownerReport, isLoading, lowSto
                 <DashboardPeriodSelect value={period} onChange={setPeriod} />
                 {periodSalesDelta !== null && (
                   <span className="flex items-center gap-1.5 text-[11px] font-semibold">
-                    <span className={cn("inline-flex items-center gap-0.5 font-bold", periodSalesDelta === 0 ? "text-[#62708a]" : periodSalesDelta > 0 ? "text-[var(--success-ink)]" : "text-[#ff304f]")}>
+                    <span className={cn("inline-flex items-center gap-0.5 font-bold", periodSalesDelta === 0 ? "text-ink-muted" : periodSalesDelta > 0 ? "text-[var(--success-ink)]" : "text-danger-ink")}>
                       {deltaTrendIcon(periodSalesDelta, 11)}
                       {Math.abs(periodSalesDelta)}%
                     </span>
-                    <span className="text-[#7a879b]">{t("dashboard.vsPreviousPeriod")}</span>
+                    <span className="text-ink-muted">{t("dashboard.vsPreviousPeriod")}</span>
                   </span>
                 )}
               </div>
@@ -871,7 +871,7 @@ function GeneralLayout({ businessType, dashboard, ownerReport, isLoading, lowSto
               <thead>
                 <tr className="border-b border-[#e8edf4] bg-[#f7f9fc]">
                   {["Bill No.", "Time", "Customer", "Items", "Amount", "Payment"].map(h => (
-                    <th key={h} className="px-4 py-2 text-left text-[10px] font-medium uppercase tracking-[0.02em] text-[#66758d]">{h}</th>
+                    <th key={h} className="px-4 py-2 text-left text-[10px] font-medium uppercase tracking-[0.02em] text-ink-muted">{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -954,7 +954,7 @@ function GeneralLayout({ businessType, dashboard, ownerReport, isLoading, lowSto
           <div className={cn(DASH_CARD, "flex h-full min-h-[320px] flex-col overflow-hidden p-4 2xl:min-h-0")}>
             <p className={cn(DASH_TITLE, "mb-2")}>{t("dashboard.syncHealth")}</p>
             <div className="border-b border-[#edf2f8] pb-2.5">
-              <div className="flex items-center gap-2 text-[13px] font-bold text-[#11a84b] dark:text-emerald-300">
+              <div className="flex items-center gap-2 text-[13px] font-bold text-success-ink dark:text-emerald-300">
                 <span className="grid h-5 w-5 place-items-center rounded-full bg-[#e7faee]">
                   <CheckCircle2 className="h-3 w-3" />
                 </span>
@@ -983,7 +983,7 @@ function GeneralLayout({ businessType, dashboard, ownerReport, isLoading, lowSto
           {/* Demo seed */}
           {!dashboard.hasBusinessData && (
             <button type="button" onClick={onLoadDemo} disabled={seedingDemo}
-              className="flex w-full items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#cbd8ea] py-3 text-sm font-bold text-[#62708a] transition-colors hover:border-[var(--brand)]/40 hover:text-[var(--brand)]">
+              className="flex w-full items-center justify-center gap-2 rounded-[14px] border border-dashed border-[#cbd8ea] py-3 text-sm font-bold text-ink-muted transition-colors hover:border-[var(--brand)]/40 hover:text-[var(--brand)]">
               <Sparkles size={15} aria-hidden="true" />
               {seedingDemo ? "Loading demo…" : "Load demo shop data"}
             </button>
@@ -1105,7 +1105,7 @@ function MobileGeneralDashboard({
         <div className="mb-3 flex items-center justify-between gap-3 px-0.5">
           <div>
             <h2 className="font-display text-[19px] font-black text-[#071333]">{t("dashboard.shopHealth")}</h2>
-            <p className="mt-0.5 text-[11px] font-semibold text-[#718096]">{t("dashboard.shopHealthHelp")}</p>
+            <p className="mt-0.5 text-[11px] font-semibold text-ink-muted">{t("dashboard.shopHealthHelp")}</p>
           </div>
           <Link href="/reports" className="inline-flex min-h-11 items-center gap-1 rounded-[12px] px-3 text-[12px] font-black text-[var(--brand)]">{t("dashboard.allReports")} <ChevronRight size={15} /></Link>
         </div>
@@ -1133,10 +1133,10 @@ function MobileGeneralDashboard({
                     <span className="truncate text-[13px] font-black text-[var(--brand-ink)]">{t("dashboard.tile.billNo", { number: compactBillNumber(bill.billNo ?? bill.billNumber) })}</span>
                     <RecentBillPaymentBadge mode={recentBillPaymentMode(bill as unknown as Record<string, unknown>)} />
                   </div>
-                  <span className="mt-1 block truncate text-[11px] font-semibold text-[#718096]">{bill.customerName ?? t("dashboard.tile.walkIn")}</span>
+                  <span className="mt-1 block truncate text-[11px] font-semibold text-ink-muted">{bill.customerName ?? t("dashboard.tile.walkIn")}</span>
                 </div>
                 <span className="whitespace-nowrap text-[13px] font-black text-[var(--brand-ink)]">{fmt(bill.grandTotal ?? bill.totalAmount ?? bill.netAmount ?? 0)}</span>
-                <ChevronRight size={16} className="text-[#a2adbd]" />
+                <ChevronRight size={16} className="text-ink-icon" />
               </Link>
             ))}
           </div>
@@ -1202,10 +1202,10 @@ function MobileGeneralDashboard({
                 <ProductAvatar product={productsById.get(row.productId) ?? ({ id: row.productId, name: row.name } as Product)} compact />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13px] font-black text-[var(--brand-ink)]">{row.name}</p>
-                  <p className="mt-0.5 text-[11px] font-semibold text-[#718096]">{t("dashboard.tile.soldCount", { count: row.quantitySold.toLocaleString("en-IN") })}</p>
+                  <p className="mt-0.5 text-[11px] font-semibold text-ink-muted">{t("dashboard.tile.soldCount", { count: row.quantitySold.toLocaleString("en-IN") })}</p>
                 </div>
                 <span className="whitespace-nowrap text-[13px] font-black text-[var(--brand-ink)]">{fmt(row.revenue)}</span>
-                <ChevronRight size={16} className="text-[#a2adbd]" />
+                <ChevronRight size={16} className="text-ink-icon" />
               </Link>
             ))}
           </div>
@@ -1220,7 +1220,7 @@ function MobileGeneralDashboard({
 export function MobileHeroStat({ label, value }: { label: string; value: number }) {
   return (
     <div className="min-w-0">
-      <p className="truncate text-[10px] font-bold uppercase tracking-[0.08em] text-blue-100/60">{label}</p>
+      <p className="truncate text-[10px] font-bold uppercase tracking-[0.08em] text-blue-100/80">{label}</p>
       <p className="mt-1 truncate font-display text-[15px] font-black text-white">{fmt(value)}</p>
     </div>
   );
@@ -1237,22 +1237,22 @@ function MobileHealthCard({ href, label, value, detail, delta, positiveIsBad = f
   tone: "green" | "red" | "amber" | "violet";
 }) {
   const { t } = useAppLanguage();
-  const iconTone = tone === "green" ? "bg-[#e8f9ee] text-[var(--success-ink)]" : tone === "red" ? "bg-[#ffedf0] text-[#e63c51]" : tone === "amber" ? "bg-[#fff3e1] text-[#d98200]" : "bg-[#f0ebff] text-[#7047eb]";
+  const iconTone = tone === "green" ? "bg-[#e8f9ee] text-[var(--success-ink)]" : tone === "red" ? "bg-[#ffedf0] text-danger-ink" : tone === "amber" ? "bg-[#fff3e1] text-warning-ink" : "bg-[#f0ebff] text-[#7047eb]";
   // Math.sign rather than a `> 0 : … < 0` chain: the hardcoded-string scanner
   // matches `>text<`, so a comparison followed by a comparison reads to it as a
   // user-visible string and pins the file to the untranslated allowlist.
   const bad = delta != null && Math.sign(delta) === (positiveIsBad ? 1 : -1);
-  const deltaTone = delta == null ? "text-[#62708a]" : bad ? "text-[#be123c]" : "text-[var(--success-ink)]";
+  const deltaTone = delta == null ? "text-ink-muted" : bad ? "text-[#be123c]" : "text-[var(--success-ink)]";
   return (
     <Link href={href} className="mobile-health-card flex min-h-[142px] min-w-0 flex-col rounded-[19px] border border-[#e1e9f3] bg-white p-3.5 shadow-[0_10px_26px_rgba(26,57,112,0.055)] transition-transform active:scale-[0.98]">
       <div className="flex items-center gap-2">
         <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-[10px]", iconTone)}>{icon}</span>
-        <p className="text-xs font-semibold leading-4 text-[#62708a]">{label}</p>
+        <p className="text-xs font-semibold leading-4 text-ink-muted">{label}</p>
       </div>
       <p className="mt-3 break-words font-display text-[24px] font-black tracking-tight text-[#071333] tabular-nums">{value}</p>
       <div className="mt-auto flex min-w-0 flex-wrap items-center gap-1 pt-2 text-[11px] font-medium">
         {delta != null ? <span className={deltaTone}>{delta === 0 ? t("dashboard.noChange") : `${delta > 0 ? "+" : ""}${delta}%`}</span> : null}
-        <span className="text-[#62708a]">{delta != null ? "· " : ""}{detail}</span>
+        <span className="text-ink-muted">{delta != null ? "· " : ""}{detail}</span>
       </div>
     </Link>
   );
@@ -1261,8 +1261,8 @@ function MobileHealthCard({ href, label, value, detail, delta, positiveIsBad = f
 function MobileDelta({ delta, inverse = false, label }: { delta: number | null; inverse?: boolean; label?: string }) {
   const { t } = useAppLanguage();
   const color = inverse
-    ? delta == null || delta === 0 ? "text-blue-100/70" : delta > 0 ? "text-emerald-300" : "text-rose-300"
-    : delta == null ? "text-[#94a3b8]" : delta === 0 ? "text-[#718096]" : delta > 0 ? "text-[var(--success-ink)]" : "text-[#ef3340]";
+    ? delta == null || delta === 0 ? "text-blue-100/80" : delta > 0 ? "text-emerald-300" : "text-rose-200"
+    : delta == null ? "text-ink-muted" : delta === 0 ? "text-ink-muted" : delta > 0 ? "text-[var(--success-ink)]" : "text-danger-ink";
   const deltaIcon = delta == null ? null : deltaTrendIcon(delta, 9);
   return (
     <span className="inline-flex items-center gap-1 text-[9px] font-semibold">
@@ -1270,19 +1270,19 @@ function MobileDelta({ delta, inverse = false, label }: { delta: number | null; 
           elements read to the hardcoded-string scanner as literal text, which
           reports a phantom string this file can never translate away. */}
       <span className={cn("inline-flex items-center gap-0.5 font-bold", color)}>{delta == null ? <span>—</span> : <>{deltaIcon}{Math.abs(delta)}%</>}</span>
-      <span className={inverse ? "text-blue-100/70" : "text-[#7b8799]"}>{label ?? t("dashboard.vsYesterday")}</span>
+      <span className={inverse ? "text-blue-100/80" : "text-ink-muted"}>{label ?? t("dashboard.vsYesterday")}</span>
     </span>
   );
 }
 
 function MobileInsight({ tone, icon, title, subtitle }: { tone: "emerald" | "orange" | "rose"; icon: ReactNode; title: string; subtitle: string }) {
-  const toneClass = tone === "emerald" ? "bg-[#e8f9ee] text-[var(--success-ink)]" : tone === "orange" ? "bg-[#fff3e1] text-[#e98400]" : "bg-[#ffecef] text-[#ef3340]";
+  const toneClass = tone === "emerald" ? "bg-[#e8f9ee] text-[var(--success-ink)]" : tone === "orange" ? "bg-[#fff3e1] text-warning-ink" : "bg-[#ffecef] text-danger-ink";
   return (
     <div className="flex min-h-[68px] gap-3 border-b border-[#edf2f8] px-3.5 py-3">
       <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-[13px]", toneClass)}>{icon}</span>
       <div className="min-w-0">
         <p className="text-[12px] font-black leading-snug text-[#253854]">{title}</p>
-        <p className="mt-1 text-[11px] font-medium leading-snug text-[#718096]">{subtitle}</p>
+        <p className="mt-1 text-[11px] font-medium leading-snug text-ink-muted">{subtitle}</p>
       </div>
     </div>
   );
@@ -1360,14 +1360,14 @@ function KpiCard({ label, value, delta, deltaLabel, deltaPositiveIsBad, icon, ic
         )}
         <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] font-medium 2xl:mt-3 2xl:text-[11px]">
           {delta === null || delta === undefined ? (
-            <span className="font-bold text-[#94a3b8]">—</span>
+            <span className="font-bold text-ink-muted">—</span>
           ) : (
-            <span className={cn("inline-flex items-center gap-0.5 font-bold", delta === 0 ? "text-[#62708a]" : isBad ? "text-[#ff304f]" : "text-[var(--success-ink)]")}>
+            <span className={cn("inline-flex items-center gap-0.5 font-bold", delta === 0 ? "text-ink-muted" : isBad ? "text-danger-ink" : "text-[var(--success-ink)]")}>
               <DeltaIcon size={11} aria-hidden="true" />
               {Math.abs(delta)}%
             </span>
           )}
-          <span className="min-w-0 truncate text-[#7a879b]">{deltaLabel}</span>
+          <span className="min-w-0 truncate text-ink-muted">{deltaLabel}</span>
         </div>
         {footer && <div className="mt-2 leading-none">{footer}</div>}
       </div>
@@ -1418,9 +1418,9 @@ function ShopWorkflowPanel({ businessType, compact = false, mobile = false }: { 
             <span className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-[11px]", ACTION_ICON_BG[tones[index]])}>{ACTION_ICON[action.icon]}</span>
             <span className="min-w-0 flex-1">
               <span className="block text-[12px] font-black text-[#13274d]">{t(action.label)}</span>
-              <span className="mt-1 block text-[10.5px] font-semibold leading-4 text-[#718096]">{t(action.detail)}</span>
+              <span className="mt-1 block text-[10.5px] font-semibold leading-4 text-ink-muted">{t(action.detail)}</span>
             </span>
-            <ChevronRight size={15} className="shrink-0 text-[#9ca9bb] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--brand)]" />
+            <ChevronRight size={15} className="shrink-0 text-ink-icon transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--brand)]" />
           </Link>
         ))}
       </div>
@@ -1437,9 +1437,9 @@ function QuickStartLink({ href, step, icon, title, detail }: { href: string; ste
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[12px] font-black text-[var(--brand-ink)] group-hover:text-[var(--brand)]">{title}</span>
-        <span className="mt-0.5 block text-[10px] font-semibold text-[#718096]">{detail}</span>
+        <span className="mt-0.5 block text-[10px] font-semibold text-ink-muted">{detail}</span>
       </span>
-      <ChevronRight size={15} className="shrink-0 text-[#9aa8bc] group-hover:text-[var(--brand)]" />
+      <ChevronRight size={15} className="shrink-0 text-ink-icon group-hover:text-[var(--brand)]" />
     </Link>
   );
 }
@@ -1459,29 +1459,32 @@ export function PaymentModeBreakdown({ rows, total, period, onPeriodChange }: { 
         <DashboardPeriodSelect value={period} onChange={onPeriodChange} compact />
       </div>
       <div className="relative mt-2 min-h-[150px] flex-1">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              key={chartAnimationKey}
-              data={chartRows}
-              dataKey="value"
-              nameKey="label"
-              innerRadius={50}
-              outerRadius={76}
-              paddingAngle={3}
-              stroke="hsl(var(--card))"
-              strokeWidth={3}
-              isAnimationActive
-              animationBegin={80}
-              animationDuration={850}
-              animationEasing="ease-out"
-            >
-              {chartRows.map((entry) => (
-                <Cell key={entry.label} fill={entry.color} />
-              ))}
-            </Pie>
-          </PieChart>
-        </ResponsiveContainer>
+        <div aria-hidden="true" className="h-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                rootTabIndex={-1}
+                key={chartAnimationKey}
+                data={chartRows}
+                dataKey="value"
+                nameKey="label"
+                innerRadius={50}
+                outerRadius={76}
+                paddingAngle={3}
+                stroke="hsl(var(--card))"
+                strokeWidth={3}
+                isAnimationActive
+                animationBegin={80}
+                animationDuration={850}
+                animationEasing="ease-out"
+              >
+                {chartRows.map((entry) => (
+                  <Cell key={entry.label} fill={entry.color} />
+                ))}
+              </Pie>
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
           <div>
             <p className="font-sans text-[17px] font-extrabold leading-none text-[var(--brand-ink)] dark:text-card-foreground">{fmt(displayTotal)}</p>
@@ -1537,7 +1540,7 @@ function LowStockAlerts({ items, packs = [], productsById }: { items: LocalRepor
                     {pack.reorderLevel ? ` · order ${pack.reorderLevel}` : ""}
                   </p>
                 </div>
-                <span className={cn("shrink-0 rounded-[7px] px-2 py-1 text-[11px] font-black", pack.onHandQty <= 0 ? "bg-[#fff0f2] text-[#ff304f]" : "bg-[#fff4e6] text-[#ff8a00]")}>
+                <span className={cn("shrink-0 rounded-[7px] px-2 py-1 text-[11px] font-black", pack.onHandQty <= 0 ? "bg-[#fff0f2] text-danger-ink" : "bg-[#fff4e6] text-warning-ink")}>
                   {pack.onHandQty <= 0 ? "Out" : "Low"}
                 </span>
               </div>
@@ -1561,7 +1564,7 @@ function LowStockAlerts({ items, packs = [], productsById }: { items: LocalRepor
                     <p className="truncate text-sm font-black leading-tight text-[var(--brand-ink)] dark:text-card-foreground">{item.name}</p>
                     <p className={cn("text-xs font-semibold", DASH_MUTED)}>{t("dashboard.tile.stockLine", { qty: item.stock, unit: item.unit ?? "pcs" })}</p>
                   </div>
-                  <span className={cn("shrink-0 rounded-[7px] px-2 py-1 text-[11px] font-black", isCritical ? "bg-[#fff0f2] text-[#ff304f]" : "bg-[#fff4e6] text-[#ff8a00]")}>
+                  <span className={cn("shrink-0 rounded-[7px] px-2 py-1 text-[11px] font-black", isCritical ? "bg-[#fff0f2] text-danger-ink" : "bg-[#fff4e6] text-warning-ink")}>
                     {isCritical ? "Critical" : "Low"}
                   </span>
                 </div>
@@ -1582,10 +1585,10 @@ function InsightRow({ icon, label, value, href, tone }: {
   tone: "emerald" | "blue" | "violet" | "orange";
 }) {
   const toneClass = {
-    emerald: "border-[#c8f1d5] bg-[#e7faee] text-[#11a84b] shadow-[0_6px_16px_rgba(17,168,75,0.14)]",
+    emerald: "border-[#c8f1d5] bg-[#e7faee] text-success-ink shadow-[0_6px_16px_rgba(17,168,75,0.14)]",
     blue: "border-[var(--brand-border)] bg-[#eaf2ff] text-[var(--brand)] shadow-[0_6px_16px_rgba(7,95,255,0.14)]",
     violet: "border-[#ddd3ff] bg-[#f0ebff] text-[#7047eb] shadow-[0_6px_16px_rgba(112,71,235,0.14)]",
-    orange: "border-[#ffdca8] bg-[#fff2df] text-[#ff8500] shadow-[0_6px_16px_rgba(255,133,0,0.14)]",
+    orange: "border-[#ffdca8] bg-[#fff2df] text-warning-ink shadow-[0_6px_16px_rgba(255,133,0,0.14)]",
   }[tone];
   const content = (
     <div className="flex h-full min-h-[57px] items-center justify-between gap-3 border-b border-[#edf2f8] px-1 py-2 transition-colors hover:bg-[#f8fbff]">
@@ -1608,7 +1611,7 @@ function HealthRow({ icon, label, status, value }: {
   status: "ok" | "warn" | "error";
   value: string;
 }) {
-  const color = status === "ok" ? "text-emerald-600" : status === "warn" ? "text-amber-600" : "text-red-600";
+  const color = status === "ok" ? "text-success-ink" : status === "warn" ? "text-warning-ink" : "text-red-600";
   const Icon = status === "ok" ? CheckCircle2 : status === "warn" ? RefreshCw : XCircle;
   return (
     <div className="flex min-h-[23px] items-center justify-between gap-3 text-[11px]">
@@ -1649,7 +1652,7 @@ function RecentProductsRail({ products }: { products: Product[] }) {
               </div>
             </Link>
           ))}
-          <Link href="/products" className="grid min-w-[72px] place-items-center px-3">
+          <Link href="/products" aria-label={t("dashboard.viewAll")} className="grid min-w-[72px] place-items-center px-3">
             <div className="grid h-10 w-10 place-items-center rounded-full border border-[#cfdaea] bg-white text-[#5f6f88] shadow-[0_7px_18px_rgba(26,57,112,0.10)] transition-all hover:border-[var(--brand)]/40 hover:text-[var(--brand)] hover:shadow-[0_9px_22px_rgba(7,95,255,0.16)]">
               <ChevronRight size={18} />
             </div>
@@ -1847,12 +1850,12 @@ function TechnicalLayout({ businessType, btDef, dashboard, ownerReport, isLoadin
                 {canViewProfit ? <p className="mt-1 text-xs text-muted-foreground">{dashboard.grossMarginPct === null ? t("finance.costNotSet") : t("dashboard.tile.grossMargin", { percent: dashboard.grossMarginPct })}</p> : null}
               </div>
               <div className={`rounded-xl p-4 ring-1 ${dashboard.supplierDue > 0 ? "bg-rose-50 ring-rose-200/60 dark:bg-rose-950/30 dark:ring-rose-900" : "bg-muted/40 ring-black/[0.06]"}`}>
-                <p className={`text-xs font-bold uppercase tracking-widest ${dashboard.supplierDue > 0 ? "text-rose-600 dark:text-rose-400" : "text-muted-foreground"}`}>{t("dashboard.supplierDue")}</p>
+                <p className={`text-xs font-bold uppercase tracking-widest ${dashboard.supplierDue > 0 ? "text-danger-ink dark:text-rose-400" : "text-muted-foreground"}`}>{t("dashboard.supplierDue")}</p>
                 <p className={`mt-1 font-display text-3xl font-black ${dashboard.supplierDue > 0 ? "text-rose-700 dark:text-rose-300" : "text-foreground"}`}>
                   {dashboard.supplierDue > 0 ? fmt(dashboard.supplierDue) : "Clear"}
                 </p>
                 {dashboard.purchaseDue > 0 && (
-                  <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{t("dashboard.tile.todayDue", { amount: fmt(dashboard.purchaseDue) })}</p>
+                  <p className="mt-1 text-xs text-danger-ink dark:text-rose-400">{t("dashboard.tile.todayDue", { amount: fmt(dashboard.purchaseDue) })}</p>
                 )}
                 {dashboard.supplierDue === 0 && (
                   <p className="mt-1 text-xs text-muted-foreground">{t("dashboard.noSupplierDue")}</p>
@@ -1923,7 +1926,7 @@ function TechnicalLayout({ businessType, btDef, dashboard, ownerReport, isLoadin
                   {item.category ? <p className="text-xs text-muted-foreground capitalize">{translateCategory(String(item.category), t)}</p> : null}
                 </div>
                 <div className="text-right">
-                  <p className="text-xs font-black text-amber-600 dark:text-amber-400">
+                  <p className="text-xs font-black text-warning-ink dark:text-amber-400">
                     {item.stock} {item.unit ?? "pc"} left
                   </p>
                 </div>
@@ -1954,7 +1957,7 @@ function MedicalLayout({ businessType, btDef, dashboard, ownerReport, isLoading,
             <p className="font-semibold text-rose-800 dark:text-rose-200">
               {lowStockCount} medicine{lowStockCount > 1 ? "s" : ""} below minimum stock — reorder required
             </p>
-            <span className="ml-auto shrink-0 text-xs font-bold text-rose-600 hover:underline dark:text-rose-400">{t("dashboard.viewStock")}</span>
+            <span className="ml-auto shrink-0 text-xs font-bold text-danger-ink hover:underline dark:text-rose-400">{t("dashboard.viewStock")}</span>
           </div>
         </Link>
       )}
@@ -2028,7 +2031,7 @@ function MedicalLayout({ businessType, btDef, dashboard, ownerReport, isLoading,
                   {item.category ? <p className="text-xs text-muted-foreground capitalize">{translateCategory(String(item.category), t)}</p> : null}
                 </div>
                 <div className="text-right">
-                  <p className="text-xs font-black text-rose-600 dark:text-rose-400">{item.stock} {item.unit ?? "pc"}</p>
+                  <p className="text-xs font-black text-danger-ink dark:text-rose-400">{item.stock} {item.unit ?? "pc"}</p>
                   <p className="text-[10px] text-muted-foreground">{t("dashboard.tile.minThreshold", { threshold: item.threshold })}</p>
                 </div>
               </div>

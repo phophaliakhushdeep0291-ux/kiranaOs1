@@ -421,10 +421,10 @@ export default function StoreProfilePage() {
                   {h.open ? (
                     <div className="flex flex-1 items-center gap-1.5 sm:justify-end">
                       <Input aria-label={t("settings.store.dayFromAria", { day: dayLabel(t, day) })} className="h-8 w-[88px] text-[12px]" type="time" value={h.from} onChange={(e) => setDay(day, { ...h, from: e.target.value })} />
-                      <span className="text-[11px] text-[#94a3b8]">{t("settings.store.timeTo")}</span>
+                      <span className="text-[11px] text-ink-muted">{t("settings.store.timeTo")}</span>
                       <Input aria-label={t("settings.store.dayToAria", { day: dayLabel(t, day) })} className="h-8 w-[88px] text-[12px]" type="time" value={h.to} onChange={(e) => setDay(day, { ...h, to: e.target.value })} />
                     </div>
-                  ) : <span className="flex-1 text-[12px] font-semibold text-[#94a3b8] sm:text-right">{t("settings.store.closed")}</span>}
+                  ) : <span className="flex-1 text-[12px] font-semibold text-ink-muted sm:text-right">{t("settings.store.closed")}</span>}
                 </div>
               );
             })}
@@ -442,7 +442,7 @@ export default function StoreProfilePage() {
                 waiting and nothing saying which character was wrong. */}
             <div className="sm:col-span-2"><Fld label={t("settings.store.upiId")}><Input className="h-10" value={bank.upi ?? ""} placeholder="store@upi" onChange={(e) => setBank("upi", e.target.value)} />
               {(bank.upi ?? "").trim() && !UPI_ID_PATTERN.test((bank.upi ?? "").trim())
-                ? <p className="mt-1 text-[11px] font-semibold text-rose-600">{t("settings.store.upiIdInvalid")}</p>
+                ? <p className="mt-1 text-[11px] font-semibold text-danger-ink">{t("settings.store.upiIdInvalid")}</p>
                 : null}
             </Fld></div>
             <Fld label={t("settings.store.bankName")}><Input className="h-10" value={bank.bankName ?? ""} onChange={(e) => setBank("bankName", e.target.value)} /></Fld>
@@ -463,7 +463,7 @@ export default function StoreProfilePage() {
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[#f4f7fb] text-[#536583]"><FileText size={14} /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] font-bold text-[var(--brand-ink)]">{d.label}</span>
-                    {doc ? <span className="block truncate text-[11px] text-[#64748b]">{doc.name} · {formatFileSize(doc.size)} · {new Date(doc.at).toLocaleDateString("en-IN")}</span> : null}
+                    {doc ? <span className="block truncate text-[11px] text-ink-muted">{doc.name} · {formatFileSize(doc.size)} · {new Date(doc.at).toLocaleDateString("en-IN")}</span> : null}
                   </span>
                   {doc
                     ? <Badge tone="green"><CheckCircle2 size={11} /> {t("settings.store.attached")}</Badge>
@@ -478,7 +478,7 @@ export default function StoreProfilePage() {
                   {doc ? (
                     <span className="flex gap-2">
                       <Button size="sm" variant="outline" className="h-8 rounded-[8px] text-[12px] font-bold" onClick={() => openDocument(doc)}>View</Button>
-                      <Button size="sm" variant="outline" className="h-8 rounded-[8px] text-[12px] font-bold text-rose-600" onClick={() => removeDocument(d.key)}>Remove</Button>
+                      <Button size="sm" variant="outline" className="h-8 rounded-[8px] text-[12px] font-bold text-danger-ink" onClick={() => removeDocument(d.key)}>Remove</Button>
                     </span>
                   ) : (
                     <Button size="sm" variant="outline" className="h-8 rounded-[8px] text-[12px] font-bold" onClick={() => docInputRefs.current[d.key]?.click()}>Choose file</Button>
@@ -486,7 +486,7 @@ export default function StoreProfilePage() {
                 </div>
               );
             })}
-            <p className="mt-2 text-[11px] text-[#9aa6bb]">Documents stay on this device — Artha has no verification upload service yet, so nothing is sent anywhere and no badge is granted automatically.</p>
+            <p className="mt-2 text-[11px] text-ink-muted">Documents stay on this device — Artha has no verification upload service yet, so nothing is sent anywhere and no badge is granted automatically.</p>
           </div>
         </Card>
       </div>

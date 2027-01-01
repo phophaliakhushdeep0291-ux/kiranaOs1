@@ -129,7 +129,7 @@ export function CardTerminalDialog({ charge, simulated, onApproved, onClose }: C
         {charge ? <div className="space-y-4">
           <div className="flex items-center justify-between rounded-xl border border-blue-100 bg-blue-50 px-3 py-2.5">
             <div><p className="text-[10px] font-black uppercase tracking-wide text-blue-600">{t("billing.pay.cardTerminal.collect")}</p><p className="text-2xl font-black text-blue-950">₹{(charge.amountPaise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</p></div>
-            <div className="text-right"><p className="text-xs font-black text-slate-800">{charge.location.name}</p><p className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-slate-500"><TimerReset size={13} /> {formatCountdown(remaining)}</p></div>
+            <div className="text-right"><p className="text-xs font-black text-slate-800">{charge.location.name}</p><p className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-ink-muted"><TimerReset size={13} /> {formatCountdown(remaining)}</p></div>
           </div>
 
           {simulated ? <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs font-black text-amber-900">{t("billing.pay.cardTerminal.simulated")}</div> : null}

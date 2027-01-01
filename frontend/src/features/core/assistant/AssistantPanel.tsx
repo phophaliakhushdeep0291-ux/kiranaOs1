@@ -460,7 +460,7 @@ export function AssistantPanel({ open, onClose, initialMessage = "", cart, onApp
                       <span className="font-bold text-emerald-700">{t("assistant.feedback.thanks")}</span>
                     ) : (
                       <>
-                        <span className="font-semibold text-slate-500">{t("assistant.feedback.question")}</span>
+                        <span className="font-semibold text-ink-muted">{t("assistant.feedback.question")}</span>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {(["correct", "misunderstood", "unsafe"] as const).map((outcome) => (
                             <button
@@ -474,7 +474,7 @@ export function AssistantPanel({ open, onClose, initialMessage = "", cart, onApp
                             </button>
                           ))}
                         </div>
-                        {message.feedback === "failed" ? <p className="mt-1 font-bold text-rose-600">{t("assistant.feedback.failed")}</p> : null}
+                        {message.feedback === "failed" ? <p className="mt-1 font-bold text-danger-ink">{t("assistant.feedback.failed")}</p> : null}
                       </>
                     )}
                   </div>

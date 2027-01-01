@@ -220,7 +220,7 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
       <div className="flex shrink-0 items-start justify-between border-b border-[#eef1f6] px-5 py-4">
         <div>
           <h2 className="font-display text-[17px] font-black tracking-tight text-[var(--brand-ink)]">{mode === "in" ? t("inventory.movement.newStockIn") : t("inventory.movement.newStockOut")}</h2>
-          <p className="mt-0.5 text-[12px] text-[#6d7c98]">{mode === "in" ? t("inventory.movement.inHelp") : t("inventory.movement.outHelp")}</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">{mode === "in" ? t("inventory.movement.inHelp") : t("inventory.movement.outHelp")}</p>
         </div>
         <button onClick={close} className="grid h-8 w-8 place-items-center rounded-lg text-[#536383] transition-colors hover:bg-[#f1f4f8]" aria-label={t("billing.pay.dynamicQr.close")}><X size={18} /></button>
       </div>
@@ -228,7 +228,7 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4">
         {/* Product picker */}
         <div>
-          <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.col.product")}<span className="ml-0.5 text-rose-500">*</span></Label>
+          <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.col.product")}<span className="ml-0.5 text-danger-ink">*</span></Label>
           {selected ? (
             <div className="flex items-center gap-3 rounded-[10px] border border-[#e3eaf3] bg-[#f8fafd] px-3 py-2">
               <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-white text-lg">
@@ -236,7 +236,7 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
               </span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-extrabold text-[#14284e]">{selected.name}</p>
-                <p className="text-[11px] text-[#6d7c98]">{t("inventory.movement.inStockLabel", { qty: currentStock(selected) })}</p>
+                <p className="text-[11px] text-ink-muted">{t("inventory.movement.inStockLabel", { qty: currentStock(selected) })}</p>
               </div>
               <button onClick={() => { setProductId(""); setSearch(""); setBatchNumber(""); setManufacturedOn(""); setExpiresOn(""); setBatchMrp(""); }} className="grid h-7 w-7 place-items-center rounded-lg text-[#536383] hover:bg-[#eef1f6]" aria-label={t("inventory.movement.changeProduct")}><X size={15} /></button>
             </div>
@@ -255,7 +255,7 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[12.5px] font-bold text-[#14284e]">{p.name}</span>
-                        <span className="block text-[11px] text-[#6d7c98]">{t("inventory.movement.inStockLabel", { qty: currentStock(p) })}</span>
+                        <span className="block text-[11px] text-ink-muted">{t("inventory.movement.inStockLabel", { qty: currentStock(p) })}</span>
                       </span>
                     </button>
                   ))}
@@ -268,9 +268,9 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
         {/* Packaging — only worth asking when the product really has more than one */}
         {selected && packs.length > 1 ? (
           <div>
-            <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.movement.packaging")}<span className="ml-0.5 text-rose-500">*</span></Label>
+            <Label htmlFor="stock-movement-pack" className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.movement.packaging")}<span className="ml-0.5 text-danger-ink">*</span></Label>
             <Select value={selectedPack?.unitCode ?? ""} onValueChange={setUnitCode}>
-              <SelectTrigger className="h-10"><SelectValue placeholder={t("inventory.movement.selectPack")} /></SelectTrigger>
+              <SelectTrigger id="stock-movement-pack" className="h-10"><SelectValue placeholder={t("inventory.movement.selectPack")} /></SelectTrigger>
               <SelectContent>
                 {packs.map((pack) => (
                   <SelectItem key={pack.unitCode} value={pack.unitCode}>
@@ -279,7 +279,7 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
                 ))}
               </SelectContent>
             </Select>
-            <p className="mt-1 text-[11px] text-[#9aa6bb]">
+            <p className="mt-1 text-[11px] text-ink-muted">
               {perPack
                 ? "Each size has its own stock. Only the size you pick will change."
                 : "All sizes share one stock; this only sets how the quantity is counted."}
@@ -289,10 +289,10 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
 
         {/* Quantity */}
         <div>
-          <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Quantity{unitLabel ? ` (${unitLabel})` : ""}<span className="ml-0.5 text-rose-500">*</span></Label>
+          <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Quantity{unitLabel ? ` (${unitLabel})` : ""}<span className="ml-0.5 text-danger-ink">*</span></Label>
           <Input className="h-10" type="number" inputMode="decimal" min={0} placeholder="0" value={qty} onChange={(e) => setQty(e.target.value === "" ? "" : Number(e.target.value))} />
           {selected && mode === "out" ? (
-            <p className="mt-1 text-[11px] text-[#9aa6bb]">{t("inventory.movement.availableUnits", { qty: availableInPack, unit: unitLabel })}</p>
+            <p className="mt-1 text-[11px] text-ink-muted">{t("inventory.movement.availableUnits", { qty: availableInPack, unit: unitLabel })}</p>
           ) : null}
         </div>
 
@@ -308,7 +308,7 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
                 <Input className="h-10" placeholder={t("inventory.movement.optional")} value={supplier} onChange={(e) => setSupplier(e.target.value)} />
               </div>
             </div>
-            <p className="text-[11px] text-[#9aa6bb]">{t("inventory.movement.costHelp")}</p>
+            <p className="text-[11px] text-ink-muted">{t("inventory.movement.costHelp")}</p>
             {selected?.batchTrackingEnabled ? (
               <div className="space-y-3 rounded-xl border border-dashed border-[#cddcf0] bg-[#f7fbff] p-3" data-testid="stock-movement-batch-fields">
                 <div className="grid grid-cols-2 gap-3">
@@ -334,9 +334,9 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
           </>
         ) : (
           <div>
-            <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.col.reason")}<span className="ml-0.5 text-rose-500">*</span></Label>
+            <Label htmlFor="stock-movement-reason" className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.col.reason")}<span className="ml-0.5 text-danger-ink">*</span></Label>
             <Select value={reason} onValueChange={setReason}>
-              <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+              <SelectTrigger id="stock-movement-reason" className="h-10"><SelectValue /></SelectTrigger>
               <SelectContent>{OUT_REASONS.map((item) => <SelectItem key={item.value} value={item.value}>{t(item.labelKey)}</SelectItem>)}</SelectContent>
             </Select>
           </div>
@@ -355,7 +355,7 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
             type="button"
             onClick={() => submit()}
             disabled={pending}
-            style={{ background: mode === "in" ? "linear-gradient(180deg,var(--brand) 0%,var(--brand-strong) 100%)" : "linear-gradient(180deg,#f43f5e 0%,#e11d48 100%)" }}
+            style={{ background: mode === "in" ? "linear-gradient(180deg,var(--brand) 0%,var(--brand-strong) 100%)" : "linear-gradient(180deg,#e11d48 0%,#be123c 100%)" }}
             className="h-11 min-w-0 gap-2 rounded-[10px] font-black text-white hover:opacity-95"
           >
             {pending ? <><Loader2 size={16} className="animate-spin" /> {t("inventory.saving")}</> : mode === "in" ? t("inventory.movement.addAction") : t("inventory.movement.removeAction")}

@@ -374,7 +374,7 @@ export default function TaxesSettingsPage() {
                 <span className="grid h-8 w-12 shrink-0 place-items-center rounded-[8px] bg-[var(--brand-soft)] text-[13px] font-black text-[var(--brand)]">{r}%</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] font-bold text-[var(--brand-ink)]">{RATE_INFO[r]}</p>
-                  <p className="text-[11px] text-[#64748b]">{tax.defaultRate === r ? t("settings.tax.defaultRatePill") : t("settings.tax.tapToUse")}</p>
+                  <p className="text-[11px] text-ink-muted">{tax.defaultRate === r ? t("settings.tax.defaultRatePill") : t("settings.tax.tapToUse")}</p>
                 </div>
                 {tax.defaultRate === r && <Badge tone="blue">{t("settings.tax.default")}</Badge>}
                 <Switch aria-label={`Enable ${r}% GST rate`} checked={tax.rates[r] ?? false} onCheckedChange={(v) => update({ rates: { ...tax.rates, [r]: v } })} />
@@ -398,11 +398,11 @@ export default function TaxesSettingsPage() {
           {!gstReportsFeature.loading && !gstReportsFeature.allowed ? (
             <div className="rounded-[10px] border border-dashed border-[#cbd9ed] bg-[#f8fbff] px-4 py-6 text-center">
               <p className="text-[13px] font-black text-[#17345f]">{t("settings.tax.workspace")}</p>
-              <p className="mx-auto mt-1 max-w-xl text-[12px] leading-5 text-[#64748b]">{t("settings.tax.workspaceHelp")}</p>
+              <p className="mx-auto mt-1 max-w-xl text-[12px] leading-5 text-ink-muted">{t("settings.tax.workspaceHelp")}</p>
             </div>
-          ) : <div className="app-table-scroll overflow-x-auto rounded-[10px] border border-[#eef2f8]">
+          ) : <div role="region" aria-label={t("settings.tax.hsnTitle")} tabIndex={0} className="app-table-scroll overflow-x-auto rounded-[10px] border border-[#eef2f8]">
             <table className="min-w-[680px] w-full text-[12px]">
-              <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+              <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                 <tr>
                   <th className="px-3 py-2 text-left font-bold">{t("settings.tax.category")}</th>
                   <th className="px-3 py-2 text-left font-bold">{t("settings.tax.gstRate")}</th>
@@ -412,14 +412,14 @@ export default function TaxesSettingsPage() {
                 </tr>
               </thead>
               <tbody>
-                {hsnSummaryQ.isLoading ? <tr><td colSpan={5} className="px-3 py-8 text-center text-[#64748b]">{t("settings.tax.loadingClassifications")}</td></tr> : null}
-                {!hsnSummaryQ.isLoading && hsnRows.length === 0 ? <tr><td colSpan={5} className="px-3 py-8 text-center text-[#64748b]">{t("settings.tax.addProductsFirst")}</td></tr> : null}
+                {hsnSummaryQ.isLoading ? <tr><td colSpan={5} className="px-3 py-8 text-center text-ink-muted">{t("settings.tax.loadingClassifications")}</td></tr> : null}
+                {!hsnSummaryQ.isLoading && hsnRows.length === 0 ? <tr><td colSpan={5} className="px-3 py-8 text-center text-ink-muted">{t("settings.tax.addProductsFirst")}</td></tr> : null}
                 {hsnRows.map((row, i) => (
                   <tr key={row.category ?? "__uncategorised__"} className={i < hsnRows.length - 1 ? "border-b border-[#eef2f8]" : ""}>
                     <td className="px-3 py-2.5 font-bold text-[var(--brand-ink)]">{row.cat}</td>
                     <td className="px-3 py-2.5"><Badge tone={row.rate === "Mixed" ? "amber" : "gray"}>{row.rate}</Badge></td>
                     <td className="px-3 py-2.5 font-mono text-[#344668]"><span className="inline-flex items-center gap-2">{row.hsn}{!row.consistent ? <Badge tone="amber">{t("settings.tax.review")}</Badge> : <Badge tone="green">{t("settings.tax.valid")}</Badge>}</span></td>
-                    <td className="px-3 py-2.5 text-[#64748b]">{t("settings.tax.productCount", { count: row.count })}</td>
+                    <td className="px-3 py-2.5 text-ink-muted">{t("settings.tax.productCount", { count: row.count })}</td>
                     <td className="px-3 py-2.5 text-right"><button type="button" onClick={() => editHsn(row)} aria-label={`Edit GST mapping for ${row.cat}`} className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-[12px] font-bold text-[var(--brand)] hover:bg-[var(--brand-soft)]"><Pencil size={12} aria-hidden="true" /> {t("settings.tax.edit")}</button></td>
                   </tr>
                 ))}
@@ -444,7 +444,7 @@ export default function TaxesSettingsPage() {
             <div className="px-5 pb-5">
               <div className="rounded-[10px] border border-dashed border-[#cbd9ed] bg-[#f8fbff] px-4 py-6 text-center">
                 <p className="text-[13px] font-black text-[#17345f]">{t("settings.tax.gstNotInPlan", { plan: gstReportsFeature.plan.name })}</p>
-                <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-[#64748b]">{t("settings.tax.registersHelp")}</p>
+                <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-ink-muted">{t("settings.tax.registersHelp")}</p>
               </div>
             </div>
           ) : <>
@@ -455,26 +455,26 @@ export default function TaxesSettingsPage() {
                   <SelectTrigger id="gst-registration-scope" className="mt-2 h-10 bg-white"><SelectValue placeholder={t("settings.tax.chooseSellerPlaceholder")} /></SelectTrigger>
                   <SelectContent>{uniqueRegistrations.map((registration) => <SelectItem key={registration.gstin} value={registration.gstin || ""}>{t("settings.tax.registrationLine", { gstin: registration.gstin ?? "", name: registration.name, state: registration.stateCode ?? "" })}</SelectItem>)}</SelectContent>
                 </Select>
-                <p className="mt-2 text-[11px] leading-4 text-[#64748b]">{t("settings.tax.sellerHelp")}</p>
+                <p className="mt-2 text-[11px] leading-4 text-ink-muted">{t("settings.tax.sellerHelp")}</p>
                 {!readinessQ.isLoading && uniqueRegistrations.length === 0 && <p className="mt-2 text-[11px] font-bold text-rose-700">{t("settings.tax.noValidSeller")}</p>}
               </div>
               <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-[13px] font-black text-[var(--brand-ink)]">{t("settings.tax.filingCoverage")}</p>
-                    <p className="mt-0.5 text-[11px] leading-4 text-[#64748b]">{t("settings.tax.filingCoverageSub")}</p>
+                    <p className="mt-0.5 text-[11px] leading-4 text-ink-muted">{t("settings.tax.filingCoverageSub")}</p>
                   </div>
                   <button type="button" onClick={() => requestExport({ reportType: "gst_filing_run", format: "csv" }, exportFilingRun)} className="inline-flex shrink-0 items-center gap-1 text-[12px] font-bold text-[var(--brand)] hover:underline"><Download size={12} /> {t("settings.tax.allRegistrations")}</button>
                 </div>
-                {filingRunQ.isLoading && <p className="mt-3 text-[11px] text-[#64748b]">{t("settings.tax.filingLoading")}</p>}
-                {!filingRunQ.isLoading && filingRunQ.data?.registrationCount === 0 && <p className="mt-3 text-[11px] text-[#64748b]">{t("settings.tax.filingNoData")}</p>}
+                {filingRunQ.isLoading && <p className="mt-3 text-[11px] text-ink-muted">{t("settings.tax.filingLoading")}</p>}
+                {!filingRunQ.isLoading && filingRunQ.data?.registrationCount === 0 && <p className="mt-3 text-[11px] text-ink-muted">{t("settings.tax.filingNoData")}</p>}
                 {!filingRunQ.isLoading && filingRunQ.data && filingRunQ.data.registrationCount > 0 && (
                   <ul className="mt-3 space-y-1.5">
                     {filingRunQ.data.registrations.map((registration) => (
                       <li key={registration.sellerGstin} className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-2.5 py-2">
                         <span className="min-w-0">
                           <span className="block truncate text-[12px] font-black text-[var(--brand-ink)]">{registration.sellerGstin}</span>
-                          <span className="block truncate text-[11px] text-[#64748b]">{t("settings.tax.filingInvoices", { count: String(registration.invoiceCount), state: registration.stateCode })}</span>
+                          <span className="block truncate text-[11px] text-ink-muted">{t("settings.tax.filingInvoices", { count: String(registration.invoiceCount), state: registration.stateCode })}</span>
                         </span>
                         <span className="shrink-0 text-[12px] font-bold text-[#17345f]">{inr(registration.totals.totalTax)}</span>
                       </li>
@@ -492,7 +492,7 @@ export default function TaxesSettingsPage() {
               <Kpi label={t("settings.tax.gstSplit")} value={gstQ.isLoading ? "…" : gstQ.data ? `C ${inr(gstQ.data.cgst)} · S ${inr(gstQ.data.sgst)} · I ${inr(gstQ.data.igst)}` : "—"} tone="amber" />
               <Kpi label={t("settings.tax.billsWithGst")} value={gstQ.isLoading ? "…" : gstQ.data ? String(gstQ.data.gstBills) : "—"} tone="violet" />
             </div>
-            {gstQ.isError && <p className="px-5 pb-4 text-[11px] font-semibold text-rose-600">{t("settings.tax.reportFailed", { reason: gstQ.error instanceof Error ? gstQ.error.message : t("settings.tax.pleaseRetry") })}</p>}
+            {gstQ.isError && <p className="px-5 pb-4 text-[11px] font-semibold text-danger-ink">{t("settings.tax.reportFailed", { reason: gstQ.error instanceof Error ? gstQ.error.message : t("settings.tax.pleaseRetry") })}</p>}
           </>}
         </Card>
 
@@ -502,14 +502,14 @@ export default function TaxesSettingsPage() {
           <div className="px-5 pb-4">
             <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
               <div className="flex items-center justify-between gap-3">
-                <div><p className="text-[13px] font-black text-[var(--brand-ink)]">{t("settings.tax.readiness")}</p><p className="mt-0.5 text-[11px] text-[#64748b]">{t("settings.tax.serverValidated")}</p></div>
+                <div><p className="text-[13px] font-black text-[var(--brand-ink)]">{t("settings.tax.readiness")}</p><p className="mt-0.5 text-[11px] text-ink-muted">{t("settings.tax.serverValidated")}</p></div>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-black ${readinessQ.data?.legallyReady ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"}`}>{readinessQ.isLoading ? "Checking…" : `${readinessQ.data?.score ?? 0}%`}</span>
               </div>
               <div className="mt-3 space-y-2">
                 {(readinessQ.data?.checks ?? []).map((check) => (
                   <div key={check.key} className="flex items-start gap-2">
                     {check.ready ? <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-emerald-600" /> : <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600" />}
-                    <div><p className="text-[12px] font-bold text-[var(--brand-ink)]">{check.label}</p><p className="text-[11px] leading-4 text-[#64748b]">{check.detail}</p></div>
+                    <div><p className="text-[12px] font-bold text-[var(--brand-ink)]">{check.label}</p><p className="text-[11px] leading-4 text-ink-muted">{check.detail}</p></div>
                   </div>
                 ))}
               </div>

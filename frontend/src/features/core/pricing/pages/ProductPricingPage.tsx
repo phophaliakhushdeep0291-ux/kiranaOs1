@@ -106,7 +106,7 @@ export default function ProductPricingPage() {
   if (!product) return (
     <div className="p-6">
       <button onClick={() => navigate("/products")} className="mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-[12px] font-bold text-[#405273]"><ArrowLeft size={14} /> Products</button>
-      <p className="text-sm text-[#8290a8]">Product not found.</p>
+      <p className="text-sm text-ink-muted">Product not found.</p>
     </div>
   );
 
@@ -114,7 +114,7 @@ export default function ProductPricingPage() {
     <div className="mx-auto max-w-3xl px-4 py-5">
       <button onClick={() => navigate("/products")} className="mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-[12px] font-bold text-[#405273] hover:text-[var(--brand)]"><ArrowLeft size={14} /> Products</button>
       <h1 className="font-display text-xl font-black text-[var(--brand-ink)]">{product.name} — Pricing</h1>
-      <p className="mt-0.5 text-[12px] text-[#6d7c98]">Set quantity slabs, group prices, and customer exceptions. The billing engine uses these automatically.</p>
+      <p className="mt-0.5 text-[12px] text-ink-muted">Set quantity slabs, group prices, and customer exceptions. The billing engine uses these automatically.</p>
 
       <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-2.5">
@@ -137,15 +137,15 @@ export default function ProductPricingPage() {
       </div>
 
       <div className="mt-4 rounded-2xl border border-[#dce7f7] bg-[#f8fbff] p-3">
-        <p className="text-[10.5px] font-black uppercase tracking-wide text-[#6d7c98]">Price rule scope</p>
+        <p className="text-[10.5px] font-black uppercase tracking-wide text-ink-muted">Price rule scope</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <button type="button" disabled={!activeLocationId} onClick={() => setPricingScope("store")} className={`rounded-xl border p-3 text-left transition ${pricingScope === "store" ? "border-[var(--brand)] bg-white shadow-sm" : "border-transparent bg-transparent"} disabled:opacity-50`}>
             <span className="flex items-center gap-2 text-[12px] font-black text-[var(--brand-ink)]"><MapPin size={14} className="text-[var(--brand)]" />Current store</span>
-            <span className="mt-1 block text-[10.5px] text-[#6d7c98]">Overrides company prices only at this location.</span>
+            <span className="mt-1 block text-[10.5px] text-ink-muted">Overrides company prices only at this location.</span>
           </button>
           <button type="button" onClick={() => setPricingScope("all")} className={`rounded-xl border p-3 text-left transition ${pricingScope === "all" ? "border-[var(--brand)] bg-white shadow-sm" : "border-transparent bg-transparent"}`}>
             <span className="flex items-center gap-2 text-[12px] font-black text-[var(--brand-ink)]"><Building2 size={14} className="text-[var(--brand)]" />All stores</span>
-            <span className="mt-1 block text-[10.5px] text-[#6d7c98]">A company-wide default inherited by every location.</span>
+            <span className="mt-1 block text-[10.5px] text-ink-muted">A company-wide default inherited by every location.</span>
           </button>
         </div>
         <p className="mt-2 text-[10.5px] font-semibold text-[#31527e]">Store rules win over an all-store rule when both match the same sale.</p>
@@ -176,7 +176,7 @@ export default function ProductPricingPage() {
                   <span className="flex items-start justify-between gap-2">
                     <span>
                       <span className="block text-[13px] font-black text-[var(--brand-ink)]">{row.name}</span>
-                      <span className="mt-0.5 block text-[10.5px] font-semibold text-[#6d7c98]">1 {row.unitType} removes {row.conversionToBase} {product.baseUnit ?? "base units"}</span>
+                      <span className="mt-0.5 block text-[10.5px] font-semibold text-ink-muted">1 {row.unitType} removes {row.conversionToBase} {product.baseUnit ?? "base units"}</span>
                     </span>
                     {row.isDefault ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-black uppercase text-emerald-700">Default</span> : null}
                   </span>
@@ -255,14 +255,14 @@ export default function ProductPricingPage() {
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
-  return <div><p className="text-[10.5px] font-bold uppercase text-[#8290a8]">{label}</p><p className="mt-0.5 text-sm font-black text-[var(--brand-ink)]">{value}</p></div>;
+  return <div><p className="text-[10.5px] font-bold uppercase text-ink-muted">{label}</p><p className="mt-0.5 text-sm font-black text-[var(--brand-ink)]">{value}</p></div>;
 }
 
 function Section({ icon, title, hint, children }: { icon: React.ReactNode; title: string; hint: string; children: React.ReactNode }) {
   return (
     <div className="mt-4 rounded-2xl border border-[#e6ecf4] bg-white p-4 shadow-[0_6px_20px_rgba(15,35,80,0.05)]">
       <p className="inline-flex items-center gap-2 text-[13.5px] font-black text-[var(--brand-ink)]"><span className="text-[var(--brand)]">{icon}</span>{title}</p>
-      <p className="mt-0.5 text-[11.5px] text-[#8290a8]">{hint}</p>
+      <p className="mt-0.5 text-[11.5px] text-ink-muted">{hint}</p>
       <div className="mt-3 space-y-2">{children}</div>
     </div>
   );
@@ -274,7 +274,7 @@ function Row({ main, price, onDelete, busy }: { main: string; price: string; onD
       <span className="text-[12.5px] font-semibold text-[#334364]">{main}</span>
       <span className="flex items-center gap-3">
         <span className="text-[13px] font-black text-[var(--brand-ink)]">{price}</span>
-        <button type="button" disabled={busy} onClick={onDelete} aria-label="Remove" className="grid min-h-11 min-w-11 place-items-center rounded-lg text-[#9aa7bd] hover:bg-rose-50 hover:text-red-600 disabled:opacity-40"><Trash2 size={15} /></button>
+        <button type="button" disabled={busy} onClick={onDelete} aria-label="Remove" className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-icon hover:bg-rose-50 hover:text-red-600 disabled:opacity-40"><Trash2 size={15} /></button>
       </span>
     </div>
   );
@@ -289,9 +289,9 @@ function SlabAdd({ unit, onAdd, disabled }: { unit: string; onAdd: (min: number,
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
       <input className={`${inputCls} w-16`} inputMode="decimal" placeholder="Min" value={min} onChange={(e) => setMin(e.target.value)} />
-      <span className="text-[12px] text-[#8290a8]">to</span>
+      <span className="text-[12px] text-ink-muted">to</span>
       <input className={`${inputCls} w-16`} inputMode="decimal" placeholder="∞" value={max} onChange={(e) => setMax(e.target.value)} />
-      <span className="text-[12px] text-[#8290a8]">{unit} @</span>
+      <span className="text-[12px] text-ink-muted">{unit} @</span>
       <input className={`${inputCls} w-20`} inputMode="decimal" placeholder="₹ price" value={price} onChange={(e) => setPrice(e.target.value)} />
       <button className={addBtn} disabled={disabled || !ok} onClick={() => { onAdd(Number(min), max === "" ? null : Number(max), Number(price)); setMin(""); setMax(""); setPrice(""); }}><Plus size={14} /> Add</button>
     </div>
@@ -340,35 +340,35 @@ function SellingUnitAdd({ product, onAdd, disabled }: { product: Product; onAdd:
     <div className="rounded-xl border border-[#dce7f7] bg-[#f9fbff] p-3">
       <p className="mb-2 inline-flex items-center gap-1.5 text-[12px] font-black text-[var(--brand-ink)]"><Box size={14} className="text-[var(--brand)]" />New selling unit</p>
       <div className="grid gap-2 sm:grid-cols-3">
-        <label className="text-[10px] font-bold uppercase text-[#6d7c98]">Sell as
+        <label className="text-[10px] font-bold uppercase text-ink-muted">Sell as
           <select className={`${inputCls} mt-1 w-full normal-case`} value={unitType} onChange={(event) => setUnitType(event.target.value)}>
             {["piece", "packet", "pouch", "bottle", "strip", "dozen", "bundle", "box", "case", "carton", "kg", "gram", "litre", "ml", "custom"].map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
-        <label className="text-[10px] font-bold uppercase text-[#6d7c98]">Pack contains
+        <label className="text-[10px] font-bold uppercase text-ink-muted">Pack contains
           <input className={`${inputCls} mt-1 w-full normal-case`} inputMode="decimal" value={packSize} onChange={(event) => updatePackSize(event.target.value)} placeholder="500" />
         </label>
-        <label className="text-[10px] font-bold uppercase text-[#6d7c98]">Measure
+        <label className="text-[10px] font-bold uppercase text-ink-muted">Measure
           <select className={`${inputCls} mt-1 w-full normal-case`} value={packMeasure} onChange={(event) => updatePackMeasure(event.target.value)}>
             {["piece", "packet", "gram", "kg", "ml", "litre"].map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
-        <label className="text-[10px] font-bold uppercase text-[#6d7c98]">Stock removed ({product.baseUnit ?? "base"})
+        <label className="text-[10px] font-bold uppercase text-ink-muted">Stock removed ({product.baseUnit ?? "base"})
           <input className={`${inputCls} mt-1 w-full normal-case`} inputMode="decimal" value={conversion} onChange={(event) => setConversion(event.target.value)} placeholder="500" />
         </label>
-        <label className="text-[10px] font-bold uppercase text-[#6d7c98]">Selling price
+        <label className="text-[10px] font-bold uppercase text-ink-muted">Selling price
           <input className={`${inputCls} mt-1 w-full normal-case`} inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} placeholder="Rs 0" />
         </label>
-        <label className="text-[10px] font-bold uppercase text-[#6d7c98]">Minimum price
+        <label className="text-[10px] font-bold uppercase text-ink-muted">Minimum price
           <input className={`${inputCls} mt-1 w-full normal-case`} inputMode="decimal" value={minimum} onChange={(event) => setMinimum(event.target.value)} placeholder="Optional" />
         </label>
-        <label className="text-[10px] font-bold uppercase text-[#6d7c98]">MRP / maximum
+        <label className="text-[10px] font-bold uppercase text-ink-muted">MRP / maximum
           <input className={`${inputCls} mt-1 w-full normal-case`} inputMode="decimal" value={maximum} onChange={(event) => setMaximum(event.target.value)} placeholder="Optional" />
         </label>
-        <label className="text-[10px] font-bold uppercase text-[#6d7c98]">Cost price
+        <label className="text-[10px] font-bold uppercase text-ink-muted">Cost price
           <input className={`${inputCls} mt-1 w-full normal-case`} inputMode="decimal" value={cost} onChange={(event) => setCost(event.target.value)} placeholder="Optional" />
         </label>
-        <label className="text-[10px] font-bold uppercase text-[#6d7c98]">Barcode
+        <label className="text-[10px] font-bold uppercase text-ink-muted">Barcode
           <input className={`${inputCls} mt-1 w-full normal-case`} value={barcode} onChange={(event) => setBarcode(event.target.value)} placeholder="Optional" />
         </label>
       </div>
@@ -407,7 +407,7 @@ function GroupAdd({ onAdd, disabled }: { onAdd: (group: string, price: number) =
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
       <select className={inputCls} value={group} onChange={(e) => setGroup(e.target.value)}>{GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}</select>
-      <span className="text-[12px] text-[#8290a8]">@</span>
+      <span className="text-[12px] text-ink-muted">@</span>
       <input className={`${inputCls} w-24`} inputMode="decimal" placeholder="₹ price" value={price} onChange={(e) => setPrice(e.target.value)} />
       <button className={addBtn} disabled={disabled || !(Number(price) > 0)} onClick={() => { onAdd(group, Number(price)); setPrice(""); }}><Plus size={14} /> Add</button>
     </div>
@@ -423,7 +423,7 @@ function CustomerAdd({ customers, onAdd, disabled }: { customers: Customer[]; on
         <option value="">Select customer…</option>
         {customers.filter((c) => c.deletedAt == null).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select>
-      <span className="text-[12px] text-[#8290a8]">@</span>
+      <span className="text-[12px] text-ink-muted">@</span>
       <input className={`${inputCls} w-24`} inputMode="decimal" placeholder="₹ price" value={price} onChange={(e) => setPrice(e.target.value)} />
       <button className={addBtn} disabled={disabled || !id || !(Number(price) > 0)} onClick={() => { if (selected) onAdd(id, selected.name, Number(price)); setId(""); setPrice(""); }}><Plus size={14} /> Add</button>
     </div>

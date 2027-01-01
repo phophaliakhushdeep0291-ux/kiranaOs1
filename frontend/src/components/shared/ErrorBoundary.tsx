@@ -112,7 +112,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return (
         <div className="app-page-shell flex min-h-[70vh] items-center justify-center p-4">
           <div className="w-full max-w-md rounded-lg border bg-card p-6 text-center shadow-sm">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-warning-ink">
               <RefreshCcw size={22} aria-hidden="true" />
             </div>
             <h1 className="text-lg font-bold">Could not finish updating</h1>

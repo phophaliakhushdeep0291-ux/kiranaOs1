@@ -119,7 +119,7 @@ export default function SubscriptionPage() {
             </CardTitle>
             {freeDate
               ? <p className="font-display text-2xl font-black tracking-tight text-emerald-700">{t("plans.free.label")}</p>
-              : <p className="font-display text-2xl font-black tracking-tight text-[var(--brand-ink)]">₹{snapshot.plan.price}<span className="text-sm font-semibold text-[#66758d]">/month</span></p>}
+              : <p className="font-display text-2xl font-black tracking-tight text-[var(--brand-ink)]">₹{snapshot.plan.price}<span className="text-sm font-semibold text-ink-muted">/month</span></p>}
           </div>
           <CardDescription className="max-w-2xl text-sm leading-6 text-[#536383]">{planMessage}</CardDescription>
         </CardHeader>

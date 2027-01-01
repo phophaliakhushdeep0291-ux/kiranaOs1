@@ -570,7 +570,7 @@ export function buildReceiptHtml(snapshot: ReceiptSnapshot, options: ReceiptRend
       width: 100%;
       border: 0;
       border-radius: 8px;
-      background: #16a34a;
+      background: #15803d;
       color: white;
       cursor: pointer;
       font-weight: 800;

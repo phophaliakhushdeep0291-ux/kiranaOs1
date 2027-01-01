@@ -174,8 +174,8 @@ export default function CategoriesPage() {
   const cards = [
     { icon: <Layers size={18} />, cls: "bg-violet-50 text-violet-600", label: t("inventory.categories.total"), value: stats.total, sub: t("products.stats.categoriesHint") },
     { icon: <FolderTree size={18} />, cls: "bg-blue-50 text-blue-600", label: t("inventory.categories.root"), value: stats.root, sub: t("inventory.categories.rootHelp") },
-    { icon: <FolderTree size={18} />, cls: "bg-amber-50 text-amber-600", label: t("inventory.categories.sub"), value: stats.sub, sub: t("inventory.categories.subHelp") },
-    { icon: <Boxes size={18} />, cls: "bg-emerald-50 text-emerald-600", label: t("billing.search.products"), value: stats.products, sub: t("inventory.categories.under") },
+    { icon: <FolderTree size={18} />, cls: "bg-amber-50 text-warning-ink", label: t("inventory.categories.sub"), value: stats.sub, sub: t("inventory.categories.subHelp") },
+    { icon: <Boxes size={18} />, cls: "bg-emerald-50 text-success-ink", label: t("billing.search.products"), value: stats.products, sub: t("inventory.categories.under") },
   ];
 
   return (
@@ -189,9 +189,9 @@ export default function CategoriesPage() {
           <div key={c.label} className="flex items-center gap-3.5 rounded-[14px] border border-[#e6ecf4] bg-white p-4 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
             <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[12px] ${c.cls}`}>{c.icon}</span>
             <div className="min-w-0">
-              <p className="text-[12px] font-semibold text-[#6d7c98]">{c.label}</p>
+              <p className="text-[12px] font-semibold text-ink-muted">{c.label}</p>
               <p className="font-display text-[22px] font-black leading-tight tracking-tight text-[var(--brand-ink)]">{c.value.toLocaleString("en-IN")}</p>
-              <p className="text-[11px] text-[#9aa6bb]">{c.sub}</p>
+              <p className="text-[11px] text-ink-muted">{c.sub}</p>
             </div>
           </div>
         ))}
@@ -202,7 +202,7 @@ export default function CategoriesPage() {
         <div className="relative min-w-0 flex-1">
           <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6b7a9a]" />
           <Input
-            className="h-11 rounded-[10px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] placeholder:text-[#6b7a9a] focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
+            className="h-11 rounded-[10px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] placeholder:text-ink-muted focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
             placeholder={t("inventory.categories.search")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -218,7 +218,7 @@ export default function CategoriesPage() {
         <div className="app-scrollbar overflow-x-auto">
         <table className="min-w-[620px] w-full text-left text-[13px]">
           <thead>
-            <tr className="border-b-2 border-[#e6ecf4] bg-[#f9fbfd] text-[11px] font-bold uppercase tracking-wide text-[#7a89a3]">
+            <tr className="border-b-2 border-[#e6ecf4] bg-[#f9fbfd] text-[11px] font-bold uppercase tracking-wide text-ink-muted">
               <th className="px-4 py-3 font-bold">{t("inventory.categories.name")}</th>
               <th className="px-3 py-3 font-bold">{t("inventory.categories.parent")}</th>
               <th className="px-3 py-3 text-right font-bold">{t("inventory.categories.products")}</th>
@@ -247,12 +247,12 @@ export default function CategoriesPage() {
                     {c.parentId ? (
                       <span className="capitalize text-[#45577a]">{nameById.has(c.parentId) ? label(nameById.get(c.parentId)!) : "—"}</span>
                     ) : (
-                      <span className="text-[#9aa6bb]">—</span>
+                      <span className="text-ink-muted">—</span>
                     )}
                   </td>
                   <td className="px-3 py-3 text-right font-bold text-[#13274d]">{productCount(c.name).toLocaleString("en-IN")}</td>
                   <td className="px-3 py-3 text-center">
-                    <span className={`inline-flex items-center gap-1.5 rounded-[7px] px-2 py-[3px] text-[11px] font-bold ${c.status === "active" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
+                    <span className={`inline-flex items-center gap-1.5 rounded-[7px] px-2 py-[3px] text-[11px] font-bold ${c.status === "active" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-ink-muted"}`}>
                       <span className={`h-1.5 w-1.5 rounded-full ${c.status === "active" ? "bg-emerald-500" : "bg-slate-400"}`} />
                       {c.status === "active" ? "Active" : "Inactive"}
                     </span>
@@ -282,11 +282,11 @@ export default function CategoriesPage() {
 
         {rows.length > 0 && (
           <div className="flex flex-col items-center gap-3 border-t border-[#eef1f6] px-4 py-3 sm:grid sm:grid-cols-3 sm:gap-0">
-            <p className="text-[12px] text-[#6d7c98] sm:justify-self-start">
+            <p className="text-[12px] text-ink-muted sm:justify-self-start">
               Showing <span className="font-bold text-[#13274d]">{firstRow}</span> to <span className="font-bold text-[#13274d]">{lastRow}</span> of <span className="font-bold text-[#13274d]">{rows.length}</span> categories
             </p>
             <div className="sm:justify-self-center"><Pagination page={safePage} totalPages={totalPages} onChange={setPage} /></div>
-            <span className="text-[11px] text-[#9aa6bb] sm:justify-self-end">{t("inventory.stock.perPage", { count: ROWS_PER_PAGE })}</span>
+            <span className="text-[11px] text-ink-muted sm:justify-self-end">{t("inventory.stock.perPage", { count: ROWS_PER_PAGE })}</span>
           </div>
         )}
       </div>
@@ -336,14 +336,14 @@ function CategoryDialog({
       <div className="flex shrink-0 items-start justify-between border-b border-[#eef1f6] px-5 py-4">
         <div>
           <h2 className="font-display text-[17px] font-black tracking-tight text-[var(--brand-ink)]">{editing ? t("inventory.categories.editTitle") : t("inventory.categories.addTitle")}</h2>
-          <p className="mt-0.5 text-[12px] text-[#6d7c98]">{editing ? t("inventory.categories.editHelp") : t("inventory.categories.addHelp")}</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">{editing ? t("inventory.categories.editHelp") : t("inventory.categories.addHelp")}</p>
         </div>
         <button onClick={() => onOpenChange(false)} className="grid h-8 w-8 place-items-center rounded-lg text-[#536383] transition-colors hover:bg-[#f1f4f8]" aria-label={t("billing.pay.dynamicQr.close")}><X size={18} /></button>
       </div>
 
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4">
         <div>
-          <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.categories.name")}<span className="ml-0.5 text-rose-500">*</span></Label>
+          <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.categories.name")}<span className="ml-0.5 text-danger-ink">*</span></Label>
           <Input className="h-10" placeholder={t("inventory.categories.namePlaceholder")} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
         </div>
         <div>
@@ -399,7 +399,7 @@ function Pagination({ page, totalPages, onChange }: { page: number; totalPages: 
   return (
     <div className="flex items-center gap-1.5 lg:mouse:gap-1">
       <button onClick={() => onChange(Math.max(1, page - 1))} disabled={page <= 1} className="grid h-11 w-11 place-items-center rounded-lg border border-[#e3eaf3] text-[#536383] transition-colors hover:bg-[#f7f9fd] disabled:opacity-40 lg:mouse:h-8 lg:mouse:w-8" aria-label={t("inventory.counts.previous")}><ChevronLeft size={15} /></button>
-      {pages.map((p, i) => p === "…" ? <span key={`e${i}`} className="px-1.5 text-[12px] text-[#9aa6bb]">…</span> : (
+      {pages.map((p, i) => p === "…" ? <span key={`e${i}`} className="px-1.5 text-[12px] text-ink-muted">…</span> : (
         <button key={p} onClick={() => onChange(p)} aria-current={p === page ? "page" : undefined}
             className={`grid h-11 min-w-11 place-items-center rounded-lg px-2 text-[12px] font-bold transition-colors lg:mouse:h-8 lg:mouse:min-w-8 ${p === page ? "bg-[var(--brand)] text-white shadow-[0_4px_10px_rgba(0,87,255,0.25)]" : "border border-[#e3eaf3] text-[#45577a] hover:bg-[#f7f9fd]"}`}>{p}</button>
       ))}

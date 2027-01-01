@@ -511,7 +511,7 @@ export function BillingSearch({
                   ref={searchInputRef}
                   data-testid="input-product-search"
                   aria-label={isNarrow ? t("billing.search.placeholderShort") : t("billing.search.placeholder")}
-                  className="h-full flex-1 border-0 bg-transparent p-0 text-[14px] font-semibold text-[var(--brand-ink)] placeholder:font-medium placeholder:text-[#6b7a9a] focus-visible:ring-0 focus-visible:ring-offset-0"
+                  className="h-full flex-1 border-0 bg-transparent p-0 text-[14px] font-semibold text-[var(--brand-ink)] placeholder:font-medium placeholder:text-ink-muted focus-visible:ring-0 focus-visible:ring-offset-0"
                   placeholder={isNarrow ? t("billing.search.placeholderShort") : t("billing.search.placeholder")}
                   value={search}
                   onChange={(e) => onSearchChange(e.target.value)}
@@ -597,7 +597,7 @@ export function BillingSearch({
               empty counter screen stays quiet. */}
           {search.trim().length > 0 && searchSuggestions.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-[#98917F]">{t("billing.search.searchedBefore")}</span>
+              <span className="text-[11px] font-semibold text-ink-warm">{t("billing.search.searchedBefore")}</span>
               {searchSuggestions.map((suggestion) => (
                 <button
                   key={suggestion}
@@ -701,7 +701,7 @@ export function BillingSearch({
               <div className="flex items-center justify-between border-b border-[#EAE4D8] px-4 py-3">
                 <div>
                   <p className="text-[14px] font-black text-[#3D4354]">{t("billing.search.scanBarcode")}</p>
-                  <p className="text-[12px] font-semibold text-[#837C6D]">{scannerMessage}</p>
+                  <p className="text-[12px] font-semibold text-ink-warm">{scannerMessage}</p>
                 </div>
                 <button
                   type="button"
@@ -718,7 +718,7 @@ export function BillingSearch({
                 <div className="pointer-events-none absolute inset-[12%] rounded-[14px] border-2 border-white/80 shadow-[0_0_0_999px_rgba(0,0,0,0.22)]" />
               </div>
               <div className="flex items-center justify-between gap-3 px-4 py-3">
-                <p className="text-[11px] font-semibold text-[#837C6D]">
+                <p className="text-[11px] font-semibold text-ink-warm">
                   {t("billing.search.scannerTip")}
                 </p>
                 <button
@@ -762,7 +762,7 @@ export function BillingSearch({
                   <p className="text-[13px] font-black text-[#3D4354]">
                     {t("billing.search.bindTitle", { code: bindCode })}
                   </p>
-                  <p className="mt-0.5 text-[12px] font-semibold text-[#837C6D]">
+                  <p className="mt-0.5 text-[12px] font-semibold text-ink-warm">
                     {knowledgeLookupCode === bindCode ? t("billing.search.knowledgeLooking") : skipBinding ? t("billing.search.bindSkipActive") : t("billing.search.bindQuestion")}
                   </p>
                 </div>
@@ -783,7 +783,7 @@ export function BillingSearch({
                     ref={bindSearchRef}
                     data-testid="barcode-bind-search"
                     autoFocus
-                    className="h-full flex-1 border-0 bg-transparent p-0 text-[14px] font-semibold text-[var(--brand-ink)] placeholder:font-medium placeholder:text-[#6b7a9a] focus-visible:ring-0 focus-visible:ring-offset-0"
+                    className="h-full flex-1 border-0 bg-transparent p-0 text-[14px] font-semibold text-[var(--brand-ink)] placeholder:font-medium placeholder:text-ink-muted focus-visible:ring-0 focus-visible:ring-offset-0"
                     placeholder={t("billing.search.bindSearchPlaceholder")}
                     value={bindQuery}
                     disabled={knowledgeLookupCode === bindCode}
@@ -804,7 +804,7 @@ export function BillingSearch({
                     <Search size={17} className="animate-pulse" /> {t("billing.search.knowledgeLoading")}
                   </div>
                 ) : bindCandidates.length === 0 ? (
-                  <p className="px-2 py-6 text-center text-[12px] font-semibold text-[#837C6D]">
+                  <p className="px-2 py-6 text-center text-[12px] font-semibold text-ink-warm">
                     {t("billing.search.bindNoMatch")}
                   </p>
                 ) : (
@@ -824,7 +824,7 @@ export function BillingSearch({
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13px] font-extrabold text-[#3D4354]">{product.name}</span>
-                        <span className="block truncate text-[11px] font-semibold text-[#837C6D]">
+                        <span className="block truncate text-[11px] font-semibold text-ink-warm">
                           {product.barcode
                             ? t("billing.search.bindHasCode", { code: String(product.barcode) })
                             : product.category ? translateCategory(product.category, t) : ""}
@@ -875,7 +875,7 @@ export function BillingSearch({
         <div className="flex-1 overflow-y-auto px-4 pb-4 pt-1">
           {productsLoading && filteredProducts.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-3 py-16 text-[#6B6455]">
-              <Search size={22} className="animate-pulse text-[var(--brand)]/60" />
+              <Search size={22} className="animate-pulse text-[var(--brand)]" />
               <p className="text-sm">{t("billing.search.loadingProducts")}</p>
             </div>
           ) : productsError && filteredProducts.length === 0 ? (
@@ -1005,7 +1005,7 @@ export function ProductCard({ product, selectedUnit, pinned, onAdd, trending = f
         {productTracksStock(product) && stock <= 0 ? (
           <span className="absolute bottom-1 right-1 rounded bg-red-600 px-1 py-0.5 text-[9px] font-bold text-white">{t("billing.search.stockOut")}</span>
         ) : productTracksStock(product) && stock <= 5 ? (
-          <span className="absolute bottom-1 right-1 rounded bg-amber-500 px-1 py-0.5 text-[9px] font-bold text-white">{t("billing.search.stockLow")}</span>
+          <span className="absolute bottom-1 right-1 rounded bg-warning-ink px-1 py-0.5 text-[9px] font-bold text-white">{t("billing.search.stockLow")}</span>
         ) : null}
         {pinned ? (
           <Star aria-hidden="true" size={15} className="absolute left-1 top-1 fill-amber-400 text-amber-700" />
@@ -1026,7 +1026,7 @@ export function ProductCard({ product, selectedUnit, pinned, onAdd, trending = f
       <p className="line-clamp-2 text-[13px] font-extrabold leading-[1.2] text-[#3D4354]">
         {product.name}
       </p>
-      <p className="mt-1 w-full truncate text-[12px] font-medium text-[#687895]">{subtitle}</p>
+      <p className="mt-1 w-full truncate text-[12px] font-medium text-ink-muted">{subtitle}</p>
 
       {/* Price — absolute bottom-left */}
       <span className="absolute bottom-3 left-3 text-[15px] font-black text-[var(--brand-ink)]">
@@ -1130,8 +1130,8 @@ function RecentBillsPanel() {
                 className="flex h-[38px] items-center gap-2 text-[11px]"
               >
                 <span className="w-[70px] shrink-0 truncate font-extrabold text-[#3D4354]">{billNo}</span>
-                <span className="w-[60px] shrink-0 font-semibold text-[#837C6D]">{time}</span>
-                <span className="min-w-0 flex-1 truncate font-semibold text-[#837C6D]">{customer}</span>
+                <span className="w-[60px] shrink-0 font-semibold text-ink-warm">{time}</span>
+                <span className="min-w-0 flex-1 truncate font-semibold text-ink-warm">{customer}</span>
                 <span className="shrink-0 text-right font-black text-[#3D4354] tabular-nums">
                   ₹{amount.toLocaleString("en-IN")}
                 </span>

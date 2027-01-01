@@ -452,7 +452,7 @@ export default function StockTransfersPage() {
   const replenishmentSuggestions = replenishmentQ.data?.suggestions ?? [];
   return (
     <div className="space-y-5 pb-10">
-      <section className="overflow-hidden rounded-[24px] border border-blue-100 bg-[radial-gradient(circle_at_top_right,#dbeafe_0,transparent_38%),linear-gradient(135deg,#071a3b,#0b3574)] p-6 text-white shadow-[0_24px_60px_rgba(15,49,104,0.18)] sm:p-8">
+      <section className="overflow-hidden rounded-[24px] border border-blue-100 bg-[radial-gradient(circle_at_top_right,#dbeafe33_0,transparent_38%),linear-gradient(135deg,#071a3b,#0b3574)] p-6 text-white shadow-[0_24px_60px_rgba(15,49,104,0.18)] sm:p-8">
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
             <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-bold text-blue-100"><ShieldCheck size={14} /> {t("inventory.transfers.eyebrow")}</div>
@@ -469,10 +469,10 @@ export default function StockTransfersPage() {
       {!isOnline && <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status" data-testid="stock-transfers-offline-readonly"><p className="font-black">{t("inventory.transfers.offlineReadOnly")}</p><p className="mt-1 text-xs leading-5">{t("inventory.transfers.offlineReadOnlyHelp")}</p></div>}
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.activeLocations")}</p><p className="mt-2 text-3xl font-black text-slate-900">{usage?.current ?? "—"}<span className="text-base text-slate-400"> / {usage?.maximum ?? "—"}</span></p><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.planEnforced")}</p></div>
+        <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.activeLocations")}</p><p className="mt-2 text-3xl font-black text-slate-900">{usage?.current ?? "—"}<span className="text-base text-ink-muted"> / {usage?.maximum ?? "—"}</span></p><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.planEnforced")}</p></div>
         <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.inTransit")}</p><p className="mt-2 text-3xl font-black text-slate-900">{openShipmentCount}</p><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.completedShown", { count: completedTransferCount })}</p></div>
-        <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.ewayReviews")}</p><div className="mt-2 flex items-center gap-2 text-3xl font-black text-slate-900">{eWayReviewCount > 0 && <TriangleAlert className="text-amber-500" size={24} />}{eWayReviewCount}</div><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.ewayReviewNote")}</p></div>
-        <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.allocationHealth")}</p><div className="mt-2 flex items-center gap-2 text-xl font-black text-slate-900">{allocationWarnings.length ? <><TriangleAlert className="text-amber-500" /> {t("inventory.transfers.review")}</> : <><CheckCircle2 className="text-emerald-500" /> {t("inventory.transfers.balanced")}</>}</div><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.balancedHelp")}</p></div>
+        <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.ewayReviews")}</p><div className="mt-2 flex items-center gap-2 text-3xl font-black text-slate-900">{eWayReviewCount > 0 && <TriangleAlert className="text-warning-ink" size={24} />}{eWayReviewCount}</div><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.ewayReviewNote")}</p></div>
+        <div className={`${card} p-5`}><p className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("inventory.transfers.allocationHealth")}</p><div className="mt-2 flex items-center gap-2 text-xl font-black text-slate-900">{allocationWarnings.length ? <><TriangleAlert className="text-warning-ink" /> {t("inventory.transfers.review")}</> : <><CheckCircle2 className="text-success-ink" /> {t("inventory.transfers.balanced")}</>}</div><p className="mt-1 text-xs text-slate-500">{t("inventory.transfers.balancedHelp")}</p></div>
       </div>
 
       <section className={`${card} overflow-hidden`}>
@@ -581,7 +581,7 @@ export default function StockTransfersPage() {
               )}
             </div>
           ))}
-          {!transfersQ.isLoading && !transfersQ.isError && !(transfersQ.data?.length) && <EmptyState className="border-0 py-10" title={t("inventory.transfers.noTransfers")} description={t("inventory.transfers.noTransfersHelp")} icon={<ArrowRightLeft size={28} className="text-slate-400" />} action={isOnline && locations.length >= 2 ? <Button onClick={() => setTransferOpen(true)}><Plus size={14} /> {t("inventory.transfers.newTransfer")}</Button> : undefined} />}
+          {!transfersQ.isLoading && !transfersQ.isError && !(transfersQ.data?.length) && <EmptyState className="border-0 py-10" title={t("inventory.transfers.noTransfers")} description={t("inventory.transfers.noTransfersHelp")} icon={<ArrowRightLeft size={28} className="text-ink-icon" />} action={isOnline && locations.length >= 2 ? <Button onClick={() => setTransferOpen(true)}><Plus size={14} /> {t("inventory.transfers.newTransfer")}</Button> : undefined} />}
         </div>
       </section>
       <Dialog open={transferOpen} onOpenChange={(open) => { setTransferOpen(open); if (!open && !transferMutation.isPending) resetTransfer(); }}>
@@ -600,11 +600,11 @@ export default function StockTransfersPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <button type="button" onClick={() => setFulfillmentMode("shipment")} className={`rounded-xl border p-4 text-left transition ${fulfillmentMode === "shipment" ? "border-blue-400 bg-blue-50 ring-2 ring-blue-100" : "border-slate-200 hover:border-blue-200"}`}>
                 <span className="flex items-center gap-2 text-sm font-black text-slate-900"><Truck size={17} className="text-blue-600" /> {t("inventory.transfers.modeDispatch")}</span>
-                <span className="mt-1 block text-xs leading-5 text-slate-500">{t("inventory.transfers.modeDispatchHelp")}</span>
+                <span className="mt-1 block text-xs leading-5 text-ink-muted">{t("inventory.transfers.modeDispatchHelp")}</span>
               </button>
               <button type="button" onClick={() => setFulfillmentMode("instant")} className={`rounded-xl border p-4 text-left transition ${fulfillmentMode === "instant" ? "border-blue-400 bg-blue-50 ring-2 ring-blue-100" : "border-slate-200 hover:border-blue-200"}`}>
                 <span className="flex items-center gap-2 text-sm font-black text-slate-900"><ArrowRightLeft size={17} className="text-blue-600" /> {t("inventory.transfers.modeInstant")}</span>
-                <span className="mt-1 block text-xs leading-5 text-slate-500">{t("inventory.transfers.modeInstantHelp")}</span>
+                <span className="mt-1 block text-xs leading-5 text-ink-muted">{t("inventory.transfers.modeInstantHelp")}</span>
               </button>
             </div>
 
@@ -622,7 +622,7 @@ export default function StockTransfersPage() {
 
               <div className={`mt-3 grid gap-3 ${registeredTransfer ? "sm:grid-cols-[1fr_1fr_auto]" : "sm:grid-cols-[1fr_auto]"} sm:items-end`}>
                 <div className="space-y-2"><Label htmlFor="transfer-quantity">{t("inventory.transfers.quantityIn", { unit: selectedProduct?.baseUnit || t("inventory.transfers.baseUnitFallback") })}</Label><Input id="transfer-quantity" type="number" min="0" step="any" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></div>
-                {registeredTransfer && <div className="space-y-2"><Label htmlFor="transfer-value">{t("inventory.transfers.taxableLineValue")}</Label><div className="relative"><IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} /><Input id="transfer-value" className="pl-9" type="number" min="0" step="0.01" value={declaredTaxableValue} onChange={(event) => setDeclaredTaxableValue(event.target.value)} placeholder="0.00" /></div></div>}
+                {registeredTransfer && <div className="space-y-2"><Label htmlFor="transfer-value">{t("inventory.transfers.taxableLineValue")}</Label><div className="relative"><IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" size={15} /><Input id="transfer-value" className="pl-9" type="number" min="0" step="0.01" value={declaredTaxableValue} onChange={(event) => setDeclaredTaxableValue(event.target.value)} placeholder="0.00" /></div></div>}
                 <Button type="button" variant="outline" onClick={addDraftLine} disabled={!selectedProduct || !(Number(quantity) > 0) || !selectedHsnValid || (registeredTransfer && !(lineTaxableValue > 0))}><Plus size={15} /> {t("inventory.transfers.addLine")}</Button>
               </div>
 

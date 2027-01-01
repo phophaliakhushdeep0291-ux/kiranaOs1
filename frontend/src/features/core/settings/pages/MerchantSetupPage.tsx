@@ -296,7 +296,7 @@ export default function MerchantSetupPage() {
               <Badge tone={progress.requiredComplete ? "green" : "blue"}>
                 <BadgeCheck size={12} /> {progress.requiredComplete ? t("setup.readyToBill") : t("setup.inProgress")}
               </Badge>
-              <span className="text-[12px] font-semibold text-[#64748b]">
+              <span className="text-[12px] font-semibold text-ink-muted">
                 {t("setup.checksComplete", { done: progress.completedCount, total: progress.totalCount })}
               </span>
             </div>
@@ -313,9 +313,9 @@ export default function MerchantSetupPage() {
           </div>
           <div className="flex min-w-0 flex-col justify-between rounded-[12px] border border-[#e7edf7] bg-[#f8fbff] p-4">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-wide text-[#64748b]">{t("setup.nextBestAction")}</p>
+              <p className="text-[11px] font-bold uppercase tracking-wide text-ink-muted">{t("setup.nextBestAction")}</p>
               <p className="mt-1 text-[15px] font-black text-[var(--brand-ink)]">{continueStep?.title ?? t("setup.allDoneTitle")}</p>
-              <p className="mt-1 text-[12px] text-[#64748b]">{continueStep?.detail ?? t("setup.allDoneDetail")}</p>
+              <p className="mt-1 text-[12px] text-ink-muted">{continueStep?.detail ?? t("setup.allDoneDetail")}</p>
             </div>
             <Button
               className="mt-4 w-full rounded-[9px] bg-[var(--brand)] text-white hover:bg-[var(--brand-strong)]"
@@ -339,7 +339,7 @@ export default function MerchantSetupPage() {
                     <span
                       className={cn(
                         "grid h-10 w-10 shrink-0 place-items-center rounded-[10px]",
-                        step.complete ? "bg-[#e6f7ee] text-[var(--success-ink)]" : step.required ? "bg-[#fff7e8] text-[#d97706]" : "bg-[var(--brand-soft)] text-[var(--brand)]",
+                        step.complete ? "bg-[#e6f7ee] text-[var(--success-ink)]" : step.required ? "bg-[#fff7e8] text-warning-ink" : "bg-[var(--brand-soft)] text-[var(--brand)]",
                       )}
                     >
                       {step.complete ? <BadgeCheck size={18} /> : <Icon size={18} />}
@@ -349,7 +349,7 @@ export default function MerchantSetupPage() {
                         <h3 className="font-display text-[15px] font-black text-[var(--brand-ink)]">{step.title}</h3>
                         <ReadyPill step={step} />
                       </div>
-                      <p className="mt-1 text-[12px] leading-5 text-[#64748b]">{step.description}</p>
+                      <p className="mt-1 text-[12px] leading-5 text-ink-muted">{step.description}</p>
                       <p className="mt-1 text-[12px] font-bold text-[#344668]">{step.detail}</p>
                       {step.quickAction && (
                         <div className="mt-3 rounded-[10px] border border-[#d9e7fb] bg-[#f4f9ff] p-3" data-testid="starter-catalog-action">
@@ -374,12 +374,12 @@ export default function MerchantSetupPage() {
                               >
                                 {t("setup.starterCatalog.stop")}
                               </Button>
-                              <p className="mt-2 text-[11px] text-[#64748b]">{t("setup.starterCatalog.keptNote")}</p>
+                              <p className="mt-2 text-[11px] text-ink-muted">{t("setup.starterCatalog.keptNote")}</p>
                             </>
                           ) : (
                             <>
                               <p className="text-[12px] font-bold text-[var(--brand-ink)]">{step.quickAction.label}</p>
-                              <p className="mt-0.5 text-[11px] text-[#64748b]">{step.quickAction.hint}</p>
+                              <p className="mt-0.5 text-[11px] text-ink-muted">{step.quickAction.hint}</p>
                               <Button
                                 className="mt-2 rounded-[8px] bg-[var(--brand)] text-white hover:bg-[var(--brand-strong)]"
                                 data-testid="starter-catalog-start"
@@ -425,7 +425,7 @@ export default function MerchantSetupPage() {
                 ["settings.setup.count.bills", facts.billCount],
               ] as const).map(([labelKey, value]) => (
                 <div key={labelKey} className="flex items-center justify-between rounded-[10px] border border-[#eef2f8] px-3 py-2">
-                  <span className="text-[12px] font-semibold text-[#64748b]">{t(labelKey)}</span>
+                  <span className="text-[12px] font-semibold text-ink-muted">{t(labelKey)}</span>
                   <span className="font-display text-[18px] font-black text-[var(--brand-ink)]">{value}</span>
                 </div>
               ))}

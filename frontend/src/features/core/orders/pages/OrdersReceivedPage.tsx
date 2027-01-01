@@ -49,7 +49,7 @@ const STATUS_STYLE: Record<CustomerOrder["status"], string> = {
   accepted: "bg-[#fff7ed] text-[#c2410c]",
   ready: "bg-[#f3efff] text-[#7c3aed]",
   fulfilled: "bg-[#e9fbf0] text-[var(--success-ink)]",
-  rejected: "bg-[#f1f5f9] text-[#64748b]",
+  rejected: "bg-[#f1f5f9] text-ink-muted",
   cancelled: "bg-[#fff1f2] text-[#be123c]",
 };
 
@@ -388,7 +388,7 @@ export default function OrdersReceivedPage() {
               <span className="rounded-full bg-[#eaf2ff] px-2 py-1 text-[10px] font-black uppercase tracking-wide text-[var(--brand)]">{t("orders.badge.active", { count: stats.newOrders + stats.preparing + stats.ready })}</span>
             ) : null}
           </div>
-          <p className="mt-0.5 text-[12px] text-[#6d7c98]">{t("orders.subtitle", { count: stats.ordersToday })}</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">{t("orders.subtitle", { count: stats.ordersToday })}</p>
         </div>
         <button
           type="button"
@@ -493,9 +493,9 @@ export default function OrdersReceivedPage() {
             </div>
           ) : orders.length === 0 ? (
             <div className="flex flex-col items-center py-16 text-center">
-              <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[#eef2f8] text-[#94a3b8]"><Inbox size={26} /></div>
+              <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[#eef2f8] text-ink-icon"><Inbox size={26} /></div>
               <p className="mt-3 text-sm font-semibold text-[#536383]">{status === "all" ? t("orders.empty.title") : t("orders.empty.titleFiltered", { status: t(STATUS_TABS.find((tab) => tab.value === status)?.labelKey ?? "orders.tab.all") })}</p>
-              <p className="mt-1 max-w-xs text-[12px] text-[#8290a8]">{t("orders.empty.hint")}</p>
+              <p className="mt-1 max-w-xs text-[12px] text-ink-muted">{t("orders.empty.hint")}</p>
             </div>
           ) : (
             <ul className="space-y-3">
@@ -515,7 +515,7 @@ export default function OrdersReceivedPage() {
                       >
                         <Phone size={12} /> {order.customerMobile}
                       </a>
-                      <p className="mt-1 flex items-center gap-1 text-[11px] font-bold text-[#6d7c98]">
+                      <p className="mt-1 flex items-center gap-1 text-[11px] font-bold text-ink-muted">
                         {order.fulfillmentType === "pickup" ? <ShoppingCart size={12} /> : <MapPin size={12} />}
                         {order.fulfillmentType === "pickup" ? t("orders.row.pickup") : t("orders.row.delivery")}{order.promisedSlot ? ` · ${order.promisedSlot}` : ""}
                       </p>
@@ -527,9 +527,9 @@ export default function OrdersReceivedPage() {
                           <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-bold text-slate-600">{t(CHANNEL_LABEL[order.sourceChannel])}</span>
                           <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${PAYMENT_STYLE[order.paymentStatus]}`}>{t(PAYMENT_LABEL[order.paymentStatus])}</span>
                         </div>
-                        <p className="mt-1 text-[10px] font-semibold text-[#8290a8]">{timeAgo(t, order.createdAt)}</p>
+                        <p className="mt-1 text-[10px] font-semibold text-ink-muted">{timeAgo(t, order.createdAt)}</p>
                       </div>
-                      <ChevronRight size={16} className="mt-1 text-[#9aa7bd]" />
+                      <ChevronRight size={16} className="mt-1 text-ink-icon" />
                     </div>
                   </div>
 
@@ -565,7 +565,7 @@ export default function OrdersReceivedPage() {
                           type="button"
                           disabled={statusMutation.isPending}
                           onClick={(e: MouseEvent) => { e.stopPropagation(); statusMutation.mutate({ id: order.id, next: "fulfilled" }); }}
-                          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#16a34a] px-3 text-[12px] font-bold text-white shadow-sm disabled:opacity-60"
+                          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-success-ink px-3 text-[12px] font-bold text-white shadow-sm disabled:opacity-60"
                         >
                           <PackageCheck size={14} /> {t("orders.row.completeHandover")}
                         </button>
@@ -618,7 +618,7 @@ function StatCard({
   label,
   value,
   sub,
-  subTone = "text-[#8290a8]",
+  subTone = "text-ink-muted",
 }: {
   icon: React.ReactNode;
   tint: string;
@@ -632,7 +632,7 @@ function StatCard({
       <div className="flex items-center gap-3">
         <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${tint}`}>{icon}</span>
         <div className="min-w-0">
-          <p className="truncate text-[12px] font-semibold text-[#6d7c98]">{label}</p>
+          <p className="truncate text-[12px] font-semibold text-ink-muted">{label}</p>
           <p className="font-display text-xl font-black leading-tight text-[var(--brand-ink)]">{value}</p>
         </div>
       </div>
@@ -672,7 +672,7 @@ const BANNER: Record<CustomerOrder["status"], { titleKey: TranslationKey; descKe
     titleKey: "orders.banner.rejected.title",
     descKey: "orders.banner.rejected.desc",
     icon: <XCircle size={30} />,
-    tint: "bg-[#fff1f2] text-[#e11d48]",
+    tint: "bg-[#fff1f2] text-danger-ink",
   },
   cancelled: {
     titleKey: "orders.banner.cancelled.title",
@@ -740,11 +740,11 @@ function OrderDetail({
               <BannerField label={t("orders.detail.orderId")} value={orderCode(order.id)} />
               <BannerField label={t("orders.detail.dateTime")} value={fullDateTime(order.createdAt)} />
               <div>
-                <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8290a8]">{t("orders.detail.orderSource")}</p>
+                <p className="text-[10.5px] font-bold uppercase tracking-wide text-ink-muted">{t("orders.detail.orderSource")}</p>
                 <p className="mt-1 inline-flex items-center gap-1 text-[12.5px] font-bold text-[var(--brand-ink)]"><QrCode size={13} className="text-[var(--brand)]" /> {t(CHANNEL_LABEL[order.sourceChannel])}</p>
               </div>
               <div>
-                <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8290a8]">{t("orders.detail.status")}</p>
+                <p className="text-[10.5px] font-bold uppercase tracking-wide text-ink-muted">{t("orders.detail.status")}</p>
                 <span className={`mt-1 inline-block rounded-full px-2 py-1 text-[10px] font-black uppercase ${STATUS_STYLE[order.status]}`}>
                   {t(STATUS_LABEL[order.status])}
                 </span>
@@ -761,7 +761,7 @@ function OrderDetail({
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#eef4ff] text-sm font-black text-[var(--brand)]">{it.name.charAt(0).toUpperCase()}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[12.5px] font-black text-[var(--brand-ink)]">{it.name}</p>
-                    <p className="mt-0.5 text-[11px] font-semibold capitalize text-[#6d7c98]">{t("orders.detail.each", { qty: it.qty, unit: it.unit, price: fmtRs(it.price) })}</p>
+                    <p className="mt-0.5 text-[11px] font-semibold capitalize text-ink-muted">{t("orders.detail.each", { qty: it.qty, unit: it.unit, price: fmtRs(it.price) })}</p>
                   </div>
                   <span className="shrink-0 text-[13px] font-black tabular-nums text-[var(--brand-ink)]">{fmtRs(it.qty * it.price)}</span>
                 </div>
@@ -770,7 +770,7 @@ function OrderDetail({
             <div className="hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[430px] text-[12.5px]">
                 <thead>
-                  <tr className="border-b border-[#eef2f8] text-left text-[10.5px] font-bold uppercase tracking-wide text-[#8290a8]">
+                  <tr className="border-b border-[#eef2f8] text-left text-[10.5px] font-bold uppercase tracking-wide text-ink-muted">
                     <th className="pb-2 pr-2">#</th>
                     <th className="pb-2 pr-2">{t("orders.detail.colItem")}</th>
                     <th className="pb-2 pr-2 text-right">{t("orders.detail.colQty")}</th>
@@ -782,10 +782,10 @@ function OrderDetail({
                 <tbody>
                   {order.items.map((it, i) => (
                     <tr key={`${it.productId}-${i}`} className="border-b border-[#f4f7fb] last:border-b-0">
-                      <td className="py-2.5 pr-2 text-[#8290a8]">{i + 1}</td>
+                      <td className="py-2.5 pr-2 text-ink-muted">{i + 1}</td>
                       <td className="py-2.5 pr-2">
                         <span className="flex items-center gap-2">
-                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#f0f4fa] text-[11px] font-black text-[#8fa0ba]">
+                          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#f0f4fa] text-[11px] font-black text-ink-muted">
                             {it.name.charAt(0).toUpperCase()}
                           </span>
                           <span className="min-w-0 truncate font-bold text-[var(--brand-ink)]">{it.name}</span>
@@ -807,7 +807,7 @@ function OrderDetail({
               <div className="flex items-center justify-between rounded-lg bg-[#f4f8ff] px-2.5 py-2 text-[13.5px] font-black text-[var(--brand-ink)]">
                 <span>{t("orders.detail.estimatedTotal")}</span><span className="tabular-nums">{fmtRs(order.estimatedTotal)}</span>
               </div>
-              <p className="text-[10.5px] leading-snug text-[#8290a8]">{t("orders.detail.billingNote")}</p>
+              <p className="text-[10.5px] leading-snug text-ink-muted">{t("orders.detail.billingNote")}</p>
             </div>
           </div>
 
@@ -850,7 +850,7 @@ function OrderDetail({
                 type="button"
                 disabled={mutationPending}
                 onClick={onReject}
-                className="col-span-2 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#f0d5d5] bg-[#fff5f5] px-3 text-[12.5px] font-bold text-[#e11d48] sm:col-span-1"
+                className="col-span-2 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[#f0d5d5] bg-[#fff5f5] px-3 text-[12.5px] font-bold text-danger-ink sm:col-span-1"
               >
                 <XCircle size={15} /> {t("orders.detail.rejectOrder")}
               </button>
@@ -879,7 +879,7 @@ function OrderDetail({
                 <MapPin size={13} className="mt-0.5 shrink-0 text-[#8290a8]" /> {order.customerAddress}
               </p>
             ) : (
-              <p className="mt-2.5 text-[12px] text-[#9aa7bd]">{t("orders.detail.noAddress")}</p>
+              <p className="mt-2.5 text-[12px] text-ink-muted">{t("orders.detail.noAddress")}</p>
             )}
           </SideCard>
 
@@ -902,16 +902,16 @@ function OrderDetail({
               <span className="text-[13px] font-black text-[var(--brand-ink)]">{t("orders.detail.grandTotal")}</span>
               <span className="font-display text-[16px] font-black text-[var(--brand)]">{fmtRs(order.estimatedTotal)}</span>
             </div>
-            <p className="mt-1 text-[10.5px] text-[#8290a8]">{t("orders.detail.estimatedNote")}</p>
+            <p className="mt-1 text-[10.5px] text-ink-muted">{t("orders.detail.estimatedNote")}</p>
           </SideCard>
 
           {order.feedbackRating ? (
             <SideCard title={t("restaurant.guest.feedback")}>
-              <p className="text-[18px] tracking-wider text-amber-500" aria-label={`${order.feedbackRating} out of 5 stars`}>
+              <p className="text-[18px] tracking-wider text-warning-ink" aria-label={`${order.feedbackRating} out of 5 stars`}>
                 {"★".repeat(order.feedbackRating)}{"☆".repeat(5 - order.feedbackRating)}
               </p>
               {order.feedbackComment ? <p className="mt-2 text-[12.5px] leading-snug text-[#5b6b85]">“{order.feedbackComment}”</p> : null}
-              {order.feedbackAt ? <p className="mt-1 text-[10.5px] text-[#8290a8]">{t("restaurant.guest.received", { date: fullDateTime(order.feedbackAt) })}</p> : null}
+              {order.feedbackAt ? <p className="mt-1 text-[10.5px] text-ink-muted">{t("restaurant.guest.received", { date: fullDateTime(order.feedbackAt) })}</p> : null}
             </SideCard>
           ) : null}
 
@@ -922,7 +922,7 @@ function OrderDetail({
                 <StickyNote size={13} className="mt-0.5 shrink-0 text-[#c2410c]" /> "{order.note}"
               </p>
             ) : (
-              <p className="text-[12px] text-[#9aa7bd]">{t("orders.detail.noNotes")}</p>
+              <p className="text-[12px] text-ink-muted">{t("orders.detail.noNotes")}</p>
             )}
           </SideCard>
 
@@ -946,7 +946,7 @@ function OrderDetail({
 function BannerField({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#8290a8]">{label}</p>
+      <p className="text-[10.5px] font-bold uppercase tracking-wide text-ink-muted">{label}</p>
       <p className="mt-1 truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{value}</p>
     </div>
   );
@@ -976,7 +976,7 @@ function FulfillmentStepper({ order }: { order: CustomerOrder }) {
               {i < STEPS.length - 1 && <span className={`absolute left-1/2 right-0 top-1/2 h-0.5 -translate-y-1/2 ${i < currentIndex - 1 ? "bg-[#16a34a]" : "bg-[#e6ecf4]"}`} />}
               <span
                 className={`relative z-10 grid h-9 w-9 place-items-center rounded-full text-[12px] font-black ${
-                  done ? "bg-[#16a34a] text-white" : activeStep ? "bg-[var(--brand)] text-white" : "border-2 border-[#e6ecf4] bg-white text-[#9aa7bd]"
+                  done ? "bg-success-ink text-white" : activeStep ? "bg-[var(--brand)] text-white" : "border-2 border-[#e6ecf4] bg-white text-ink-muted"
                 }`}
               >
                 {done ? <CheckCircle2 size={17} /> : i + 1}
@@ -996,8 +996,8 @@ function FulfillmentStepper({ order }: { order: CustomerOrder }) {
             : t("orders.step.pending");
           return (
             <div key={step.labelKey} className="px-1">
-              <p className={`text-[11px] font-black leading-tight ${done || activeStep ? "text-[var(--brand-ink)]" : "text-[#9aa7bd]"}`}>{t(step.labelKey)}</p>
-              <p className="mt-0.5 truncate text-[10px] font-semibold text-[#8290a8]">{sub}</p>
+              <p className={`text-[11px] font-black leading-tight ${done || activeStep ? "text-[var(--brand-ink)]" : "text-ink-muted"}`}>{t(step.labelKey)}</p>
+              <p className="mt-0.5 truncate text-[10px] font-semibold text-ink-muted">{sub}</p>
             </div>
           );
         })}
@@ -1018,7 +1018,7 @@ function SideCard({ title, children }: { title: string; children: React.ReactNod
 function InfoRow({ label, value, chip, chipClass, mono }: { label: string; value?: string; chip?: string; chipClass?: string; mono?: boolean }) {
   return (
     <div className="flex items-center justify-between gap-2 py-1.5 text-[12px]">
-      <span className="shrink-0 font-semibold text-[#6d7c98]">{label}</span>
+      <span className="shrink-0 font-semibold text-ink-muted">{label}</span>
       {chip ? (
         <span className={`rounded-md px-2 py-0.5 text-[10px] font-black uppercase ${chipClass ?? "bg-[#eef2f8] text-[#536383]"}`}>{chip}</span>
       ) : (
@@ -1048,7 +1048,7 @@ function QuickAction({
       onClick={onClick}
       className={`flex flex-col items-center gap-1.5 rounded-xl border px-1 py-2.5 text-center transition disabled:cursor-not-allowed disabled:opacity-40 ${
         tone === "danger"
-          ? "border-[#f0d5d5] bg-[#fff8f8] text-[#e11d48] hover:bg-[#fff1f2]"
+          ? "border-[#f0d5d5] bg-[#fff8f8] text-danger-ink hover:bg-[#fff1f2]"
           : "border-[#e2eaf4] bg-[#fbfdff] text-[#405273] hover:border-[#c9dcff] hover:bg-[#f4f8ff]"
       }`}
     >

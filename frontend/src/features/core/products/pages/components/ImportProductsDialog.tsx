@@ -77,7 +77,7 @@ function actionStyle(action: string): string {
 function summaryCard(label: string, value: number, tone: string) {
   return (
     <div className="rounded-[8px] border border-[#e0e7f1] bg-white px-3 py-2.5">
-      <p className="text-[10px] font-bold uppercase tracking-wide text-[#71809a]">{label}</p>
+      <p className="text-[10px] font-bold uppercase tracking-wide text-ink-muted">{label}</p>
       <p className={cn("mt-1 text-[20px] font-black tabular-nums", tone)}>{value}</p>
     </div>
   );
@@ -259,7 +259,7 @@ export function ImportProductsDialog({ open, onOpenChange, onImported }: Props) 
             <FileSpreadsheet size={20} className="text-[var(--brand)]" />
             Migrate products and opening stock
           </DialogTitle>
-          <p className="text-[12px] text-[#64748b]">Dry-run first, review every conflict, then save all accepted rows as one transaction.</p>
+          <p className="text-[12px] text-ink-muted">Dry-run first, review every conflict, then save all accepted rows as one transaction.</p>
         </DialogHeader>
 
         <div className="space-y-4 px-5 py-4">
@@ -267,7 +267,7 @@ export function ImportProductsDialog({ open, onOpenChange, onImported }: Props) 
             <Button variant="outline" size="sm" onClick={() => downloadProductTemplate()}>
               <Download size={15} className="mr-1.5" />Download safe template
             </Button>
-            <span className="text-[#64748b]">Exports from Excel, Vyapar, myBillBook, or Tally can be mapped below after saving as CSV.</span>
+            <span className="text-ink-muted">Exports from Excel, Vyapar, myBillBook, or Tally can be mapped below after saving as CSV.</span>
           </div>
 
           <label className="flex min-h-16 cursor-pointer items-center gap-3 rounded-[8px] border border-dashed border-[#b9c8dd] bg-white p-4 text-sm transition-colors hover:border-[var(--brand)] hover:bg-[#f6f9ff]">
@@ -276,7 +276,7 @@ export function ImportProductsDialog({ open, onOpenChange, onImported }: Props) 
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-bold text-[#17223b]">{fileName || t("products.import.chooseFile")}</span>
-              <span className="mt-0.5 block text-[11px] text-[#71809a]">CSV only, up to 25 MB. No data changes until you confirm the dry-run.</span>
+              <span className="mt-0.5 block text-[11px] text-ink-muted">CSV only, up to 25 MB. No data changes until you confirm the dry-run.</span>
             </span>
             <span className="rounded-[6px] border border-[#d8e2ef] px-3 py-1.5 text-[11px] font-bold text-[#40506d]">Browse</span>
             <input type="file" accept=".csv,text/csv" className="hidden" onChange={(event) => void onFile(event.target.files?.[0])} />
@@ -287,7 +287,7 @@ export function ImportProductsDialog({ open, onOpenChange, onImported }: Props) 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-[13px] font-black text-[#17223b]">Column mapping</h3>
-                  <p className="text-[11px] text-[#71809a]">{t("products.import.detectedSource", { source: t(SOURCE_LABEL_KEYS[result.source]) })}</p>
+                  <p className="text-[11px] text-ink-muted">{t("products.import.detectedSource", { source: t(SOURCE_LABEL_KEYS[result.source]) })}</p>
                 </div>
                 <span className="rounded-full bg-[var(--brand-soft)] px-2.5 py-1 text-[10px] font-bold text-[var(--brand)]">{result.rows.length} data rows</span>
               </div>
@@ -319,19 +319,19 @@ export function ImportProductsDialog({ open, onOpenChange, onImported }: Props) 
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="text-[13px] font-black text-[#17223b]">Dry-run result</h3>
-                    <p className="text-[11px] text-[#71809a]">No product or stock value has changed yet.</p>
+                    <p className="text-[11px] text-ink-muted">No product or stock value has changed yet.</p>
                   </div>
                   <div className="inline-flex rounded-[7px] border border-[#d8e2ef] bg-[#f7f9fc] p-1 text-[11px] font-bold">
                     <button
                       type="button"
-                      className={cn("rounded-[5px] px-3 py-1.5", strategy === "skip-existing" ? "bg-white text-[var(--brand)] shadow-sm" : "text-[#64748b]")}
+                      className={cn("rounded-[5px] px-3 py-1.5", strategy === "skip-existing" ? "bg-white text-[var(--brand)] shadow-sm" : "text-ink-muted")}
                       onClick={() => setStrategy("skip-existing")}
                     >
                       Skip existing (safer)
                     </button>
                     <button
                       type="button"
-                      className={cn("rounded-[5px] px-3 py-1.5", strategy === "update-existing" ? "bg-white text-[var(--brand)] shadow-sm" : "text-[#64748b]")}
+                      className={cn("rounded-[5px] px-3 py-1.5", strategy === "update-existing" ? "bg-white text-[var(--brand)] shadow-sm" : "text-ink-muted")}
                       onClick={() => setStrategy("update-existing")}
                     >
                       Update matched
@@ -340,10 +340,10 @@ export function ImportProductsDialog({ open, onOpenChange, onImported }: Props) 
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {summaryCard("New", plan.createCount, "text-emerald-600")}
+                  {summaryCard("New", plan.createCount, "text-success-ink")}
                   {summaryCard(t("products.import.update"), plan.updateCount, "text-blue-600")}
                   {summaryCard("Skip", plan.skipCount, "text-slate-600")}
-                  {summaryCard(t("products.import.issues"), plan.errorCount, "text-rose-600")}
+                  {summaryCard(t("products.import.issues"), plan.errorCount, "text-danger-ink")}
                 </div>
 
                 {strategy === "update-existing" && plan.updateCount > 0 && (
@@ -372,7 +372,7 @@ export function ImportProductsDialog({ open, onOpenChange, onImported }: Props) 
                           : (row.input?.unit ?? "piece");
                         return (
                           <tr key={row.rowNumber} className="border-t border-[#e7ecf3] text-[#24324d]">
-                            <td className="px-3 py-2 text-[#7b879b]">{row.rowNumber}</td>
+                            <td className="px-3 py-2 text-ink-muted">{row.rowNumber}</td>
                             <td className="max-w-[220px] px-3 py-2 font-semibold">
                               <span className="block truncate">{row.name}</span>
                               {row.errors[0] && <span className="mt-0.5 block truncate text-[10px] font-medium text-rose-600" title={row.errors.join("; ")}>{row.errors[0]}</span>}
@@ -388,7 +388,7 @@ export function ImportProductsDialog({ open, onOpenChange, onImported }: Props) 
                   </table>
                 </div>
                 {plan.rows.length > previewRows.length && (
-                  <p className="text-center text-[10px] text-[#7b879b]">Showing the first {previewRows.length} rows. All {plan.rows.length} rows are included in the dry-run totals.</p>
+                  <p className="text-center text-[10px] text-ink-muted">Showing the first {previewRows.length} rows. All {plan.rows.length} rows are included in the dry-run totals.</p>
                 )}
 
                 {plan.errorCount > 0 && (
