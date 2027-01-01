@@ -63,6 +63,14 @@ describe("text contrast", () => {
         if (ratio < needed && ratio > 1.6) faint.push(`index.css:${index + 1} ${value.trim()} is ${ratio.toFixed(2)}:1`);
       }
     }
+    // A rule can also set its colour with the same utilities a component would.
+    const applied = [...css.matchAll(/@apply\s+([^;]+);/g)];
+    expect(applied.length).toBeGreaterThan(50);
+    for (const { index, 1: utilities } of applied) {
+      for (const hit of scan(`<p className="${utilities.replace(/\s+/g, " ")}">Due</p>`)) {
+        faint.push(`index.css:${css.slice(0, index).split("\n").length} ${hit.className} is ${hit.ratio}:1 on ${hit.background}`);
+      }
+    }
     expect(faint).toEqual([]);
   });
 
