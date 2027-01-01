@@ -29,6 +29,7 @@ import { alertCustomerOnWhatsapp } from "../notify";
 import { listCustomerOrders, updateCustomerOrder, type CustomerOrder } from "../api";
 import { getActiveLocationId, LOCATION_CHANGED_EVENT } from "@/features/core/stores/location-context";
 import { escapeHtml } from "@/lib/escape-html";
+import { writeAndPrint } from "@/lib/print-page";
 import { TradeFocusStrip } from "@/components/shared";
 import { useAppLanguage, type Translate, type TranslationKey } from "@/features/core/settings/i18n";
 import { useBusinessTypeKey } from "@/features/core/settings/business-types";
@@ -313,7 +314,8 @@ export default function OrdersReceivedPage() {
     const rows = order.items
       .map((it, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(it.qty)}× ${escapeHtml(it.name)}</td><td style="text-align:right">${escapeHtml(fmtMoney(it.qty * it.price))}</td></tr>`)
       .join("");
-    popup.document.write(
+    writeAndPrint(
+      popup,
       `<!doctype html><html><head><title>${escapeHtml(t("orders.slip.title", { code: orderCode(order.id) }))}</title></head>` +
         `<body style="font-family:system-ui,sans-serif;padding:20px;margin:0;color:#111">` +
         `<h2 style="margin:0 0 2px">${escapeHtml(shopName || t("orders.slip.fallbackHeading"))}</h2>` +
@@ -327,9 +329,8 @@ export default function OrdersReceivedPage() {
         `</table>` +
         `${order.note ? `<p style="margin-top:12px;font-size:12px;font-style:italic">"${escapeHtml(order.note)}"</p>` : ""}` +
         `<p style="margin-top:14px;font-size:11px;color:#888">${escapeHtml(t("orders.slip.finalPriceNote"))}</p>` +
-        `<script>window.onload=function(){window.print()}</script></body></html>`,
+        `</body></html>`,
     );
-    popup.document.close();
   }
 
   async function copyOrderDetails(order: CustomerOrder) {

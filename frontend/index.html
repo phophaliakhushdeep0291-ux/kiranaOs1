@@ -95,10 +95,14 @@
             '<div style="font-size:44px;line-height:1">&#9888;&#65039;</div>' +
             '<h1 style="font-size:1.15rem;margin:0.75rem 0 0.35rem">Artha could not start</h1>' +
             '<p style="font-size:0.85rem;color:#7C7566;margin:0 0 1rem">Your browser may be outdated or holding a stale copy of the app. Try reloading; if it repeats, clear the cached copy below.</p>' +
-            '<button onclick="location.reload()" style="display:block;width:100%;padding:0.7rem;border-radius:10px;border:0;background:#5463AB;color:#fff;font-weight:700;font-size:0.9rem;margin-bottom:0.5rem">Reload app</button>' +
+            '<button id="artha-boot-reload" style="display:block;width:100%;padding:0.7rem;border-radius:10px;border:0;background:#5463AB;color:#fff;font-weight:700;font-size:0.9rem;margin-bottom:0.5rem">Reload app</button>' +
             '<button id="artha-boot-clear" style="display:block;width:100%;padding:0.7rem;border-radius:10px;border:1px solid #E6E0D4;background:#FAF8F4;color:#3D4354;font-weight:700;font-size:0.9rem">Clear cached app &amp; reload</button>' +
             '<p style="font-size:0.7rem;color:#A9A395;margin-top:1rem;word-break:break-word">' + String(detail || "").slice(0, 200) + "</p>" +
             "</div>";
+          // Attached here, not written as onclick="…": the page's security policy
+          // refuses handlers inside markup, and this button must always work.
+          var reloadBtn = document.getElementById("artha-boot-reload");
+          if (reloadBtn) reloadBtn.onclick = function () { location.reload(); };
           var clearBtn = document.getElementById("artha-boot-clear");
           if (clearBtn) {
             clearBtn.onclick = function () {

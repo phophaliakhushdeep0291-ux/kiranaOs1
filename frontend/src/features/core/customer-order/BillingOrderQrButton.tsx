@@ -5,6 +5,7 @@ import { useAuth } from "@/features/core/auth/useAuth";
 import { useSettingsPrefs } from "@/features/core/settings/use-settings-prefs";
 import { QrCodeView } from "@/lib/qr/QrCodeView";
 import { encodeQrSvg } from "@/lib/qr/qr-encoder";
+import { writeAndPrint } from "@/lib/print-page";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 
@@ -42,16 +43,16 @@ export function BillingOrderQrButton() {
     const svg = encodeQrSvg(orderUrl, { border: 2 });
     const w = window.open("", "_blank", "width=420,height=560");
     if (!w) return;
-    w.document.write(
+    writeAndPrint(
+      w,
       `<!doctype html><html><head><title>Order here</title></head>` +
         `<body style="font-family:system-ui,sans-serif;text-align:center;padding:28px;margin:0">` +
         `<h2 style="margin:0 0 4px">Scan to order</h2>` +
         `<p style="margin:0 0 16px;color:#555">Pick your items, show the QR at the counter</p>` +
         `<div style="width:320px;height:320px;margin:0 auto">${svg}</div>` +
         `<p style="margin-top:16px;font-size:12px;color:#888;word-break:break-all">${orderUrl}</p>` +
-        `<script>window.onload=function(){window.print()}</script></body></html>`,
+        `</body></html>`,
     );
-    w.document.close();
   }
 
   if (!shopId) return null;
