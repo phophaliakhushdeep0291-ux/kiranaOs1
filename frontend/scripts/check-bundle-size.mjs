@@ -398,6 +398,18 @@ const MAX_SHOP_OFFLINE_JS_BYTES = 4.5 * 1024 * 1024;
 //
 // This is that decision, not a new rate. The scoping decision is still owed: the
 // next time this line binds, it is the answer, not another raise.
+//
+// ── 2027-01-02: same line, steadier number ──────────────────────────────────
+// It bound again, by 9 bytes, on a merge whose own branch had passed. The release
+// id was compiled into two chunks, so every commit renamed them and everything
+// importing them, and the same code measured a few hundred bytes apart. The id now lives
+// in index.html and sw.js only (src/lib/build-id.ts), so there is no need to pin
+// KIRANA_BUILD_ID before comparing two trees any more.
+//
+// Steady, it stood 0.1 kB over. One more piece of waste did exist: dozens of
+// shared files of a few hundred bytes, each with its own gzip overhead. Joining
+// the 15 that import nothing of ours ("shared-small" in vite.config.ts) took
+// 1.7 kB off with nothing removed from the app. The scoping decision is still owed.
 const MAX_SHOP_OFFLINE_GZIP_BYTES = 1290 * 1024;
 
 

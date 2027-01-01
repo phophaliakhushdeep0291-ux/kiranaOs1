@@ -1,7 +1,7 @@
 import { dexieDB, offlineDB } from "@/lib/offline/db";
 import { getLicenseEvaluation, listCachedDevices } from "@/features/core/devices/license";
 import { getStoredBusinessType, type BusinessType } from "@/features/core/settings/business-type-store";
-import { buildId } from "@/features/core/settings/app-info";
+import { buildId } from "@/lib/build-id";
 
 export type OfflineReadinessState = "ready" | "degraded" | "not_ready";
 

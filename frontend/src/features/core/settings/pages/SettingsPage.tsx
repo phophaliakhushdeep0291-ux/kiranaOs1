@@ -15,7 +15,8 @@ import {
 import { SettingsShell } from "@/features/core/settings/SettingsShell";
 import { Card, CardHead, Info, Badge } from "@/features/core/settings/ui";
 import { DEFAULT_PRINTER_CONFIG, PRINTER_CONNECTION_LABELS, type PrinterConfig } from "@/features/core/settings/printer-config";
-import { appVersion, buildId, SUPPORT_EMAIL } from "@/features/core/settings/app-info";
+import { appVersion, SUPPORT_EMAIL } from "@/features/core/settings/app-info";
+import { buildId } from "@/lib/build-id";
 import { checkOwnerPin } from "@/features/core/settings/api";
 import { listStaff } from "@/features/core/staff/api";
 import { listDevices } from "@/features/core/devices/api";

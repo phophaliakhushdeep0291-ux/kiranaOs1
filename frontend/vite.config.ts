@@ -26,6 +26,14 @@ const buildId =
   process.env.GITHUB_SHA?.slice(0, 12) ||
   new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
 
+/** The app reads its release from the page (src/lib/build-id.ts), never from a chunk. */
+function stampPageBuild(): Plugin {
+  return {
+    name: "artha-page-build-stamp",
+    transformIndexHtml: (html) => html.replaceAll("__KIRANA_BUILD_ID__", buildId),
+  };
+}
+
 function stampServiceWorkerBuild() {
   return {
     name: "kiranaos-service-worker-build-stamp",
@@ -183,10 +191,7 @@ function requireProductionApi(): Plugin {
 
 export default defineConfig({
   base: basePath,
-  define: {
-    __KIRANA_BUILD_ID__: JSON.stringify(buildId),
-  },
-  plugins: [requireProductionApi(), react(), tailwindcss(), stampServiceWorkerBuild()],
+  plugins: [requireProductionApi(), react(), tailwindcss(), stampPageBuild(), stampServiceWorkerBuild()],
   resolve: {
     alias: {
       "@": path.resolve(projectRoot, "src"),
@@ -246,6 +251,30 @@ export default defineConfig({
           "vendor-ui": ["lucide-react"],
           "vendor-validation": ["zod/mini"],
           "vendor-date": ["date-fns"],
+          // Small pieces that every shop installs and many screens share. Left
+          // alone, each became its own file of a few hundred bytes, which
+          // compresses badly and repeats its import lines in every screen.
+          //
+          // Only modules that import nothing of ours, or only each other: the
+          // object form also moves whatever a module imports, so one that reaches
+          // i18n or the offline database would drag startup code in here.
+          "shared-small": [
+            "./src/lib/activity/personalize",
+            "./src/lib/chip-tones",
+            "./src/lib/escape-html",
+            "./src/lib/market",
+            "./src/lib/qr/cart-codec",
+            "./src/features/core/billing/bill-number",
+            "./src/features/core/billing/billing-slots",
+            "./src/features/core/billing/product-configurators",
+            "./src/features/core/billing/settle-checks",
+            "./src/features/core/bills/payment-mode",
+            "./src/features/core/customer-order/restaurant-website",
+            "./src/features/core/products/selected-unit",
+            "./src/features/core/settings/shop-credit",
+            "./src/features/core/settings/shop-workflows",
+            "./src/features/core/voice/voice-text",
+          ],
           // The Hindi tables are dynamically imported, but left to its own
           // heuristics Rollup folded them into whichever route chunk happened to
           // pull them in first — so an English shop opening that page downloaded

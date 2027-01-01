@@ -1,3 +1,4 @@
+import { buildId } from "@/lib/build-id";
 import { dexieDB, offlineDB } from "@/lib/offline/db";
 
 /**
@@ -6,17 +7,6 @@ import { dexieDB, offlineDB } from "@/lib/offline/db";
  * IndexedDB schema version, outbox depth — so support never chases a number
  * that was typed into the page.
  */
-
-declare const __KIRANA_BUILD_ID__: string;
-
-/** Injected by vite.config.ts at build time (commit sha or a UTC timestamp). */
-export function buildId(): string {
-  try {
-    return typeof __KIRANA_BUILD_ID__ === "string" ? __KIRANA_BUILD_ID__ : "dev";
-  } catch {
-    return "dev";
-  }
-}
 
 /**
  * Single source of truth for the support address customers/shopkeepers see.
