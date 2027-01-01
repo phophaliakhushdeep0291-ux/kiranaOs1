@@ -32,7 +32,7 @@ describe("customer statement printing", () => {
     expect(detailPage).toContain("escapeHtml(customerName)");
     expect(detailPage).toContain('escapeHtml(customerMobile || "—")');
     expect(detailPage).toContain('reversed ? t("customers.receipt.reversed")');
-    expect(detailPage).toContain('setTimeout(function(){window.print()},300)');
+    expect(detailPage).toContain("writeAndPrint(win, `");
   });
 
   it("sanitizes public order and product names on other generated print surfaces", () => {

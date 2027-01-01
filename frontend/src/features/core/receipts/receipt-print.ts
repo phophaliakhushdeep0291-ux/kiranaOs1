@@ -1,4 +1,5 @@
 import { getPrinterConfigSync } from "@/features/core/settings/printer-config";
+import { connectPrintButton } from "@/lib/print-page";
 import { printHtmlViaHardwareBridge, PrintJobConflictError } from "@/features/core/hardware/local-hardware-bridge";
 import { ACTIVITY_EVENTS, trackEvent } from "@/lib/activity";
 
@@ -327,7 +328,7 @@ export function buildReceiptHtml(snapshot: ReceiptSnapshot, options: ReceiptRend
           </footer>`;
   const innerHtml = paperSize === "A4" ? buildA4InvoiceInner(snapshot) : thermalInnerHtml;
 
-  const actionsHtml = `<div class="actions"><button onclick="window.print()">Print / Save PDF</button></div>`;
+  const actionsHtml = `<div class="actions"><button type="button" data-print>Print / Save PDF</button></div>`;
   // Stack `copies` receipts in one print job (merchant + customer). The first copy
   // carries the on-screen print button; extra copies page-break onto fresh paper.
   const cards = Array.from({ length: copies }, (_, index) => `<div class="receipt"${index > 0 ? ` style="page-break-before: always;"` : ""}>
@@ -647,6 +648,7 @@ export function writeReceiptWindow(popup: Window, snapshot: ReceiptSnapshot, opt
   popup.document.open();
   popup.document.write(buildReceiptHtml(snapshot, { paperSize: options.paperSize, copies: options.copies }));
   popup.document.close();
+  connectPrintButton(popup);
   popup.focus();
   if (options.autoPrint ?? true) {
     // §13 PRINTER_USED. Recorded on the browser print path; the direct-bridge
