@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,7 @@ import { CHIP_TONES } from "@/lib/chip-tones";
 import { useOfflineStatus } from "@/features/core/sync";
 import { findBySize, listSizeRuns, getSizeRunSummary, setSizeProfile } from "@/features/verticals/footwear/sizes/api";
 import type { ShoeSizeGender, ShoeSizeSystem, SizeLookup, SizeProfileInput, SizeRun } from "@/types/api";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 const SYSTEMS: Array<{ key: ShoeSizeSystem; label: string }> = [
   { key: "uk", label: "UK / India" },
@@ -32,6 +33,7 @@ const SYSTEM_LABEL = new Map(SYSTEMS.map((s) => [s.key, s.label]));
 const GENDER_LABEL = new Map(GENDERS.map((g) => [g.key, g.label]));
 
 export default function SizeRunsPage() {
+  const { t } = useAppLanguage();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { isOnline } = useOfflineStatus();
@@ -179,7 +181,7 @@ export default function SizeRunsPage() {
               </button>
               <div className="relative min-w-[180px]">
                 <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
-                <Input className="h-11 lg:mouse:h-9 pl-8" placeholder="Style or brand" value={search} onChange={(e) => setSearch(e.target.value)} />
+                <Input className="h-11 lg:mouse:h-9 pl-8" aria-label={t("billing.summary.shortcutSearch")} placeholder="Style or brand" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
             </div>
           </div>
@@ -371,8 +373,8 @@ function ProfileDialog({ run, saving, onClose, onSubmit }: {
               The numbers on a shoe mean nothing without the scale — a UK 8 and an EU 8 are different shoes. Setting this is what lets a customer's own number find your stock.
             </p>
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Size system</Label>
+              <label className="block">
+                <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Size system</span>
                 <select
                   className="h-11 lg:mouse:h-10 w-full rounded-[8px] border border-[#e2e8f0] bg-white px-2.5 text-[13px] text-[#344668] outline-none focus:border-[var(--brand)]"
                   value={sizeSystem}
@@ -380,9 +382,9 @@ function ProfileDialog({ run, saving, onClose, onSubmit }: {
                 >
                   {SYSTEMS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
                 </select>
-              </div>
-              <div>
-                <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Worn by</Label>
+              </label>
+              <label className="block">
+                <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Worn by</span>
                 <select
                   className="h-11 lg:mouse:h-10 w-full rounded-[8px] border border-[#e2e8f0] bg-white px-2.5 text-[13px] text-[#344668] outline-none focus:border-[var(--brand)]"
                   value={gender}
@@ -390,12 +392,12 @@ function ProfileDialog({ run, saving, onClose, onSubmit }: {
                 >
                   {GENDERS.map((g) => <option key={g.key} value={g.key}>{g.label}</option>)}
                 </select>
-              </div>
+              </label>
             </div>
-            <div>
+            <Field>
               <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Width fitting (optional)</Label>
               <Input className="h-10" placeholder="D, 2E, Narrow…" value={widthFit} onChange={(e) => setWidthFit(e.target.value)} />
-            </div>
+            </Field>
             {gender === "kids" && (
               <p className="rounded-[10px] bg-amber-50 px-3 py-2 text-[11.5px] font-semibold text-amber-900">
                 Kids sizes will not be converted between systems — the charts vary too much between brands to be trusted.

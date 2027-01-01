@@ -251,7 +251,7 @@ export function PrescriptionPanel({ open, editing, saving, width, onResizeStart,
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
               <Input
                 className="h-11 pl-8 lg:mouse:h-10"
-                placeholder="Search your medicines…"
+                aria-label={t("billing.summary.shortcutSearch")} placeholder="Search your medicines…"
                 value={medicineSearch}
                 onChange={(e) => setMedicineSearch(e.target.value)}
               />

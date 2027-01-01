@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from
 import { useQueryClient } from "@tanstack/react-query";
 import { PanelResizeHandle } from "@/hooks/use-panel-resize";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, Search, X } from "lucide-react";
@@ -227,7 +227,7 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
 
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4">
         {/* Product picker */}
-        <div>
+        <Field>
           <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.col.product")}<span className="ml-0.5 text-danger-ink">*</span></Label>
           {selected ? (
             <div className="flex items-center gap-3 rounded-[10px] border border-[#e3eaf3] bg-[#f8fafd] px-3 py-2">
@@ -263,14 +263,14 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
               )}
             </div>
           )}
-        </div>
+        </Field>
 
         {/* Packaging — only worth asking when the product really has more than one */}
         {selected && packs.length > 1 ? (
-          <div>
-            <Label htmlFor="stock-movement-pack" className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.movement.packaging")}<span className="ml-0.5 text-danger-ink">*</span></Label>
+          <Field>
+            <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.movement.packaging")}<span className="ml-0.5 text-danger-ink">*</span></Label>
             <Select value={selectedPack?.unitCode ?? ""} onValueChange={setUnitCode}>
-              <SelectTrigger id="stock-movement-pack" className="h-10"><SelectValue placeholder={t("inventory.movement.selectPack")} /></SelectTrigger>
+              <SelectTrigger className="h-10"><SelectValue placeholder={t("inventory.movement.selectPack")} /></SelectTrigger>
               <SelectContent>
                 {packs.map((pack) => (
                   <SelectItem key={pack.unitCode} value={pack.unitCode}>
@@ -284,68 +284,68 @@ export function StockMovementDialog({ mode, open, onOpenChange, initialProductId
                 ? "Each size has its own stock. Only the size you pick will change."
                 : "All sizes share one stock; this only sets how the quantity is counted."}
             </p>
-          </div>
+          </Field>
         ) : null}
 
         {/* Quantity */}
-        <div>
+        <Field>
           <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Quantity{unitLabel ? ` (${unitLabel})` : ""}<span className="ml-0.5 text-danger-ink">*</span></Label>
           <Input className="h-10" type="number" inputMode="decimal" min={0} placeholder="0" value={qty} onChange={(e) => setQty(e.target.value === "" ? "" : Number(e.target.value))} />
           {selected && mode === "out" ? (
             <p className="mt-1 text-[11px] text-ink-muted">{t("inventory.movement.availableUnits", { qty: availableInPack, unit: unitLabel })}</p>
           ) : null}
-        </div>
+        </Field>
 
         {mode === "in" ? (
           <>
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <Field>
                 <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.movement.costPerUnit")}</Label>
                 <Input className="h-10" type="number" inputMode="decimal" min={0} placeholder="optional" value={cost} onChange={(e) => setCost(e.target.value === "" ? "" : Number(e.target.value))} />
-              </div>
-              <div>
+              </Field>
+              <Field>
                 <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.movement.supplier")}</Label>
                 <Input className="h-10" placeholder={t("inventory.movement.optional")} value={supplier} onChange={(e) => setSupplier(e.target.value)} />
-              </div>
+              </Field>
             </div>
             <p className="text-[11px] text-ink-muted">{t("inventory.movement.costHelp")}</p>
             {selected?.batchTrackingEnabled ? (
               <div className="space-y-3 rounded-xl border border-dashed border-[#cddcf0] bg-[#f7fbff] p-3" data-testid="stock-movement-batch-fields">
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
+                  <Field>
                     <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("purchases.batch.number")}</Label>
                     <Input className="h-10" value={batchNumber} placeholder={t("purchases.batch.numberPlaceholder")} onChange={(event) => setBatchNumber(event.target.value)} />
-                  </div>
-                  <div>
+                  </Field>
+                  <Field>
                     <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("purchases.batch.expiry")}</Label>
                     <Input className="h-10" type="date" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} />
-                  </div>
-                  <div>
+                  </Field>
+                  <Field>
                     <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("purchases.batch.manufactured")}</Label>
                     <Input className="h-10" type="date" value={manufacturedOn} onChange={(event) => setManufacturedOn(event.target.value)} />
-                  </div>
-                  <div>
+                  </Field>
+                  <Field>
                     <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("purchases.batch.mrp")}</Label>
                     <Input className="h-10" type="number" min={0} step="0.01" inputMode="decimal" value={batchMrp} placeholder={t("purchases.batch.mrpPlaceholder")} onChange={(event) => setBatchMrp(event.target.value === "" ? "" : Number(event.target.value))} />
-                  </div>
+                  </Field>
                 </div>
               </div>
             ) : null}
           </>
         ) : (
-          <div>
-            <Label htmlFor="stock-movement-reason" className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.col.reason")}<span className="ml-0.5 text-danger-ink">*</span></Label>
+          <Field>
+            <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.col.reason")}<span className="ml-0.5 text-danger-ink">*</span></Label>
             <Select value={reason} onValueChange={setReason}>
-              <SelectTrigger id="stock-movement-reason" className="h-10"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
               <SelectContent>{OUT_REASONS.map((item) => <SelectItem key={item.value} value={item.value}>{t(item.labelKey)}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
+          </Field>
         )}
 
-        <div>
+        <Field>
           <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.col.note")}</Label>
           <Input className="h-10" placeholder={t("inventory.movement.optional")} value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
+        </Field>
       </div>
 
       <div className="sticky bottom-0 z-10 shrink-0 border-t border-[#eef1f6] bg-white px-5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] pt-3.5 shadow-[0_-12px_30px_rgba(15,35,80,0.06)]">

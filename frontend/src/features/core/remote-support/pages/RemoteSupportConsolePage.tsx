@@ -19,6 +19,7 @@ import {
   type SupportCommandDefinition,
 } from "@/features/core/platform-admin/api";
 import type { SupportCommandType } from "@/features/core/remote-support/api";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 /**
  * The operator's console: enter the code the shopkeeper read out, see that shop's
@@ -54,6 +55,7 @@ function DeniedCard() {
 }
 
 export default function RemoteSupportConsolePage() {
+  const { t } = useAppLanguage();
   const [code, setCode] = useState("");
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [data, setData] = useState<OperatorDiagnostics | null>(null);
@@ -208,11 +210,12 @@ export default function RemoteSupportConsolePage() {
       {!sessionId ? (
         <Card className="max-w-md">
           <CardHeader>
-            <CardTitle className="text-lg">Connect to a shop</CardTitle>
+            <CardTitle id="support-code" className="text-lg">Connect to a shop</CardTitle>
             <CardDescription>Ask the owner to open Help → “Get remote help”.</CardDescription>
           </CardHeader>
           <CardContent className="flex gap-2">
             <Input
+              aria-labelledby="support-code"
               value={code}
               onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
               placeholder="6-digit code"
@@ -373,6 +376,7 @@ export default function RemoteSupportConsolePage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <Input
+                aria-label={t("inventory.col.reason")}
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
                 placeholder="Why (the owner sees this)"
@@ -433,6 +437,7 @@ export default function RemoteSupportConsolePage() {
                     <div className="mt-2 flex flex-wrap gap-2">
                       {setting.input === "none" ? null : (
                         <Input
+                          aria-label={setting.label}
                           value={settingDrafts[setting.key] ?? ""}
                           onChange={(event) =>
                             setSettingDrafts((current) => ({ ...current, [setting.key]: event.target.value }))

@@ -9,7 +9,7 @@ import { Link } from "wouter";
 import { AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarDays, CheckCircle2, CreditCard, MessageCircle, Printer, RefreshCw, ShieldAlert, TrendingUp, Wallet, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buildDailyClosingReport, toDateInputValue, type DailyClosingReport } from "@/features/core/reports/local-reporting";
 import { buildDrawerCount, loadDrawerCounts, refreshDrawerCountsFromCloud, saveDrawerCount, type DrawerCount } from "@/features/core/reports/drawer-counts";
@@ -307,10 +307,10 @@ export default function DailyClosingPage() {
       <DrawerSessions />
       {/* ── Date picker ─────────────────────────────────────────────────── */}
       <div className="flex items-end gap-4">
-        <div className="w-full max-w-xs space-y-1.5">
+        <Field className="w-full max-w-xs space-y-1.5">
           <Label className="app-muted-label">Closing date</Label>
-          <Input type="date" aria-label="Closing date" value={date} onChange={(e) => setDate(e.target.value)} className="h-11 rounded-xl" />
-        </div>
+          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-11 rounded-xl" />
+        </Field>
       </div>
 
       {/* ── Hero: Expected Cash in Drawer ───────────────────────────────── */}
@@ -406,11 +406,10 @@ export default function DailyClosingPage() {
           <p className="app-muted-label">Opening float &amp; cash in / out</p>
         </div>
         <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[0.9fr_1.1fr]">
-          <div>
-            <Label className="app-muted-label" htmlFor="opening-float">Opening float for {date}</Label>
+          <Field>
+            <Label className="app-muted-label">Opening float for {date}</Label>
             <div className="mt-2 flex gap-2">
               <Input
-                id="opening-float"
                 data-testid="input-opening-float"
                 type="number"
                 min="0"
@@ -437,12 +436,13 @@ export default function DailyClosingPage() {
                 Cash-paid expenses only — UPI and bank expenses never leave the drawer.
               </p>
             </div>
-          </div>
+          </Field>
 
           <div>
-            <Label className="app-muted-label">Record cash in / out</Label>
+            <span className="app-muted-label">Record cash in / out</span>
             <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[0.8fr_1.2fr]">
               <Input
+                aria-label={t("customers.statement.amount")}
                 data-testid="input-cash-movement-amount"
                 type="number"
                 min="0"
@@ -454,6 +454,7 @@ export default function DailyClosingPage() {
                 className="h-11 font-bold tabular-nums"
               />
               <Input
+                aria-label={t("inventory.col.reason")}
                 data-testid="input-cash-movement-note"
                 placeholder="Reason (e.g. petrol, extra change)"
                 value={movementNote}
@@ -510,11 +511,10 @@ export default function DailyClosingPage() {
           <p className="app-muted-label">Count the drawer — over / short</p>
         </div>
         <div className="grid gap-4 p-5 sm:p-6 lg:grid-cols-[0.9fr_1.1fr]">
-          <div>
-            <Label className="app-muted-label" htmlFor="counted-cash">Counted cash for {date}</Label>
+          <Field>
+            <Label className="app-muted-label">Counted cash for {date}</Label>
             <div className="mt-1.5 flex gap-2">
               <Input
-                id="counted-cash"
                 data-testid="input-counted-cash"
                 type="number"
                 inputMode="decimal"
@@ -534,7 +534,7 @@ export default function DailyClosingPage() {
               </p>
             )}
             <p className="mt-2 text-xs text-muted-foreground">Saved on this device and kept for 90 days — repeated shorts on the same weekday are worth investigating.</p>
-          </div>
+          </Field>
           <div>
             <p className="app-muted-label">Over / short history</p>
             {drawerCounts.length === 0 ? (

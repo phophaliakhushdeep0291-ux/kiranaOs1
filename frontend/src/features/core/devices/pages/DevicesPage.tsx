@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { LoadingSkeleton, PageHeader, PageShell, StatCard, StatsGrid } from "@/components/shared";
 import { useToast } from "@/hooks/use-toast";
 import { useSubscriptionSnapshot, PlanBadge } from "@/features/core/subscription";
@@ -445,7 +445,7 @@ export default function DevicesPage({ embedded = false }: { embedded?: boolean }
       <Dialog open={Boolean(renaming)} onOpenChange={(open) => { if (!open) setRenaming(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>{t("devices.rename.title")}</DialogTitle><DialogDescription>{t("devices.rename.description")}</DialogDescription></DialogHeader>
-          <div className="space-y-2"><Label htmlFor="device-name">{t("devices.rename.label")}</Label><Input id="device-name" value={deviceName} onChange={(event) => setDeviceName(event.target.value)} maxLength={120} /></div>
+          <Field className="space-y-2"><Label>{t("devices.rename.label")}</Label><Input value={deviceName} onChange={(event) => setDeviceName(event.target.value)} maxLength={120} /></Field>
           <DialogFooter><Button variant="outline" onClick={() => setRenaming(null)}>{t("devices.common.cancel")}</Button><Button onClick={() => void submitRename()} disabled={!deviceName.trim() || submitting}>{submitting ? t("devices.common.saving") : t("devices.rename.save")}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
@@ -456,7 +456,7 @@ export default function DevicesPage({ embedded = false }: { embedded?: boolean }
             <DialogTitle>{actionCopy.title}</DialogTitle>
             <DialogDescription>{actionCopy.description}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-2"><Label htmlFor="device-owner-pin">{t("devices.confirm.ownerPin")}</Label><Input id="device-owner-pin" type="password" inputMode="numeric" maxLength={4} value={ownerPin} onChange={(event) => setOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={t("devices.confirm.pinPlaceholder")} /></div>
+          <Field className="space-y-2"><Label>{t("devices.confirm.ownerPin")}</Label><Input type="password" inputMode="numeric" maxLength={4} value={ownerPin} onChange={(event) => setOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder={t("devices.confirm.pinPlaceholder")} /></Field>
           <DialogFooter><Button variant="outline" onClick={() => { setActionTarget(null); setActionKind(null); }}>{t("devices.common.cancel")}</Button><Button variant={actionKind === "reactivate" ? "default" : "destructive"} onClick={() => void submitProtectedAction()} disabled={ownerPin.length !== 4 || submitting}>{submitting ? t("devices.common.working") : actionCopy.button}</Button></DialogFooter>
         </DialogContent>
       </Dialog>

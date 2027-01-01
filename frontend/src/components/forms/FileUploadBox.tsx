@@ -69,6 +69,8 @@ export function FileUploadBox({
         <input
           ref={inputRef}
           type="file"
+          tabIndex={-1}
+          aria-label={label ?? t("chrome.uploadFile")}
           className="sr-only"
           accept={accept}
           multiple={multiple}

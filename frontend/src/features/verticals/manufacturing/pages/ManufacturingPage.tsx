@@ -300,7 +300,7 @@ export default function ManufacturingPage() {
           </div>
           <div className="p-4 sm:p-5">
             <div className="flex gap-2">
-              <Input className="h-11" value={traceBatch} onChange={(event) => setTraceBatch(event.target.value)} placeholder={t("manufacturing.trace.batchPlaceholder")} />
+              <Input className="h-11" value={traceBatch} onChange={(event) => setTraceBatch(event.target.value)} aria-label={t("manufacturing.trace.batchPlaceholder")} placeholder={t("manufacturing.trace.batchPlaceholder")} />
               <Button className="min-h-11 shrink-0 gap-2" disabled={!traceBatch.trim() || trace.isPending} onClick={() => trace.mutate(traceBatch)}>
                 {trace.isPending ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />}
                 {t("manufacturing.trace.action")}
@@ -407,7 +407,7 @@ export default function ManufacturingPage() {
 
       <section className={panel}>
         <div className="border-b border-slate-100 p-4 sm:p-5"><h2 className="font-display font-black text-slate-900">{t("manufacturing.flipkart.title")}</h2><p className="mt-1 text-xs text-slate-500">{flipkartQ.data?.configured ? t("manufacturing.flipkart.connected") : t("manufacturing.flipkart.notConfigured")}</p></div>
-        <div className="flex flex-col gap-2 p-4 sm:flex-row"><Input value={flipkartShipmentId} onChange={(event) => setFlipkartShipmentId(event.target.value)} placeholder={t("manufacturing.flipkart.shipmentId")} /><Button disabled={!flipkartQ.data?.configured || !flipkartShipmentId.trim()} onClick={() => void openFlipkartPdf("invoice")}>{t("manufacturing.flipkart.invoice")}</Button><Button disabled={!flipkartQ.data?.configured || !flipkartShipmentId.trim()} onClick={() => void openFlipkartPdf("label")}>{t("manufacturing.flipkart.label")}</Button></div>
+        <div className="flex flex-col gap-2 p-4 sm:flex-row"><Input value={flipkartShipmentId} onChange={(event) => setFlipkartShipmentId(event.target.value)} aria-label={t("manufacturing.flipkart.shipmentId")} placeholder={t("manufacturing.flipkart.shipmentId")} /><Button disabled={!flipkartQ.data?.configured || !flipkartShipmentId.trim()} onClick={() => void openFlipkartPdf("invoice")}>{t("manufacturing.flipkart.invoice")}</Button><Button disabled={!flipkartQ.data?.configured || !flipkartShipmentId.trim()} onClick={() => void openFlipkartPdf("label")}>{t("manufacturing.flipkart.label")}</Button></div>
       </section>
 
       <Dialog open={Boolean(cancelOrder)} onOpenChange={(open) => { if (!open && !cancelTradeOrder.isPending) setCancelOrderId(""); }}>

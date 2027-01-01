@@ -36,7 +36,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageShell, SyncBadge } from "@/components/shared";
@@ -455,8 +455,8 @@ export default function SalesOverviewPage() {
             </PopoverTrigger>
             <PopoverContent align="end" className="w-[320px] rounded-[8px] border-[#dfe7f2] p-3">
               <div className="grid grid-cols-2 gap-2">
-                <div><Label className="text-[10px] font-bold uppercase text-ink-muted">From</Label><Input type="date" value={from} onChange={(event) => { setPeriod("custom"); setFrom(event.target.value); }} className="mt-1 h-9 rounded-[6px]" /></div>
-                <div><Label className="text-[10px] font-bold uppercase text-ink-muted">To</Label><Input type="date" value={to} onChange={(event) => { setPeriod("custom"); setTo(event.target.value); }} className="mt-1 h-9 rounded-[6px]" /></div>
+                <Field><Label className="text-[10px] font-bold uppercase text-ink-muted">From</Label><Input type="date" value={from} onChange={(event) => { setPeriod("custom"); setFrom(event.target.value); }} className="mt-1 h-9 rounded-[6px]" /></Field>
+                <Field><Label className="text-[10px] font-bold uppercase text-ink-muted">To</Label><Input type="date" value={to} onChange={(event) => { setPeriod("custom"); setTo(event.target.value); }} className="mt-1 h-9 rounded-[6px]" /></Field>
               </div>
             </PopoverContent>
           </Popover>

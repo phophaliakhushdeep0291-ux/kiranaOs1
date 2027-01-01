@@ -1,6 +1,7 @@
 import * as React from "react"
 import * as SwitchPrimitives from "@radix-ui/react-switch"
 
+import { useFieldId } from "@/components/ui/label"
 import { cn } from "@/lib/utils"
 
 const Switch = React.forwardRef<
@@ -8,6 +9,7 @@ const Switch = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof SwitchPrimitives.Root>
 >(({ className, ...props }, ref) => (
   <SwitchPrimitives.Root
+    id={useFieldId(props)}
     className={cn(
       "peer relative inline-flex h-11 w-11 shrink-0 cursor-pointer items-center rounded-xl bg-transparent p-0 before:absolute before:left-1 before:top-3 before:h-5 before:w-9 before:rounded-full before:border-2 before:border-transparent before:bg-input before:shadow-sm before:transition-colors data-[state=checked]:before:bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50",
       className

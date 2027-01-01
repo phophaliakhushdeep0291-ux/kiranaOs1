@@ -39,7 +39,7 @@ export function BillingVoicePanel({
           value={voiceCommand}
           onChange={(event) => onVoiceCommandChange(event.target.value)}
           className="min-h-20 resize-none bg-background px-3 py-2"
-          placeholder={t("billing.voice.placeholder")}
+          aria-label={t("billing.voice.title")} placeholder={t("billing.voice.placeholder")}
         />
         <Button type="button" variant={voiceListening ? "destructive" : "outline"} className="min-h-11" onClick={onStartVoiceListening}>
           <Mic className="mr-2 h-4 w-4" />{voiceListening ? t("billing.voice.stopMic") : t("billing.voice.startMic")}

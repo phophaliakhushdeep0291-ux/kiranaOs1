@@ -353,7 +353,7 @@ export default function DineInMenuPage() {
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder={t("guest.menu.searchTheMenu")}
+            aria-label={t("guest.menu.searchTheMenu")} placeholder={t("guest.menu.searchTheMenu")}
             className="h-11 w-full bg-transparent text-[13px] outline-none placeholder:text-[color:var(--menu-muted)]"
           />
           {search ? <button type="button" onClick={() => setSearch("")} aria-label={t("guest.menu.clear")} className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-xl"><X size={14} style={{ color: "var(--menu-muted)" }} /></button> : null}
@@ -455,7 +455,7 @@ export default function DineInMenuPage() {
             <textarea
               value={note}
               onChange={(event) => setNote(event.target.value.slice(0, 300))}
-              placeholder={t("guest.menu.anythingTheKitchenShouldKnowLess")}
+              aria-label={t("guest.menu.anythingTheKitchenShouldKnowLess")} placeholder={t("guest.menu.anythingTheKitchenShouldKnowLess")}
               rows={2}
               className="mt-3 w-full rounded-xl border p-3 text-[13px] outline-none"
               style={{ borderColor: "var(--menu-line)", background: "var(--menu-card)", color: "var(--menu-ink)" }}

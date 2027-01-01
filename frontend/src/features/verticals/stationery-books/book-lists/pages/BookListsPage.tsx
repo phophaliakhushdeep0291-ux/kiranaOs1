@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -21,12 +21,14 @@ import {
 import { openBookListInBilling } from "@/features/verticals/stationery-books/book-lists/service/open-list-in-billing";
 import { BookListPanel } from "@/features/verticals/stationery-books/book-lists/components/BookListPanel";
 import type { BookList, BookListInput } from "@/types/api";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 function inr(n: number) {
   return `₹${(Number(n) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
 
 export default function BookListsPage() {
+  const { t } = useAppLanguage();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [, setLocation] = useLocation();
@@ -175,7 +177,7 @@ export default function BookListsPage() {
             </select>
             <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-[300px]">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
-              <Input className="h-11 lg:mouse:h-9 pl-8" placeholder="School, class, or a book on the list" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Input className="h-11 lg:mouse:h-9 pl-8" aria-label={t("billing.summary.shortcutSearch")} placeholder="School, class, or a book on the list" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
           </div>
 
@@ -377,10 +379,10 @@ function CopyDialog({ list, saving, onClose, onConfirm }: {
               <p className="font-bold text-[var(--brand-ink)]">{list.label}</p>
               <p className="mt-0.5">{list.itemCount} line{list.itemCount === 1 ? "" : "s"} will be copied. The copy is its own list — editing it leaves this one alone.</p>
             </div>
-            <div>
+            <Field>
               <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">New academic year</Label>
               <Input className="h-10" placeholder={suggestion || "2027-28"} value={year} onChange={(e) => setYear(e.target.value)} />
-            </div>
+            </Field>
             <div className="flex gap-2.5 pt-1">
               <Button variant="outline" className="h-11 flex-1 rounded-[10px] font-bold" onClick={onClose}>Cancel</Button>
               <Button

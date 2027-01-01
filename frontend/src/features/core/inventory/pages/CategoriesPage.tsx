@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import { useListProducts, type Product } from "@/lib/api/client";
 import { PanelResizeHandle, usePanelResize } from "@/hooks/use-panel-resize";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -203,7 +203,7 @@ export default function CategoriesPage() {
           <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6b7a9a]" />
           <Input
             className="h-11 rounded-[10px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] placeholder:text-ink-muted focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
-            placeholder={t("inventory.categories.search")}
+            aria-label={t("inventory.categories.search")} placeholder={t("inventory.categories.search")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -215,7 +215,7 @@ export default function CategoriesPage() {
 
       {/* Table */}
       <div className="mt-3.5 overflow-hidden rounded-[14px] border border-[#e6ecf4] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
-        <div className="app-scrollbar overflow-x-auto">
+        <div role="region" aria-label={t("page.title.categories")} tabIndex={0} className="app-scrollbar overflow-x-auto">
         <table className="min-w-[620px] w-full text-left text-[13px]">
           <thead>
             <tr className="border-b-2 border-[#e6ecf4] bg-[#f9fbfd] text-[11px] font-bold uppercase tracking-wide text-ink-muted">
@@ -342,11 +342,11 @@ function CategoryDialog({
       </div>
 
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4">
-        <div>
+        <Field>
           <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.categories.name")}<span className="ml-0.5 text-danger-ink">*</span></Label>
           <Input className="h-10" placeholder={t("inventory.categories.namePlaceholder")} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-        </div>
-        <div>
+        </Field>
+        <Field>
           <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.categories.parent")}</Label>
           <Select value={parentId} onValueChange={setParentId}>
             <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
@@ -355,8 +355,8 @@ function CategoryDialog({
               {parentOptions.map((c) => <SelectItem key={c.id} value={c.id} className="capitalize">{translateCategory(c.name, t)}</SelectItem>)}
             </SelectContent>
           </Select>
-        </div>
-        <div>
+        </Field>
+        <Field>
           <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("inventory.col.status")}</Label>
           <Select value={status} onValueChange={(v) => setStatus(v as "active" | "inactive")}>
             <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
@@ -365,7 +365,7 @@ function CategoryDialog({
               <SelectItem value="inactive">{t("inventory.status.inactive")}</SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </Field>
       </div>
 
       <div className="sticky bottom-0 z-10 shrink-0 border-t border-[#eef1f6] bg-white px-5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] pt-3.5 shadow-[0_-12px_30px_rgba(15,35,80,0.06)]">

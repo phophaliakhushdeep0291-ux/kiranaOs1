@@ -271,8 +271,8 @@ export default function SyncSettingsPage() {
                   {restorePreview.record_count.toLocaleString("en-IN")} records verified; credentials preserved. A recovery snapshot is created first and every device must sign in again.
                 </p>
                 <div>
-                  <b>{t("settings.sync.type")} <code>RESTORE {restorePreview.artifact_id.slice(-6)}</code> {t("settings.sync.toContinue")}</b>
-                  <Input value={restoreConfirmation} onChange={(event) => setRestoreConfirmation(event.target.value)} placeholder={`RESTORE ${restorePreview.artifact_id.slice(-6)}`} />
+                  <b id="restore-confirm">{t("settings.sync.type")} <code>RESTORE {restorePreview.artifact_id.slice(-6)}</code> {t("settings.sync.toContinue")}</b>
+                  <Input aria-labelledby="restore-confirm" value={restoreConfirmation} onChange={(event) => setRestoreConfirmation(event.target.value)} placeholder={`RESTORE ${restorePreview.artifact_id.slice(-6)}`} />
                   <Button
                     type="button"
                     variant="destructive"

@@ -253,7 +253,7 @@ export default function PrescriptionsPage() {
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
               <Input
                 className="h-11 lg:mouse:h-9 pl-8"
-                placeholder="Patient, doctor, entry no."
+                aria-label={t("billing.summary.shortcutSearch")} placeholder="Patient, doctor, entry no."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />

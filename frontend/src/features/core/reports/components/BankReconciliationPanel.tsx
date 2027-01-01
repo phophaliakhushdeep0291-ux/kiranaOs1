@@ -19,7 +19,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OwnerPinModal } from "@/components/security/OwnerPinModal";
 import { UpgradePrompt, useFeature } from "@/features/core/subscription";
@@ -38,6 +37,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { ApiClientError } from "@/lib/api/http";
 import { cn } from "@/lib/utils";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 type FilterStatus = "all" | "unmatched" | "partial" | "matched" | "ignored";
 type AccountFilter = "all" | "bank" | "upi";
@@ -114,6 +114,7 @@ function approvalCopy(approval: Approval | null) {
 }
 
 export function BankReconciliationPanel({ from, to }: { from: string; to: string }) {
+  const { t } = useAppLanguage();
   const feature = useFeature("csv_import_export");
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -361,7 +362,7 @@ export function BankReconciliationPanel({ from, to }: { from: string; to: string
                   <button key={value} type="button" onClick={() => { setStatus(value); setOffset(0); }} className={cn("shrink-0 rounded-[6px] px-3 py-1.5 text-[10px] font-extrabold capitalize transition-colors", status === value ? "bg-[var(--brand)] text-white" : "bg-[#f1f4f9] text-[#52617c] hover:bg-[#e7edf7]")}>{value}</button>
                 ))}
               </div>
-              <select value={accountFilter} onChange={(event) => { setAccountFilter(event.target.value as AccountFilter); setOffset(0); }} className="h-8 rounded-[6px] border border-[#dbe3ee] bg-white px-2 text-[10px] font-bold text-[#425472]">
+              <select aria-label={t("inventory.page.paymentMode")} value={accountFilter} onChange={(event) => { setAccountFilter(event.target.value as AccountFilter); setOffset(0); }} className="h-8 rounded-[6px] border border-[#dbe3ee] bg-white px-2 text-[10px] font-bold text-[#425472]">
                 <option value="all">All accounts</option>
                 <option value="bank">Bank / card</option>
                 <option value="upi">UPI clearing</option>
@@ -499,7 +500,7 @@ function TransactionCard({
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="min-w-0"><Label className="text-[9px] font-bold uppercase tracking-wide text-ink-muted">{label}</Label><div className="mt-1">{children}</div></div>;
+  return <label className="block min-w-0"><span className="text-[9px] font-bold uppercase leading-none tracking-wide text-ink-muted">{label}</span><div className="mt-1">{children}</div></label>;
 }
 
 function SummaryStat({ label, value, detail, alert, good }: { label: string; value: string; detail: string; alert?: boolean; good?: boolean }) {

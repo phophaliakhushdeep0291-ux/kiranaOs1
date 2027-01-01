@@ -324,7 +324,7 @@ export function RentalBookingPanel({ open, editing, saving, width, onResizeStart
 
             <div className="relative">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
-              <Input className="h-11 pl-8 lg:mouse:h-10" placeholder="Search your catalogue…" value={itemSearch} onChange={(e) => setItemSearch(e.target.value)} />
+              <Input className="h-11 pl-8 lg:mouse:h-10" aria-label={t("billing.summary.shortcutSearch")} placeholder="Search your catalogue…" value={itemSearch} onChange={(e) => setItemSearch(e.target.value)} />
             </div>
 
             <div className="max-h-[290px] overflow-y-auto rounded-[12px] border border-[#e7edf7]">
@@ -429,11 +429,11 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 
 function Fld({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div>
-      <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</Label>
+    <label className="block">
+      <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</span>
       {children}
-      {hint && <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>}
-    </div>
+      {hint && <span className="mt-1 block text-[11px] text-ink-muted">{hint}</span>}
+    </label>
   );
 }
 

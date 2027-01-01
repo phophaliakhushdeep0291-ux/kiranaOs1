@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { usePanelResize, PanelResizeHandle } from "@/hooks/use-panel-resize";
@@ -240,7 +240,7 @@ export default function RentalsPage() {
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
               <Input
                 className="h-11 lg:mouse:h-9 pl-8"
-                placeholder="Name, mobile, booking no."
+                aria-label={t("billing.summary.shortcutSearch")} placeholder="Name, mobile, booking no."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -467,14 +467,14 @@ function ReturnDialog({ booking, saving, onClose, onConfirm }: {
               <p className="mt-0.5">Due {fmtDay(booking.toDateKey)}{booking.isOverdue ? " · overdue" : ""}</p>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label htmlFor="rental-return-late-fee" className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Late fee (₹)</Label>
-                <Input id="rental-return-late-fee" className="h-10" type="number" min="0" step="0.01" value={lateFee} onChange={(e) => setLateFee(e.target.value)} />
-              </div>
-              <div>
-                <Label htmlFor="rental-return-damage" className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Damage charge (₹)</Label>
-                <Input id="rental-return-damage" className="h-10" type="number" min="0" step="0.01" value={damageCharge} onChange={(e) => setDamageCharge(e.target.value)} />
-              </div>
+              <Field>
+                <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Late fee (₹)</Label>
+                <Input className="h-10" type="number" min="0" step="0.01" value={lateFee} onChange={(e) => setLateFee(e.target.value)} />
+              </Field>
+              <Field>
+                <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Damage charge (₹)</Label>
+                <Input className="h-10" type="number" min="0" step="0.01" value={damageCharge} onChange={(e) => setDamageCharge(e.target.value)} />
+              </Field>
             </div>
             <p className="text-[11px] text-ink-muted">
               {t("rental.money.returnHelp")}

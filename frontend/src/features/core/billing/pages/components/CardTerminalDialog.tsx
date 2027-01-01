@@ -3,7 +3,7 @@ import { CheckCircle2, CreditCard, Loader2, ShieldCheck, TimerReset, TriangleAle
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { OwnerPinModal } from "@/components/security/OwnerPinModal";
 import { cancelCardTerminalCharge, getCardTerminalChargeStatus, reconcileCardTerminalCharge, type CardTerminalCharge, type CardTerminalStatus } from "@/features/core/billing/card-terminal";
 import { useAppLanguage } from "@/features/core/settings/i18n";
@@ -139,10 +139,10 @@ export function CardTerminalDialog({ charge, simulated, onApproved, onClose }: C
           {terminal ? <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><TriangleAlert className="mt-0.5" size={17} /><div><p className="font-black">{t("billing.pay.cardTerminal.declined")}</p><p>{failure ?? t("billing.pay.cardTerminal.declinedHelp")}</p></div></div> : null}
           {uncertain ? <div role="alert" className="space-y-3 rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-950">
             <div className="flex items-start gap-2"><TriangleAlert className="mt-0.5 shrink-0" size={17} /><div><p className="font-black">{t("billing.pay.cardTerminal.uncertain")}</p><p className="mt-1 leading-5">{t("billing.pay.cardTerminal.uncertainHelp")}</p></div></div>
-            <div className="space-y-1.5">
-              <Label htmlFor="terminal-provider-reference">{t("billing.pay.cardTerminal.providerReference")}</Label>
-              <Input id="terminal-provider-reference" value={providerPaymentId} onChange={(event) => setProviderPaymentId(event.target.value.slice(0, 100))} placeholder={t("billing.pay.cardTerminal.providerReferencePlaceholder")} />
-            </div>
+            <Field className="space-y-1.5">
+              <Label>{t("billing.pay.cardTerminal.providerReference")}</Label>
+              <Input value={providerPaymentId} onChange={(event) => setProviderPaymentId(event.target.value.slice(0, 100))} placeholder={t("billing.pay.cardTerminal.providerReferencePlaceholder")} />
+            </Field>
           </div> : null}
           {error ? <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800">{error}</div> : null}
           <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500"><ShieldCheck size={14} className="text-emerald-600" /> {t("billing.pay.cardTerminal.safety")}</div>

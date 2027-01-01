@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { getRun, listRuns, startRun } from "../api";
 import { AssuranceDisclaimer, Chip, EmptyState, SectionCard, fmtDateTime, humanize, useAssuranceWords } from "../ui";
@@ -63,14 +63,14 @@ export default function AuditRunsPage() {
 
       <SectionCard title={t("assurance.runs.start")} description={t("assurance.runs.startHint")}>
         <div className="flex flex-wrap items-end gap-3">
-          <div>
-            <Label htmlFor="run-from" className="text-xs">{t("assurance.from")}</Label>
-            <Input id="run-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="h-9 w-40" />
-          </div>
-          <div>
-            <Label htmlFor="run-to" className="text-xs">{t("assurance.to")}</Label>
-            <Input id="run-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} className="h-9 w-40" />
-          </div>
+          <Field>
+            <Label className="text-xs">{t("assurance.from")}</Label>
+            <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="h-9 w-40" />
+          </Field>
+          <Field>
+            <Label className="text-xs">{t("assurance.to")}</Label>
+            <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="h-9 w-40" />
+          </Field>
           <Button onClick={() => startMutation.mutate()} disabled={startMutation.isPending}>
             {startMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4" />}
             {t("assurance.run")}

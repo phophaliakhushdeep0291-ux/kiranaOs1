@@ -202,7 +202,7 @@ export function InventoryRegisterView({ mode }: { mode: RegisterMode }) {
           <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-icon" />
           <Input
             className="h-11 rounded-[10px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
-            placeholder={`Search ${title.toLowerCase()}...`}
+            aria-label={t("billing.summary.shortcutSearch")} placeholder={`Search ${title.toLowerCase()}...`}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />

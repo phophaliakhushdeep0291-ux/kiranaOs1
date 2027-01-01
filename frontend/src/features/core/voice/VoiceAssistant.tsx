@@ -441,6 +441,7 @@ export function VoiceAssistant() {
             value={command}
             onChange={(event) => setCommand(event.target.value)}
             className="mt-3 min-h-20 resize-none"
+            aria-label={t("assistant.inputPlaceholder")}
             placeholder={t("assistant.inputPlaceholder")}
           />
           <div className="mt-2 grid grid-cols-2 gap-2 min-[420px]:flex min-[420px]:flex-wrap">

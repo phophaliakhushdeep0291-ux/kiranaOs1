@@ -281,10 +281,10 @@ export default function ExpensesPage() {
         <div className="flex flex-col gap-3 rounded-[14px] border border-[#e6ecf4] bg-white p-3 shadow-[0_8px_24px_rgba(15,35,80,0.04)] lg:flex-row lg:items-center">
           <div className="relative flex-1">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
-            <Input className="h-10 pl-9" placeholder="Search by description, vendor or notes…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+            <Input className="h-10 pl-9" aria-label={t("billing.summary.shortcutSearch")} placeholder="Search by description, vendor or notes…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
           </div>
           <Select value={rangeOption} onValueChange={(v) => { setRangeOption(v); setPage(1); }}>
-            <SelectTrigger aria-label={t("assurance.period.label")} className="h-10 w-full lg:w-[160px]"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label={t("inventory.col.date")} className="h-10 w-full lg:w-[160px]"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="this-month">This Month</SelectItem>
               <SelectItem value="last-month">Last Month</SelectItem>
