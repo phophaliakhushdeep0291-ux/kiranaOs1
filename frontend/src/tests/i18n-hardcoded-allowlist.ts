@@ -124,7 +124,7 @@ export const I18N_HARDCODED_ALLOWLIST: Record<string, number> = {
   "features/core/settings/pages/PrinterSettingsPage.tsx": 1,
   "features/core/settings/pages/StoreProfilePage.tsx": 2,
   "features/core/settings/pages/SyncSettingsPage.tsx": 4,
-  "features/core/staff/pages/StaffPage.tsx": 71,
+  "features/core/staff/pages/StaffPage.tsx": 69,
   "features/core/subscription/components/CancelSubscriptionDialog.tsx": 12,
   "features/core/subscription/components/SubscriptionStatusBanner.tsx": 5,
   "features/core/subscription/components/UpgradeModal.tsx": 19,

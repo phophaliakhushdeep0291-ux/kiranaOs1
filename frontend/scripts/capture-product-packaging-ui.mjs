@@ -268,7 +268,7 @@ async function main() {
         body: JSON.stringify({
           shopName: 'Packaging QA Store', ownerName: 'KiranaOS QA', city: 'Jodhpur',
           address: 'Packaging QA Lane 12', mobile: ${JSON.stringify(mobile)},
-          password: 'Test@12345', ownerPin: ${JSON.stringify(OWNER_PIN)},
+          password: 'blue-kettle-river-47', ownerPin: ${JSON.stringify(OWNER_PIN)},
         }),
       });
       const json = await response.json();

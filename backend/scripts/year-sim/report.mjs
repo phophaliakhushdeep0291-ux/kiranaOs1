@@ -34,7 +34,7 @@ async function grab(label, fn) {
 
 async function main() {
   const session = await client.post("/auth/login", {
-    mobile: summary.ownerMobile, password: "Kirana@2025", shopId: summary.shopId,
+    mobile: summary.ownerMobile, password: "blue-kettle-river-47", shopId: summary.shopId,
   });
   client.setToken(session.accessToken ?? session.token);
   console.log(`Logged in as owner of ${summary.shopName}`);

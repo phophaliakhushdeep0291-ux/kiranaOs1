@@ -22,9 +22,9 @@ describe("authentication form validation", () => {
 
   it("requires a matching confirmation and preserves the exact new password", () => {
     expect(resetPasswordSchema.safeParse({ newPassword: "abcde", confirmPassword: "abcde" }).success).toBe(false);
-    const mismatch = resetPasswordSchema.safeParse({ newPassword: "abcdef", confirmPassword: "abcdeg" });
+    const mismatch = resetPasswordSchema.safeParse({ newPassword: "blue-kettle-river", confirmPassword: "blue-kettle-rivet" });
     expect(mismatch.success).toBe(false);
     if (!mismatch.success) expect(mismatch.error.issues[0]).toMatchObject({ path: ["confirmPassword"], message: "auth.passwordMismatch" });
-    expect(resetPasswordSchema.parse({ newPassword: " secret ", confirmPassword: " secret " }).newPassword).toBe(" secret ");
+    expect(resetPasswordSchema.parse({ newPassword: " blue kettle ", confirmPassword: " blue kettle " }).newPassword).toBe(" blue kettle ");
   });
 });

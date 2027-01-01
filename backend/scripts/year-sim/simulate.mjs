@@ -195,7 +195,7 @@ async function register() {
     address: "Shop No. 4, Balaji Complex, Sinhagad Road, Pune 411041",
     mobile,
     email: `mahesh.kirana.${Date.now()}@example.com`,
-    password: "Kirana@2025",
+    password: "blue-kettle-river-47",
     ownerPin: OWNER_PIN,
     gstNumber: "27AAGCS9012K1Z3",
     phone: "02024567890",
@@ -232,9 +232,9 @@ async function createStaff() {
     { name: "Sunil Waghmare", mobile: "9822771155", role: "admin", device: "sim-manager-mobile" },
   ];
   for (const person of people) {
-    await owner.post("/auth/staff", { name: person.name, mobile: person.mobile, password: "Staff@2025", role: person.role });
+    await owner.post("/auth/staff", { name: person.name, mobile: person.mobile, password: "blue-kettle-river-47", role: person.role });
     const client = makeClient({ deviceId: person.device });
-    const session = await client.post("/auth/login", { mobile: person.mobile, password: "Staff@2025", shopId: world.shop.id });
+    const session = await client.post("/auth/login", { mobile: person.mobile, password: "blue-kettle-river-47", shopId: world.shop.id });
     client.setToken(session.accessToken ?? session.token);
     staffClients.push({ ...person, client });
   }

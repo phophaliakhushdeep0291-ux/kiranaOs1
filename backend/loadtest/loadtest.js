@@ -82,13 +82,13 @@ async function getToken() {
       city: "Jaipur",
       address: "Load test lane 42",
       mobile: freshMobile,
-      password: "loadtest-pass-123",
+      password: "blue-kettle-river-47",
       ownerPin: SEED_PIN,
     }),
   });
   let token = pickToken(register.body);
   if (!token) {
-    const login = await json("/api/auth/login", { method: "POST", body: JSON.stringify({ mobile: freshMobile, password: "loadtest-pass-123" }) });
+    const login = await json("/api/auth/login", { method: "POST", body: JSON.stringify({ mobile: freshMobile, password: "blue-kettle-river-47" }) });
     token = pickToken(login.body);
   }
   if (!token) throw new Error(`Could not obtain a token (register status ${register.status}). Pass LOADTEST_MOBILE/LOADTEST_PASSWORD.`);

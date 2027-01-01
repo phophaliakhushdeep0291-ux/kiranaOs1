@@ -4,6 +4,21 @@ import { getDeviceMetadata, hydrateDeviceIdentity } from "@/lib/device-identity"
 import { clearDeviceUnlock } from "@/lib/storage/device-unlock-storage";
 import { rememberCounterPin } from "@/lib/storage/counter-pin-offline";
 import { forgetOwnerPinCheck } from "@/features/core/settings/owner-pin-check";
+import type { Translate } from "@/features/core/settings/i18n";
+
+/**
+ * For passwords being chosen, never for signing in. The server enforces the same
+ * number (backend/src/modules/auth/password-policy.js) and also refuses common
+ * ones; that list stays there so it does not add to the offline install.
+ */
+export const MIN_NEW_PASSWORD_LENGTH = 12;
+
+/** The server's refusal of an easily guessed password, in the shopkeeper's language. Null for anything else. */
+export function passwordProblem(error: unknown, t: Translate): string | null {
+  const data = (error as { data?: { code?: unknown } } | null)?.data;
+  if (data?.code === "PASSWORD_TOO_COMMON") return t("auth.passwordTooCommon");
+  return null;
+}
 
 export interface LoginRequest {
   mobile?: string;

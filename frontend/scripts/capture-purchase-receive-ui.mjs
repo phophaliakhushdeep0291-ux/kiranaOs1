@@ -98,7 +98,7 @@ async function main() {
     const seeded = await client.evaluate(`(async()=>{
       const api=${JSON.stringify(API_URL)},deviceId=localStorage.getItem('kiranaos_device_id')||localStorage.getItem('kirana-os:device-id:v1')||'purchase_receive_${runId}';
       const request=async(path,options={})=>{const response=await fetch(api+path,options);const json=await response.json();if(!response.ok)throw new Error(path+': '+JSON.stringify(json));return json.data??json};
-      const auth=await request('/auth/register',{method:'POST',headers:{'content-type':'application/json','x-device-id':deviceId},body:JSON.stringify({shopName:'Purchase Receive QA',ownerName:'Artha QA',city:'Pune',address:'Focused live QA',mobile:'9${runId.slice(-9)}',password:'Test@12345',ownerPin:'2468'})});
+      const auth=await request('/auth/register',{method:'POST',headers:{'content-type':'application/json','x-device-id':deviceId},body:JSON.stringify({shopName:'Purchase Receive QA',ownerName:'Artha QA',city:'Pune',address:'Focused live QA',mobile:'9${runId.slice(-9)}',password:'blue-kettle-river-47',ownerPin:'2468'})});
       const headers={'content-type':'application/json',authorization:'Bearer '+(auth.accessToken??auth.token),'x-device-id':deviceId,'x-owner-pin':'2468'};
       localStorage.setItem('kiranaApiBaseUrl',api);localStorage.setItem('kiranaos_device_id',deviceId);localStorage.setItem('kirana-os:device-id:v1',deviceId);localStorage.setItem('kiranaos.auth.session.v1',JSON.stringify({accessToken:auth.accessToken??auth.token,refreshToken:auth.refreshToken,user:auth.user,shop:auth.shop}));
       sessionStorage.setItem('kiranaos.security.sessionStarted.v1', String(Date.now()));

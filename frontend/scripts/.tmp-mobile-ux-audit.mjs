@@ -147,7 +147,7 @@ async function main() {
           city: 'Delhi',
           address: 'Mobile UX audit lane',
           mobile: ${JSON.stringify(mobile)},
-          password: 'Test@12345',
+          password: 'blue-kettle-river-47',
           ownerPin: '2468'
         }),
       });
@@ -167,7 +167,7 @@ async function main() {
         input.dispatchEvent(new Event('change', { bubbles: true }));
       };
       setInputValue(document.querySelector('[data-testid="input-mobile"]'), ${JSON.stringify(mobile)});
-      setInputValue(document.querySelector('[data-testid="input-password"]'), 'Test@12345');
+      setInputValue(document.querySelector('[data-testid="input-password"]'), 'blue-kettle-river-47');
       document.querySelector('[data-testid="button-login"]').click();
       return true;
     })()`);

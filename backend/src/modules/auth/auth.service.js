@@ -13,6 +13,7 @@ import { AUDIT_MODULES, createAuditLog } from "../audit/audit.service.js";
 import { completeDeviceReplacement, createDeviceBoundLoginSession, withDeviceLifecycleTransaction } from "../devices/devices.service.js";
 import { sendPasswordResetEmail, sendVerificationEmail } from "../../lib/authEmail.js";
 import { verifyGoogleIdToken } from "./google.service.js";
+import { assertNewPasswordAllowed } from "./password-policy.js";
 import { assertBusinessTypeOffered, settingsForBusinessType } from "../shops/businessProfiles.js";
 
 const REFRESH_TOKEN_BYTES = 48;
@@ -112,6 +113,9 @@ export async function registerShop({ shopName, ownerName, city, address, mobile,
     const auth = await issueAuthResponse(replayed, replayed.shop, { ...reqMeta, loginMethod: "registration" });
     return { ...auth, emailVerification: null };
   }
+
+  // After the replay check: a resent registration signs in to the shop it made.
+  assertNewPasswordAllowed(password, [shopName, ownerName, mobile, email, phone]);
 
   // Mobile numbers are unique per shop, not globally. The same owner/staff mobile
   // may legitimately exist in multiple shop tenants; login handles that safely.
@@ -364,6 +368,8 @@ export async function resetPassword({ token, newPassword }, reqMeta = {}) {
   const passwordHash = await bcrypt.hash(newPassword, 10);
   await serializableTransaction(async (tx) => {
     const authToken = await consumeAuthToken(token, "password_reset", tx);
+    // Inside the transaction, so a refused password leaves the emailed link usable.
+    await assertPasswordSuits(await tx.user.findUnique({ where: { id: authToken.userId } }), newPassword, tx);
     await tx.user.update({ where: { id: authToken.userId }, data: { passwordHash } });
     const revokedAt = new Date();
     const revoked = await tx.session.updateMany({
@@ -755,6 +761,7 @@ export async function inviteStaff(shopId, { name, mobile, email, password, role 
       },
     });
     if (existing) throw new AppError("A user with this mobile or email already exists in your shop", 409, "STAFF_IDENTITY_EXISTS");
+    await assertPasswordSuits({ shopId, name, mobile, email: normalizedEmail }, password, tx);
 
     const created = await tx.user.create({
       data: { shopId, name, mobile, email: normalizedEmail, passwordHash, role },
@@ -802,6 +809,8 @@ export async function updateStaff(shopId, staffId, input, requestingUserId, reqM
       });
       if (duplicate) throw new AppError("A user with this mobile or email already exists in your shop", 409, "STAFF_IDENTITY_EXISTS");
     }
+
+    if (passwordChanged) await assertPasswordSuits({ ...current, ...data }, input.password, tx);
 
     const changed = await tx.user.update({ where: { id: staffId }, data });
     if (passwordChanged) {
@@ -896,6 +905,7 @@ export async function changePassword(userId, shopId, { currentPassword, newPassw
 
   const ok = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!ok) throw new AppError("Current password is incorrect", 401);
+  await assertPasswordSuits(user, newPassword);
 
   const passwordHash = await bcrypt.hash(newPassword, 10);
   await serializableTransaction(async (tx) => {
@@ -918,6 +928,12 @@ export async function changePassword(userId, shopId, { currentPassword, newPassw
 }
 
 // ── Helpers ─────────────────────────────────────────────────
+
+/** Refuse a new password that is common, or built from this person's or shop's own details. */
+async function assertPasswordSuits(user, password, client = db) {
+  const shop = await client.shop.findUnique({ where: { id: user.shopId }, select: { name: true, ownerName: true, phone: true } });
+  assertNewPasswordAllowed(password, [user.name, user.mobile, user.email, shop?.name, shop?.ownerName, shop?.phone]);
+}
 
 async function issueAuthResponse(user, shop, reqMeta = {}) {
   // §2 requires a duration on every event. Sign-in cost is also a real support

@@ -394,7 +394,7 @@ async function main() {
           city: "Jodhpur",
           address: "Automated local browser test shop",
           mobile,
-          password: "Test@12345",
+          password: "blue-kettle-river-47",
           ownerPin: "2468",
         }),
       });

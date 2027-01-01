@@ -6,6 +6,7 @@ import { formResolver } from "@/lib/form-resolver";
 import { z } from "@/lib/zod";
 import { useRegister, type AuthResponse } from "@/lib/api/client";
 import { consumeGoogleSignupPrefill } from "@/features/core/auth/google-signup";
+import { MIN_NEW_PASSWORD_LENGTH, passwordProblem } from "@/features/core/auth/api";
 import { useAuth } from "@/features/core/auth/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,7 +36,7 @@ const schema = z.object({
   address: z.pipe(trimmedString, z.string().check(z.minLength(5, "Address required"))),
   mobile: z.pipe(z.transform(normalizeIndianMobile), z.string().check(z.regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number"))),
   email: z.union([z.optional(z.string().check(z.trim(), z.email("Enter a valid email address"))), z.literal("")]),
-  password: z.string().check(z.minLength(6, "Min 6 characters")),
+  password: z.string().check(z.minLength(MIN_NEW_PASSWORD_LENGTH)),
   ownerPin: z.string().check(z.length(4, "Must be exactly 4 digits"), z.regex(/^\d{4}$/, "Digits only")),
 });
 type FormData = z.infer<typeof schema>;
@@ -94,7 +95,7 @@ export default function Register() {
         const details = data?.details
           ? Object.entries(data.details).flatMap(([field, messages]) => messages.map((msg) => `${field}: ${msg}`)).join(" | ")
           : "";
-        setServerError(details || data?.message || data?.error || (err as { message?: string })?.message || "Registration failed");
+        setServerError(passwordProblem(err, t) || details || data?.message || data?.error || (err as { message?: string })?.message || "Registration failed");
         setStep(1);
       },
     },
@@ -208,8 +209,10 @@ export default function Register() {
               </div>
               <div>
                 <Label htmlFor="password">{t("register.field.password")}</Label>
-                <Input id="password" data-testid="input-password" type="password" className="mt-1 h-11" placeholder={t("register.field.password.placeholder")} {...form.register("password")} />
-                {form.formState.errors.password && <p className="mt-1 text-xs text-destructive">{form.formState.errors.password.message}</p>}
+                <Input id="password" data-testid="input-password" type="password" className="mt-1 h-11" autoComplete="new-password" placeholder={t("auth.passwordMin", { min: MIN_NEW_PASSWORD_LENGTH })} {...form.register("password")} />
+                {form.formState.errors.password
+                  ? <p className="mt-1 text-xs text-destructive">{t("auth.passwordMin", { min: MIN_NEW_PASSWORD_LENGTH })}</p>
+                  : <p className="mt-1 text-xs text-muted-foreground">{t("auth.passwordHint")}</p>}
               </div>
               <div>
                 <Label htmlFor="ownerPin">{t("register.field.ownerPin")}</Label>

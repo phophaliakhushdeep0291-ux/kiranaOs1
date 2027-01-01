@@ -119,7 +119,7 @@ if (ctx.skip) {
       const invited = assertSuccess(await ctx.request("POST", "/api/auth/staff", {
         token: auth.owner.accessToken,
         ownerPin: tenant.ownerPin,
-        body: { name: "Accountant Aunty", mobile: uniqueMobile(), password: "ReadOnly123", role: "viewer" },
+        body: { name: "Accountant Aunty", mobile: uniqueMobile(), password: "blue-kettle-river-47", role: "viewer" },
       }), 201);
       assert.equal(invited.role, "viewer");
       assert.deepEqual(invited.permissions, ["view_reports"]);
@@ -150,7 +150,7 @@ if (ctx.skip) {
       const ownerInvite = await ctx.request("POST", "/api/auth/staff", {
         token: auth.owner.accessToken,
         ownerPin: tenant.ownerPin,
-        body: { name: "Second Owner", mobile: uniqueMobile(), password: "Owner12345", role: "owner" },
+        body: { name: "Second Owner", mobile: uniqueMobile(), password: "blue-kettle-river-47", role: "owner" },
       });
       assert.equal(ownerInvite.status, 400, "owner is never a staff-screen role");
     });

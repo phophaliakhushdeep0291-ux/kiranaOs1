@@ -26,6 +26,7 @@ import { createStaffLocalFirst, deactivateStaffLocalFirst, listStaffSnapshot, up
 import { getStaffLocationAssignments, updateStaffLocationAssignments, type StaffLocationAccessRow } from "@/features/core/staff/api";
 import { Edit, MapPin, ShieldAlert, UserPlus, UserRoundX, UsersRound, WifiOff } from "lucide-react";
 import { DataTableCard, EmptyState, PageHeader, PageShell, PermissionDenied, SyncBadge } from "@/components/shared";
+import { MIN_NEW_PASSWORD_LENGTH, passwordProblem } from "@/features/core/auth/api";
 import { useAppLanguage, type TranslationKey } from "@/features/core/settings/i18n";
 
 const STAFF_QUERY_KEY = ["staff-users-local"];
@@ -162,8 +163,9 @@ export default function StaffPage({ embedded = false }: { embedded?: boolean } =
       toast({ title: "Mobile or email required", variant: "destructive" });
       return;
     }
-    if (!form.id && form.password.trim().length < 6) {
-      toast({ title: "Password required", description: "New staff login needs at least 6 characters.", variant: "destructive" });
+    const password = form.password.trim();
+    if ((!form.id || password) && password.length < MIN_NEW_PASSWORD_LENGTH) {
+      toast({ title: t("auth.passwordMin", { min: MIN_NEW_PASSWORD_LENGTH }), variant: "destructive" });
       return;
     }
     setPendingAction("save");
@@ -243,6 +245,13 @@ export default function StaffPage({ embedded = false }: { embedded?: boolean } =
       setDeactivateTarget(null);
       refresh();
     } catch (error) {
+      const problem = passwordProblem(error, t);
+      if (problem) {
+        // The PIN was right; the password needs changing, so go back to the form.
+        setPinOpen(false);
+        toast({ title: problem, variant: "destructive" });
+        return;
+      }
       setPinError(error instanceof Error ? error.message : "Action failed. Check PIN and try again.");
     } finally {
       setSaving(false);
@@ -349,7 +358,7 @@ export default function StaffPage({ embedded = false }: { embedded?: boolean } =
                 <div><Label>Name *</Label><Input className="mt-1" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} /></div>
                 <div><Label>Mobile</Label><Input className="mt-1" value={form.mobile} onChange={(event) => setForm((current) => ({ ...current, mobile: event.target.value }))} /></div>
                 <div><Label>Email</Label><Input className="mt-1" value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} /></div>
-                <div><Label>{form.id ? "New password optional" : "Password *"}</Label><Input type="password" className="mt-1" value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} /></div>
+                <div><Label>{form.id ? "New password optional" : "Password *"}</Label><Input type="password" autoComplete="new-password" className="mt-1" placeholder={t("auth.passwordMin", { min: MIN_NEW_PASSWORD_LENGTH })} value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} /></div>
               </div>
               <div><Label>Role</Label><Select value={form.role} onValueChange={(value) => changeRole(value as StaffRole)}><SelectTrigger className="mt-1"><SelectValue /></SelectTrigger><SelectContent>{MANAGEABLE_STAFF_ROLES.map((role) => <SelectItem key={role} value={role}>{ROLE_LABELS[role]}</SelectItem>)}</SelectContent></Select></div>
               {form.role !== "owner" ? <p className="text-sm leading-5 text-muted-foreground" data-testid="staff-role-help">{t(ROLE_HELP_KEYS[form.role])}</p> : null}

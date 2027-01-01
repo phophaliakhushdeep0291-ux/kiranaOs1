@@ -14,7 +14,7 @@ const mobile = `9${Math.floor(Math.random() * 900000000) + 100000000}`;
 const session = await client.post("/auth/register", {
   shopName: "Price Edit Check", ownerName: "Test Owner", city: "Pune",
   address: "1, Test Street, Pune 411001", mobile,
-  password: "Kirana@2025", ownerPin: OWNER_PIN,
+  password: "blue-kettle-river-47", ownerPin: OWNER_PIN,
 });
 client.setToken(session.accessToken ?? session.token);
 

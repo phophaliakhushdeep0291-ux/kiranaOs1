@@ -52,7 +52,7 @@ async function main() {
     await client.evaluate(`(async () => {
       const apiUrl=${JSON.stringify(API_URL)}, runId=${JSON.stringify(runId)};
       const deviceId=localStorage.getItem('kiranaos_device_id')||localStorage.getItem('kirana-os:device-id:v1')||('customers_ui_'+runId);
-      const response=await fetch(apiUrl+'/auth/register',{method:'POST',headers:{'content-type':'application/json','x-device-id':deviceId},body:JSON.stringify({shopName:'Customers UI QA',ownerName:'KiranaOS QA',city:'Jodhpur',address:'Visual QA',mobile:${JSON.stringify(mobile)},password:'Test@12345',ownerPin:'2468'})});
+      const response=await fetch(apiUrl+'/auth/register',{method:'POST',headers:{'content-type':'application/json','x-device-id':deviceId},body:JSON.stringify({shopName:'Customers UI QA',ownerName:'KiranaOS QA',city:'Jodhpur',address:'Visual QA',mobile:${JSON.stringify(mobile)},password:'blue-kettle-river-47',ownerPin:'2468'})});
       const json=await response.json(); if(!response.ok) throw new Error(JSON.stringify(json)); const auth=json.data??json;
       localStorage.setItem('kiranaApiBaseUrl',apiUrl);localStorage.setItem('kiranaos_device_id',deviceId);localStorage.setItem('kirana-os:device-id:v1',deviceId);localStorage.setItem('kiranaos.auth.session.v1',JSON.stringify({accessToken:auth.accessToken??auth.token,refreshToken:auth.refreshToken,user:auth.user,shop:auth.shop}));
       sessionStorage.setItem('kiranaos.security.sessionStarted.v1', String(Date.now()));
