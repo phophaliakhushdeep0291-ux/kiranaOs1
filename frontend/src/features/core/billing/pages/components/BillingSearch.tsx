@@ -784,7 +784,7 @@ export function BillingSearch({
                     data-testid="barcode-bind-search"
                     autoFocus
                     className="h-full flex-1 border-0 bg-transparent p-0 text-[14px] font-semibold text-[var(--brand-ink)] placeholder:font-medium placeholder:text-ink-muted focus-visible:ring-0 focus-visible:ring-offset-0"
-                    placeholder={t("billing.search.bindSearchPlaceholder")}
+                    aria-label={t("billing.search.bindSearchPlaceholder")} placeholder={t("billing.search.bindSearchPlaceholder")}
                     value={bindQuery}
                     disabled={knowledgeLookupCode === bindCode}
                     onChange={(e) => setBindQuery(e.target.value)}

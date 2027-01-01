@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -849,46 +849,46 @@ export default function PurchaseBillsPage() {
             <DialogDescription>Update supplier bill details and payment status.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4">
-            <div>
+            <Field>
               <Label>Supplier</Label>
               <Input className="mt-1" value={purchaseForm.supplierName} onChange={(event) => setPurchaseForm((current) => ({ ...current, supplierName: event.target.value }))} />
-            </div>
-            <div>
+            </Field>
+            <Field>
               <Label>Bill number</Label>
               <Input className="mt-1" value={purchaseForm.invoiceNumber} onChange={(event) => setPurchaseForm((current) => ({ ...current, invoiceNumber: event.target.value }))} />
-            </div>
+            </Field>
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <Field>
                 <Label>Amount</Label>
                 <Input type="number" min="0" step="0.01" className="mt-1" value={purchaseForm.amount} onChange={(event) => setPurchaseForm((current) => ({ ...current, amount: event.target.value }))} />
-              </div>
-              <div>
+              </Field>
+              <Field>
                 <Label>Paid</Label>
                 <Input type="number" min="0" step="0.01" className="mt-1" value={purchaseForm.paid} onChange={(event) => setPurchaseForm((current) => ({ ...current, paid: event.target.value }))} />
-              </div>
+              </Field>
             </div>
             {editLine && (
-              <div>
+              <Field>
                 <Label>Quantity ({editLine.unit})</Label>
                 <Input type="number" min="0" step="any" className="mt-1" value={purchaseForm.quantity} onChange={(event) => setPurchaseForm((current) => ({ ...current, quantity: event.target.value }))} />
                 <p className="mt-1 text-[11px] text-ink-muted">{t(editLine.size ? "purchases.editQtySizeHelp" : "purchases.editQtyHelp", { size: editLine.size ?? "" })}</p>
-              </div>
+              </Field>
             )}
-            <div>
-              <Label htmlFor="purchase-edit-mode">Payment mode</Label>
+            <Field>
+              <Label>Payment mode</Label>
               <Select value={purchaseForm.paymentMode} onValueChange={(value) => setPurchaseForm((current) => ({ ...current, paymentMode: value }))}>
-                <SelectTrigger id="purchase-edit-mode" className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="cash">Cash</SelectItem>
                   <SelectItem value="upi">UPI / bank</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-            <div>
+            </Field>
+            <Field>
               <Label>Owner PIN</Label>
               <Input className="mt-1" type="password" inputMode="numeric" maxLength={4} value={editOwnerPin} onChange={(event) => setEditOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="4 digits" />
               <p className="mt-1 text-[11px] text-ink-muted">Required because purchase edits change stock or supplier balances.</p>
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setEditingRow(null); setEditLine(null); setEditOwnerPin(""); }} disabled={saving}>Cancel</Button>
@@ -907,10 +907,9 @@ export default function PurchaseBillsPage() {
           </DialogHeader>
           <div className="space-y-4">
             <div className={reversingPayment ? "hidden" : "contents"}>
-            <div>
-              <Label htmlFor="purchase-pay-amount">Amount to pay now</Label>
+            <Field>
+              <Label>Amount to pay now</Label>
               <Input
-                id="purchase-pay-amount"
                 data-testid="input-purchase-pay-amount"
                 className="mt-1 h-11"
                 type="number"
@@ -933,7 +932,7 @@ export default function PurchaseBillsPage() {
                   </>
                 )}
               </div>
-            </div>
+            </Field>
             <fieldset>
               <legend className="text-sm font-medium">Payment mode</legend>
               <div className="mt-1 grid grid-cols-2 gap-2">
@@ -946,10 +945,10 @@ export default function PurchaseBillsPage() {
               </div>
               <p className="mt-1.5 text-[11px] text-ink-muted">Paying part cash, part UPI? Record two payments — one in each mode.</p>
             </fieldset>
-            <div>
-              <Label htmlFor="purchase-pay-reference">Reference (optional)</Label>
-              <Input id="purchase-pay-reference" className="mt-1 h-11" value={payReference} onChange={(event) => setPayReference(event.target.value)} placeholder="UPI reference, cheque or note" maxLength={120} />
-            </div>
+            <Field>
+              <Label>Reference (optional)</Label>
+              <Input className="mt-1 h-11" value={payReference} onChange={(event) => setPayReference(event.target.value)} placeholder="UPI reference, cheque or note" maxLength={120} />
+            </Field>
             <div className="border-t border-slate-200 pt-4">
               <div className="mb-3 flex items-center justify-between"><div><p className="text-sm font-black text-slate-900">Payment history</p><p className="text-xs text-slate-500">Payments and reversals remain traceable.</p></div><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{supplierPayments.length}</span></div>
               <div className="space-y-2">
@@ -960,7 +959,7 @@ export default function PurchaseBillsPage() {
               </div>
             </div>
             </div>
-            {reversingPayment ? <div className="rounded-xl border border-rose-200 bg-rose-50 p-4"><p className="font-black text-rose-950">Reverse {fmt(Number(reversingPayment.amount ?? 0))}?</p><p className="mt-1 text-xs text-rose-800">The due is restored; the original payment remains in the audit trail.</p><div className="mt-3 space-y-3"><Input className="h-11" value={reversalReason} onChange={(event) => setReversalReason(event.target.value)} placeholder="Reversal reason" /><Input className="h-11" type="password" inputMode="numeric" value={reversalPin} onChange={(event) => setReversalPin(event.target.value)} placeholder="Owner PIN" /></div><div className="mt-3 grid grid-cols-2 gap-2"><Button variant="outline" className="h-11" onClick={() => setReversingPayment(null)}>Keep</Button><Button variant="destructive" className="h-11" onClick={() => void reversePayment()} disabled={saving}>Confirm</Button></div></div> : null}
+            {reversingPayment ? <div className="rounded-xl border border-rose-200 bg-rose-50 p-4"><p className="font-black text-rose-950">Reverse {fmt(Number(reversingPayment.amount ?? 0))}?</p><p className="mt-1 text-xs text-rose-800">The due is restored; the original payment remains in the audit trail.</p><div className="mt-3 space-y-3"><Input className="h-11" value={reversalReason} onChange={(event) => setReversalReason(event.target.value)} aria-label={t("inventory.col.reason")} placeholder="Reversal reason" /><Input className="h-11" type="password" inputMode="numeric" value={reversalPin} onChange={(event) => setReversalPin(event.target.value)} aria-label={t("auth.ownerPin")} placeholder="Owner PIN" /></div><div className="mt-3 grid grid-cols-2 gap-2"><Button variant="outline" className="h-11" onClick={() => setReversingPayment(null)}>Keep</Button><Button variant="destructive" className="h-11" onClick={() => void reversePayment()} disabled={saving}>Confirm</Button></div></div> : null}
           </div>
           {!reversingPayment ? <DialogFooter>
             <Button className="h-11" variant="outline" onClick={() => setPayingRow(null)} disabled={saving}>Cancel</Button>
@@ -976,8 +975,8 @@ export default function PurchaseBillsPage() {
             <DialogDescription>This removes the purchase from local finance views while preserving stock history.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div><Label>Reason</Label><Input className="mt-1" value={deleteReason} onChange={(event) => setDeleteReason(event.target.value)} placeholder="Why is this purchase being removed?" /></div>
-            <div><Label>Owner PIN</Label><Input className="mt-1" type="password" inputMode="numeric" maxLength={4} value={deleteOwnerPin} onChange={(event) => setDeleteOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="4 digits" /></div>
+            <Field><Label>Reason</Label><Input className="mt-1" value={deleteReason} onChange={(event) => setDeleteReason(event.target.value)} placeholder="Why is this purchase being removed?" /></Field>
+            <Field><Label>Owner PIN</Label><Input className="mt-1" type="password" inputMode="numeric" maxLength={4} value={deleteOwnerPin} onChange={(event) => setDeleteOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="4 digits" /></Field>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setDeletingRow(null); setDeleteOwnerPin(""); setDeleteReason(""); }} disabled={saving}>Cancel</Button>
@@ -1423,8 +1422,9 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
 
         {/* Notes */}
         <section className="space-y-2">
-          <h3 className="text-[13px] font-black text-[#13274d]">Notes <span className="font-semibold text-ink-muted">(Optional)</span></h3>
+          <h3 id="purchase-notes" className="text-[13px] font-black text-[#13274d]">Notes <span className="font-semibold text-ink-muted">(Optional)</span></h3>
           <textarea
+            aria-labelledby="purchase-notes"
             value={notes}
             maxLength={250}
             onChange={(e) => setNotes(e.target.value)}

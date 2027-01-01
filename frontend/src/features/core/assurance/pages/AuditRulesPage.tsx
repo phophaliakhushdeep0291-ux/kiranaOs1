@@ -67,7 +67,7 @@ export default function AuditRulesPage() {
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="h-9 w-64 pl-8" placeholder={t("assurance.rules.search")} value={search} onChange={(event) => setSearch(event.target.value)} />
+          <Input className="h-9 w-64 pl-8" aria-label={t("assurance.rules.search")} placeholder={t("assurance.rules.search")} value={search} onChange={(event) => setSearch(event.target.value)} />
         </div>
         <select
           className="h-9 rounded-md border border-input bg-background px-2 text-sm"

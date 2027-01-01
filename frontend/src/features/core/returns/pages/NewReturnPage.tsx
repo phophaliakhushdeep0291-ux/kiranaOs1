@@ -25,7 +25,7 @@ import { Button } from "@/components/ui/button";
 import { OwnerPinModal } from "@/components/security/OwnerPinModal";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { PageShell, SyncBadge } from "@/components/shared";
 import { useListBills } from "@/features/core/bills/queries";
@@ -362,8 +362,8 @@ export default function NewReturnPage() {
                 <button className="rounded-[6px] bg-[#f2f6fc] px-2 py-2 text-[11px] font-bold text-[#405273] hover:bg-[#e8f0ff]" onClick={() => applyPreset(29)}>30 days</button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <div><Label className="text-[10px] font-bold uppercase text-ink-muted">From</Label><Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="mt-1 h-9 rounded-[6px]" /></div>
-                <div><Label className="text-[10px] font-bold uppercase text-ink-muted">To</Label><Input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="mt-1 h-9 rounded-[6px]" /></div>
+                <Field><Label className="text-[10px] font-bold uppercase text-ink-muted">From</Label><Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="mt-1 h-9 rounded-[6px]" /></Field>
+                <Field><Label className="text-[10px] font-bold uppercase text-ink-muted">To</Label><Input type="date" value={to} onChange={(event) => setTo(event.target.value)} className="mt-1 h-9 rounded-[6px]" /></Field>
               </div>
             </PopoverContent>
           </Popover>
@@ -391,7 +391,7 @@ export default function NewReturnPage() {
           <TabButton active={tab === "sales"} onClick={() => setTab("sales")} icon={<RotateCcw size={14} />}>Sales Returns</TabButton>
           <TabButton active={tab === "purchase"} onClick={() => setTab("purchase")} icon={<Undo2 size={14} />}>Purchase Returns</TabButton>
         </div>
-        <div className="relative w-full lg:w-[320px]"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7b89a2]" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tab === "purchase" ? "Search return, GRN or supplier..." : "Search invoice, customer or mobile..."} className="h-10 rounded-[8px] border-[#dfe7f2] pl-9 text-xs" /></div>
+        <div className="relative w-full lg:w-[320px]"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7b89a2]" /><Input value={search} onChange={(event) => setSearch(event.target.value)} aria-label={t("billing.summary.shortcutSearch")} placeholder={tab === "purchase" ? "Search return, GRN or supplier..." : "Search invoice, customer or mobile..."} className="h-10 rounded-[8px] border-[#dfe7f2] pl-9 text-xs" /></div>
       </section>
 
       <ReturnOrdersTable rows={filteredRows} loading={registerQuery.isLoading || billsQuery.isLoading || (tab === "purchase" && purchaseReturnsQuery.isLoading)} onCancelPurchaseReturn={(entry) => { setCancelError(null); setCancelTarget(entry); }} />

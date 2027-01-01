@@ -313,6 +313,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
                   <div className="flex items-center gap-1.5">
                     <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setLineQty(i, getQty(i) - 1, max, line.linkedToOriginal === true)}>−</Button>
                     <ReturnLineQuantity
+                      label={t("billing.cart.quantityFor", { name: line.name })}
                       quantity={getQty(i)}
                       max={line.linkedToOriginal === true || max > 0 ? max : undefined}
                       onChange={(quantity) => setLineQty(i, quantity, max, line.linkedToOriginal === true)}
@@ -392,6 +393,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
                     <div className="flex items-center gap-1.5">
                       <Button type="button" size="sm" variant="outline" className="h-8 w-8 p-0" onClick={() => setExchangeQty(returnProductKey(line), line.quantity - 1)}>−</Button>
                       <ReturnLineQuantity
+                        label={t("billing.cart.quantityFor", { name: line.name })}
                         quantity={line.quantity}
                         widthClass="w-14"
                         onChange={(quantity) => setExchangeQty(returnProductKey(line), quantity)}
@@ -406,7 +408,7 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
           </div>
 
           <div>
-            <Label className="text-xs">{isExchange ? "Settle difference via" : "Refund via"}</Label>
+            <span className="text-xs font-medium">{isExchange ? "Settle difference via" : "Refund via"}</span>
             <div className="mt-1 grid grid-cols-3 gap-2">
               {(isExchange ? modes.filter((mode) => mode.key === "cash" || mode.key === "upi" || mode.key === "bank") : modes).map((mode) => (
                 <button
@@ -505,11 +507,13 @@ export function ReturnDialog({ open, onOpenChange, lines, customerId, customerNa
 // the "0" of "0.5" as it was typed and made loose quantities unreachable. The
 // draft keeps the raw text instead.
 function ReturnLineQuantity({
+  label,
   quantity,
   onChange,
   max,
   widthClass = "w-16",
 }: {
+  label: string;
   quantity: number;
   onChange: (next: number) => void;
   max?: number;
@@ -520,6 +524,7 @@ function ReturnLineQuantity({
     <Input
       type="number"
       inputMode="decimal"
+      aria-label={label}
       className={cn("h-8 text-center", widthClass)}
       placeholder="0"
       {...props}

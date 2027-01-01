@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, useMoneyDraft, useQuantityDraft } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -493,7 +493,7 @@ function DishEditor({
         <DialogHeader><DialogTitle>{dish.name}</DialogTitle></DialogHeader>
 
         <div className="space-y-3.5 py-1">
-          <div className="space-y-1.5">
+          <Field className="space-y-1.5">
             <Label>{t("restaurant.menu.course")}</Label>
             <Input
               value={course}
@@ -507,10 +507,10 @@ function DishEditor({
             <datalist id="menu-course-options">
               {options.map((option) => <option key={option} value={option} />)}
             </datalist>
-          </div>
+          </Field>
 
           <div className="space-y-1.5">
-            <Label>{t("restaurant.menu.foodType")}</Label>
+            <span className="text-sm font-medium leading-none">{t("restaurant.menu.foodType")}</span>
             <div className="flex flex-wrap gap-1.5">
               {FOOD_TYPES.map((row) => (
                 <button
@@ -533,12 +533,14 @@ function DishEditor({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>{t("restaurant.menu.spice")}</Label>
+              <span className="text-sm font-medium leading-none">{t("restaurant.menu.spice")}</span>
               <div className="flex gap-1">
                 {[0, 1, 2, 3].map((level) => (
                   <button
                     key={level}
                     type="button"
+                    aria-label={`${t("restaurant.menu.spice")} ${level}`}
+                    aria-pressed={spice === level}
                     onClick={() => setSpice(level)}
                     className={cn("flex h-9 flex-1 items-center justify-center rounded-[8px] border text-[12px] font-black",
                       spice === level ? "border-[#dc2626] bg-[#fef2f2] text-danger-ink" : "text-ink-muted")}
@@ -548,10 +550,10 @@ function DishEditor({
                 ))}
               </div>
             </div>
-            <div className="space-y-1.5">
+            <Field className="space-y-1.5">
               <Label>{t("restaurant.menu.kitchenTime")}</Label>
               <Input value={prep} inputMode="numeric" placeholder="15" onChange={(event) => setPrep(event.target.value)} />
-            </div>
+            </Field>
           </div>
 
           <PortionEditor rows={portions} hasRecipe={dish.hasRecipe} dishPrice={dish.price} onChange={setPortions} />
@@ -564,7 +566,7 @@ function DishEditor({
           />
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-3"><Label>{t("restaurant.menu.addonGroups")}</Label><span className="text-[10.5px] text-ink-muted">{t("restaurant.menu.addonsManagedFrom")}</span></div>
+            <div className="flex items-center justify-between gap-3"><span className="text-sm font-medium leading-none">{t("restaurant.menu.addonGroups")}</span><span className="text-[10.5px] text-ink-muted">{t("restaurant.menu.addonsManagedFrom")}</span></div>
             {addonGroups.length === 0 ? (
               <p className="rounded-xl border border-dashed p-3 text-[11px] text-ink-muted">{t("restaurant.menu.noAddonGroups")}</p>
             ) : (
@@ -588,7 +590,7 @@ function DishEditor({
           </div>
 
           <div className="space-y-1.5">
-            <Label>{t("restaurant.menu.tags")}</Label>
+            <span className="text-sm font-medium leading-none">{t("restaurant.menu.tags")}</span>
             <div className="flex flex-wrap gap-1.5">
               {[...new Set([...SUGGESTED_TAGS, ...tags])].map((tag) => (
                 <button
@@ -678,7 +680,7 @@ function PortionEditor({
 
   return (
     <div className="space-y-1.5">
-      <Label>{t("restaurant.menu.portions")}</Label>
+      <span className="text-sm font-medium leading-none">{t("restaurant.menu.portions")}</span>
       {rows.length === 0 ? (
         <div className="rounded-[10px] border border-dashed border-[#dbe4f0] p-3">
           <p className="text-[12px] text-ink-muted">
@@ -790,7 +792,7 @@ function ComboEditor({
 
   return (
     <div className="space-y-1.5">
-      <Label>{t("restaurant.menu.comboDishes")}</Label>
+      <span className="text-sm font-medium leading-none">{t("restaurant.menu.comboDishes")}</span>
       {rows.length === 0 ? (
         <p className="text-[12px] text-ink-muted">
           {t("restaurant.menu.comboHelp", { price: rupees(dish.price) })}
@@ -984,49 +986,49 @@ function BrandEditor({
           </div>
 
           {draft.websiteStyle !== "managed" && draft.websiteStyle && <div className="space-y-3 rounded-xl border p-3">
-            <div><Label htmlFor="website-heading">{t("restaurant.website.heroHeadingLabel")}</Label><Input id="website-heading" maxLength={100} value={draft.heroHeading ?? ""} placeholder={t("restaurant.website.heroHeadingPlaceholder")} onChange={(event) => setDraft({ ...draft, heroHeading: event.target.value })} /></div>
-            <div><Label htmlFor="website-description">{t("restaurant.website.heroDescriptionLabel")}</Label><Input id="website-description" maxLength={240} value={draft.heroDescription ?? ""} onChange={(event) => setDraft({ ...draft, heroDescription: event.target.value })} /></div>
-            <div><Label htmlFor="website-photo">{t("restaurant.website.heroPhotoLabel")}</Label><Input id="website-photo" maxLength={500} value={draft.heroImageUrl ?? ""} placeholder="https://your-image-host/restaurant.jpg" aria-invalid={invalidHero} onChange={(event) => setDraft({ ...draft, heroImageUrl: event.target.value })} /><p className="mt-1 text-xs text-ink-muted">{t("restaurant.website.heroPhotoHelp")}</p>{invalidHero && <p role="alert" className="text-xs text-red-700">{t("restaurant.website.heroPhotoInvalid")}</p>}</div>
+            <Field><Label>{t("restaurant.website.heroHeadingLabel")}</Label><Input maxLength={100} value={draft.heroHeading ?? ""} placeholder={t("restaurant.website.heroHeadingPlaceholder")} onChange={(event) => setDraft({ ...draft, heroHeading: event.target.value })} /></Field>
+            <Field><Label>{t("restaurant.website.heroDescriptionLabel")}</Label><Input maxLength={240} value={draft.heroDescription ?? ""} onChange={(event) => setDraft({ ...draft, heroDescription: event.target.value })} /></Field>
+            <Field><Label>{t("restaurant.website.heroPhotoLabel")}</Label><Input maxLength={500} value={draft.heroImageUrl ?? ""} placeholder="https://your-image-host/restaurant.jpg" aria-invalid={invalidHero} onChange={(event) => setDraft({ ...draft, heroImageUrl: event.target.value })} /><p className="mt-1 text-xs text-ink-muted">{t("restaurant.website.heroPhotoHelp")}</p>{invalidHero && <p role="alert" className="text-xs text-red-700">{t("restaurant.website.heroPhotoInvalid")}</p>}</Field>
           </div>}
-          <div className="space-y-1.5">
-            <Label htmlFor="restaurant-website">{t("restaurant.website.urlLabel")}</Label>
-            <Input id="restaurant-website" value={draft.websiteUrl ?? ""} placeholder="https://dinein-production.up.railway.app/r/my-restaurant" onChange={event => setDraft({ ...draft, websiteUrl: event.target.value })} aria-invalid={invalidWebsite} />
+          <Field className="space-y-1.5">
+            <Label>{t("restaurant.website.urlLabel")}</Label>
+            <Input value={draft.websiteUrl ?? ""} placeholder="https://dinein-production.up.railway.app/r/my-restaurant" onChange={event => setDraft({ ...draft, websiteUrl: event.target.value })} aria-invalid={invalidWebsite} />
             <p className="text-xs text-ink-muted">{t("restaurant.website.urlHelp")}</p>
             {invalidWebsite && <p role="alert" className="text-xs text-red-700">{t("restaurant.website.urlInvalid")}</p>}
             {restaurantWebsiteUrl(draft.websiteUrl) && <a className="text-sm underline" href={restaurantWebsiteUrl(draft.websiteUrl)!} target="_blank" rel="noreferrer">{t("restaurant.website.viewPublished")}</a>}
-          </div>
-          <div className="space-y-1.5">
+          </Field>
+          <Field className="space-y-1.5">
             <Label>{t("restaurant.website.nameLabel")}</Label>
             <Input
               value={draft.displayName}
               placeholder={shopName || t("restaurant.website.namePlaceholder")}
               onChange={(event) => setDraft({ ...draft, displayName: event.target.value })}
             />
-          </div>
-          <div className="space-y-1.5">
+          </Field>
+          <Field className="space-y-1.5">
             <Label>{t("restaurant.website.taglineLabel")}</Label>
             <Input
               value={draft.tagline}
               placeholder={t("restaurant.website.taglinePlaceholder")}
               onChange={(event) => setDraft({ ...draft, tagline: event.target.value })}
             />
-          </div>
-          <div className="space-y-1.5">
+          </Field>
+          <Field className="space-y-1.5">
             <Label>{t("restaurant.website.logoLabel")} <span className="font-normal text-ink-muted">{t("restaurant.website.optional")}</span></Label>
             <Input
               value={draft.logoUrl}
               placeholder="https://…"
               onChange={(event) => setDraft({ ...draft, logoUrl: event.target.value })}
             />
-          </div>
-          <div className="space-y-1.5">
+          </Field>
+          <Field className="space-y-1.5">
             <Label>{t("restaurant.website.footerLabel")}</Label>
             <Input
               value={draft.footerNote}
               placeholder={t("restaurant.website.footerPlaceholder")}
               onChange={(event) => setDraft({ ...draft, footerNote: event.target.value })}
             />
-          </div>
+          </Field>
 
           <label className="flex items-start gap-3 rounded-xl border p-3">
             <Switch checked={orders} onCheckedChange={setOrders} aria-label={t("restaurant.website.guestOrdersAria")} />

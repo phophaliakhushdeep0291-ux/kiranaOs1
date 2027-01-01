@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useToast } from "@/hooks/use-toast";
@@ -378,22 +378,22 @@ export default function TablesPage() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>{editing ? t("restaurant.tables.editTable") : t("restaurant.tables.addTable")}</DialogTitle></DialogHeader>
           <div className="space-y-3 py-2">
-            <div className="space-y-1.5">
+            <Field className="space-y-1.5">
               <Label>{t("restaurant.tables.nameLabel")}</Label>
               <Input value={form.name} placeholder={t("restaurant.tables.namePlaceholder")}
                 onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </div>
+            </Field>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+              <Field className="space-y-1.5">
                 <Label>{t("restaurant.tables.sectionLabel")}</Label>
                 <Input value={form.section} placeholder={t("restaurant.tables.sectionPlaceholder")}
                   onChange={(e) => setForm({ ...form, section: e.target.value })} />
-              </div>
-              <div className="space-y-1.5">
+              </Field>
+              <Field className="space-y-1.5">
                 <Label>{t("restaurant.tables.seatsLabel")}</Label>
                 <Input value={form.seats} inputMode="numeric"
                   onChange={(e) => setForm({ ...form, seats: e.target.value })} />
-              </div>
+              </Field>
             </div>
           </div>
           <DialogFooter>

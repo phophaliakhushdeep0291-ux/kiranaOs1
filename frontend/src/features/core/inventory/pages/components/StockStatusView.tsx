@@ -163,7 +163,7 @@ export function StockStatusView({ mode }: { mode: "in" | "out" }) {
           <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6b7a9a]" aria-hidden="true" />
           <Input
             className="h-11 rounded-[10px] border-[#e3eaf3] bg-[#f8fafd] pl-10 text-[13px] font-medium text-[var(--brand-ink)] placeholder:text-ink-muted focus-visible:border-[var(--brand)] focus-visible:bg-white focus-visible:ring-0"
-            placeholder={t("billing.search.placeholder")}
+            aria-label={t("billing.search.placeholder")} placeholder={t("billing.search.placeholder")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

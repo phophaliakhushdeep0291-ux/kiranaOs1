@@ -369,7 +369,6 @@ export const customersHi: Record<keyof typeof customersEn, string> = {
   "customers.ledger.openFull": "पूरा खाता खोलें",
   "customers.ledger.howUdharWorks": "उधार कैसे काम करता है:",
   "customers.accountSummary": "ग्राहक के खाते का सार",
-  "customers.gstStateCode": "GST राज्य कोड",
   "customers.openLedger": "पूरा उधार खाता खोलें",
   "customers.outstanding": "बकाया",
   "customers.overdueDays": "कितने दिन से बकाया",

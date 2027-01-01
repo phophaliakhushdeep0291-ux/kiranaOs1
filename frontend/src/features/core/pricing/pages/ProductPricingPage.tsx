@@ -10,6 +10,7 @@ import { createProductSellingUnit, deleteProductSellingUnit, listProductSellingU
 import { baseUnitFor, sellingUnitCode, sellingUnitConversion, sellingUnitName } from "@/features/core/products/pages/product-pricing";
 import { LoadingSkeleton } from "@/components/shared";
 import { getActiveLocationId } from "@/features/core/stores/location-context";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 const GROUPS = ["Retail", "Regular", "VIP", "Reseller", "Wholesale", "Institutional", "Staff"];
 const rs = (n: unknown) => `₹${Number(n ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -283,16 +284,22 @@ function Row({ main, price, onDelete, busy }: { main: string; price: string; onD
 const inputCls = "h-11 rounded-lg border border-[#dce5f1] bg-white px-2 text-[13px] outline-none focus:border-[var(--brand)]";
 const addBtn = "inline-flex min-h-11 items-center gap-1 rounded-lg bg-[var(--brand)] px-3 text-[12px] font-bold text-white disabled:opacity-50";
 
+function PriceInput({ className, value, onChange }: { className: string; value: string; onChange: (value: string) => void }) {
+  const { t } = useAppLanguage();
+  return <input className={`${inputCls} ${className}`} inputMode="decimal" aria-label={t("inventory.page.sellingPrice")} placeholder="₹ price" value={value} onChange={(e) => onChange(e.target.value)} />;
+}
+
 function SlabAdd({ unit, onAdd, disabled }: { unit: string; onAdd: (min: number, max: number | null, price: number) => void; disabled: boolean }) {
+  const { t } = useAppLanguage();
   const [min, setMin] = useState(""); const [max, setMax] = useState(""); const [price, setPrice] = useState("");
   const ok = Number(min) > 0 && Number(price) > 0 && (max === "" || Number(max) >= Number(min));
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
-      <input className={`${inputCls} w-16`} inputMode="decimal" placeholder="Min" value={min} onChange={(e) => setMin(e.target.value)} />
+      <input className={`${inputCls} w-16`} inputMode="decimal" aria-label={`${t("restaurant.addons.minimum")} ${unit}`} placeholder="Min" value={min} onChange={(e) => setMin(e.target.value)} />
       <span className="text-[12px] text-ink-muted">to</span>
-      <input className={`${inputCls} w-16`} inputMode="decimal" placeholder="∞" value={max} onChange={(e) => setMax(e.target.value)} />
+      <input className={`${inputCls} w-16`} inputMode="decimal" aria-label={`${t("restaurant.addons.maximum")} ${unit}`} placeholder="∞" value={max} onChange={(e) => setMax(e.target.value)} />
       <span className="text-[12px] text-ink-muted">{unit} @</span>
-      <input className={`${inputCls} w-20`} inputMode="decimal" placeholder="₹ price" value={price} onChange={(e) => setPrice(e.target.value)} />
+      <PriceInput className="w-20" value={price} onChange={setPrice} />
       <button className={addBtn} disabled={disabled || !ok} onClick={() => { onAdd(Number(min), max === "" ? null : Number(max), Number(price)); setMin(""); setMax(""); setPrice(""); }}><Plus size={14} /> Add</button>
     </div>
   );
@@ -403,28 +410,30 @@ function SellingUnitAdd({ product, onAdd, disabled }: { product: Product; onAdd:
 }
 
 function GroupAdd({ onAdd, disabled }: { onAdd: (group: string, price: number) => void; disabled: boolean }) {
+  const { t } = useAppLanguage();
   const [group, setGroup] = useState(GROUPS[4]); const [price, setPrice] = useState("");
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
-      <select className={inputCls} value={group} onChange={(e) => setGroup(e.target.value)}>{GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}</select>
+      <select className={inputCls} aria-label={t("customers.form.customerType")} value={group} onChange={(e) => setGroup(e.target.value)}>{GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}</select>
       <span className="text-[12px] text-ink-muted">@</span>
-      <input className={`${inputCls} w-24`} inputMode="decimal" placeholder="₹ price" value={price} onChange={(e) => setPrice(e.target.value)} />
+      <PriceInput className="w-24" value={price} onChange={setPrice} />
       <button className={addBtn} disabled={disabled || !(Number(price) > 0)} onClick={() => { onAdd(group, Number(price)); setPrice(""); }}><Plus size={14} /> Add</button>
     </div>
   );
 }
 
 function CustomerAdd({ customers, onAdd, disabled }: { customers: Customer[]; onAdd: (id: string, name: string, price: number) => void; disabled: boolean }) {
+  const { t } = useAppLanguage();
   const [id, setId] = useState(""); const [price, setPrice] = useState("");
   const selected = customers.find((c) => c.id === id);
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
-      <select className={`${inputCls} max-w-[190px]`} value={id} onChange={(e) => setId(e.target.value)}>
+      <select className={`${inputCls} max-w-[190px]`} aria-label={t("customers.field.customer")} value={id} onChange={(e) => setId(e.target.value)}>
         <option value="">Select customer…</option>
         {customers.filter((c) => c.deletedAt == null).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select>
       <span className="text-[12px] text-ink-muted">@</span>
-      <input className={`${inputCls} w-24`} inputMode="decimal" placeholder="₹ price" value={price} onChange={(e) => setPrice(e.target.value)} />
+      <PriceInput className="w-24" value={price} onChange={setPrice} />
       <button className={addBtn} disabled={disabled || !id || !(Number(price) > 0)} onClick={() => { if (selected) onAdd(id, selected.name, Number(price)); setId(""); setPrice(""); }}><Plus size={14} /> Add</button>
     </div>
   );

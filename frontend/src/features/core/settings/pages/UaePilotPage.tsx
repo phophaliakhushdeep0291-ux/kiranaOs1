@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { SettingsShell } from "../SettingsShell";
 import { useAppLanguage } from "../i18n";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { formatMoney } from "@/lib/money";
 import { marketBusinessDate, normalizeUaeMobile } from "@/lib/market";
 import { calculateUaeVatPreview, parsePreviewDecimal, uaeInvoiceKind, type VatPreviewLine } from "../uae-vat-preview";
@@ -38,8 +38,8 @@ export default function UaePilotPage() {
       <section className="space-y-4 rounded-2xl border bg-card p-5 text-card-foreground">
         <div className="grid gap-4 sm:grid-cols-2">
           <div><Label htmlFor="uae-price">{t("settings.market.price")}</Label><Input id="uae-price" className="mt-1 h-11" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} /></div>
-          <div><Label htmlFor="uae-quantity">{t("settings.market.quantity")}</Label><Input id="uae-quantity" className="mt-1 h-11" inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></div>
-          <div><Label htmlFor="uae-discount">{t("settings.market.discount")}</Label><Input id="uae-discount" className="mt-1 h-11" inputMode="decimal" value={discount} onChange={(event) => setDiscount(event.target.value)} /></div>
+          <Field><Label>{t("settings.market.quantity")}</Label><Input className="mt-1 h-11" inputMode="decimal" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>
+          <Field><Label>{t("settings.market.discount")}</Label><Input className="mt-1 h-11" inputMode="decimal" value={discount} onChange={(event) => setDiscount(event.target.value)} /></Field>
           <div><Label htmlFor="uae-treatment">{t("settings.market.treatment")}</Label><select id="uae-treatment" className={`${inputClass} mt-1`} value={treatment} onChange={(event) => setTreatment(event.target.value as VatPreviewLine["treatment"])}>
             <option value="standard">{t("settings.market.standard")}</option><option value="zero">{t("settings.market.zero")}</option><option value="exempt">{t("settings.market.exempt")}</option>
           </select></div>
@@ -65,7 +65,7 @@ export default function UaePilotPage() {
 
     <section className="rounded-2xl border bg-card p-5 text-card-foreground">
       <h2 className="font-bold">{t("settings.market.contact")}</h2>
-      <div className="mt-3 max-w-sm"><Label htmlFor="uae-mobile">{t("settings.market.mobile")}</Label><Input id="uae-mobile" type="tel" autoComplete="off" className="mt-1 h-11" value={mobile} onChange={(event) => setMobile(event.target.value)} aria-describedby="uae-mobile-help" /></div>
+      <Field className="mt-3 max-w-sm"><Label>{t("settings.market.mobile")}</Label><Input type="tel" autoComplete="off" className="mt-1 h-11" value={mobile} onChange={(event) => setMobile(event.target.value)} aria-describedby="uae-mobile-help" /></Field>
       <p id="uae-mobile-help" className="mt-2 text-sm" aria-live="polite">{mobile ? normalizedMobile ?? t("settings.market.mobileInvalid") : t("settings.market.contactHelp")}</p>
     </section>
 

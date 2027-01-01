@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CounterDraftNotice } from "@/components/CounterDraftNotice";
@@ -208,7 +208,7 @@ export default function TestersPage() {
             </div>
             <div className="relative ml-auto min-w-[180px] flex-1 sm:max-w-[260px]">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
-              <Input className="h-11 lg:mouse:h-9 pl-8" placeholder="Product or shade" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Input className="h-11 lg:mouse:h-9 pl-8" aria-label={t("billing.summary.shortcutSearch")} placeholder="Product or shade" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
           </div>
 
@@ -433,7 +433,7 @@ function OpenTesterDialog({ open, saving, onClose, onSubmit }: {
               <button type="button" className="text-[11.5px] font-bold text-[var(--brand)] hover:underline" onClick={() => { setProductId(""); setPick(""); }}>Change</button>
             </div>
           ) : (
-            <div className="relative">
+            <Field className="relative">
               <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Which product *</Label>
               <Search size={14} className="pointer-events-none absolute left-3 top-[34px] text-ink-icon" />
               <Input className="h-11 lg:mouse:h-10 pl-8" placeholder="Search your stock…" value={pick} onChange={(e) => setPick(e.target.value)} />
@@ -458,18 +458,18 @@ function OpenTesterDialog({ open, saving, onClose, onSubmit }: {
                   )}
                 </div>
               )}
-            </div>
+            </Field>
           )}
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
+            <Field>
               <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Shade</Label>
               <Input className="h-10" placeholder="Rose 05" value={variant} onChange={(e) => setVariant(e.target.value)} />
-            </div>
-            <div>
+            </Field>
+            <Field>
               <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Lasts about (days)</Label>
               <Input className="h-10" type="number" min="1" max="730" value={expectedDays} onChange={(e) => setExpectedDays(e.target.value)} />
-            </div>
+            </Field>
           </div>
 
           <label className="flex cursor-pointer items-start gap-2.5 rounded-[10px] bg-[#f7f9fd] px-3.5 py-3">
@@ -482,10 +482,10 @@ function OpenTesterDialog({ open, saving, onClose, onSubmit }: {
             </span>
           </label>
 
-          <div>
+          <Field>
             <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Notes (optional)</Label>
             <Textarea className="min-h-[54px] resize-y" placeholder="Where it sits, who opened it…" value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </div>
+          </Field>
 
           {error && <p role="alert" className="rounded-[10px] bg-rose-50 px-3.5 py-2.5 text-[12px] font-semibold text-rose-700">{error}</p>}
 

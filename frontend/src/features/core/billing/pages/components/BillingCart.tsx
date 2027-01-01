@@ -233,6 +233,7 @@ function CartRow({
             <span className="text-[11px] font-bold text-ink-warm">₹</span>
             <input
               ref={rateInputRef}
+              aria-label={`${t("billing.bills.rate")}: ${item.product.name}`}
               data-testid={`rate-input-${item.product.id}`}
               type="number"
               inputMode="decimal"
@@ -272,6 +273,7 @@ function CartRow({
             <span className="text-[11px] font-bold text-ink-warm">−₹</span>
             <input
               ref={discountInputRef}
+              aria-label={`${t("billing.summary.discount")}: ${item.product.name}`}
               data-testid={`line-discount-input-${item.product.id}`}
               type="text"
               inputMode="decimal"

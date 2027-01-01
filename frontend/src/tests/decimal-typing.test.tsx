@@ -20,7 +20,7 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogHeader: passthrough, DialogTitle: passthrough, DialogDescription: passthrough,
 }));
 vi.mock("@/components/ui/switch", () => ({ Switch: () => null }));
-vi.mock("@/components/ui/label", () => ({ Label: passthrough }));
+vi.mock("@/components/ui/label", () => ({ Field: passthrough, Label: passthrough, useFieldId: () => undefined }));
 vi.mock("@/components/shared/PageHeader", () => ({ PageHeader: () => null }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: () => undefined }) }));
 vi.mock("wouter", () => ({ useLocation: () => ["/", () => undefined] }));

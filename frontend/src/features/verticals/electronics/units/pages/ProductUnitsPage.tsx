@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCounterDraft } from "@/hooks/use-counter-draft";
 import { receiveUnitsDraft, unitSaleDraft } from "../receive-draft";
@@ -223,45 +223,47 @@ export default function ProductUnitsPage() {
           className="rounded-[14px] border border-[#e6ecf4] bg-white p-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]"
           onSubmit={(e) => { e.preventDefault(); if (lookupCode.trim()) lookupMut.mutate(lookupCode.trim()); }}
         >
-          <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Check a handset</Label>
-          <div className="flex flex-wrap gap-2">
-            <div className="relative min-w-[220px] flex-1">
-              <ScanLine size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
-              <Input
-                className="h-11 pl-9 font-mono"
-                placeholder="Scan or type an IMEI or serial"
-                value={lookupCode}
-                onChange={(e) => setLookupCode(e.target.value)}
-                inputMode="text"
-                autoCapitalize="characters"
-                autoCorrect="off"
-                spellCheck={false}
-              />
-            </div>
-            <Button
-              type="submit"
-              disabled={!lookupCode.trim() || lookupMut.isPending}
-              style={{ background: "linear-gradient(180deg,var(--brand) 0%,var(--brand-strong) 100%)" }}
-              className="h-11 gap-2 rounded-[10px] px-5 font-black text-white hover:opacity-95"
-            >
-              {lookupMut.isPending ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} Check
-            </Button>
-            {lookedUp && (
-              <Button type="button" variant="outline" className="h-11 rounded-[10px] font-bold" onClick={() => { setLookedUp(null); setLookupCode(""); }}>
-                Clear
-              </Button>
-            )}
-          </div>
-
-          {lookedUp && (lookedUp.unit ? <LookupCard unit={lookedUp.unit} /> : (
-            <div className="mt-3 flex items-start gap-2.5 rounded-[12px] border border-[#e7edf7] bg-[#f7f9fd] px-4 py-3">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#eef2f8] text-ink-muted"><Smartphone size={17} /></span>
-              <div>
-                <p className="text-[13px] font-bold text-[var(--brand-ink)]">No record of <span className="font-mono">{lookedUp.code}</span></p>
-                <p className="mt-0.5 text-[12px] text-ink-muted">This shop never recorded this unit — it was not bought here, or it went out before you started tracking IMEIs.</p>
+          <Field>
+            <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Check a handset</Label>
+            <div className="flex flex-wrap gap-2">
+              <div className="relative min-w-[220px] flex-1">
+                <ScanLine size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
+                <Input
+                  className="h-11 pl-9 font-mono"
+                  placeholder="Scan or type an IMEI or serial"
+                  value={lookupCode}
+                  onChange={(e) => setLookupCode(e.target.value)}
+                  inputMode="text"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
               </div>
+              <Button
+                type="submit"
+                disabled={!lookupCode.trim() || lookupMut.isPending}
+                style={{ background: "linear-gradient(180deg,var(--brand) 0%,var(--brand-strong) 100%)" }}
+                className="h-11 gap-2 rounded-[10px] px-5 font-black text-white hover:opacity-95"
+              >
+                {lookupMut.isPending ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />} Check
+              </Button>
+              {lookedUp && (
+                <Button type="button" variant="outline" className="h-11 rounded-[10px] font-bold" onClick={() => { setLookedUp(null); setLookupCode(""); }}>
+                  Clear
+                </Button>
+              )}
             </div>
-          ))}
+
+            {lookedUp && (lookedUp.unit ? <LookupCard unit={lookedUp.unit} /> : (
+              <div className="mt-3 flex items-start gap-2.5 rounded-[12px] border border-[#e7edf7] bg-[#f7f9fd] px-4 py-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#eef2f8] text-ink-muted"><Smartphone size={17} /></span>
+                <div>
+                  <p className="text-[13px] font-bold text-[var(--brand-ink)]">No record of <span className="font-mono">{lookedUp.code}</span></p>
+                  <p className="mt-0.5 text-[12px] text-ink-muted">This shop never recorded this unit — it was not bought here, or it went out before you started tracking IMEIs.</p>
+                </div>
+              </div>
+            ))}
+          </Field>
         </form>
 
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -324,7 +326,7 @@ export default function ProductUnitsPage() {
             </div>
             <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-[280px]">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
-              <Input className="h-11 lg:mouse:h-9 pl-8" placeholder="IMEI, model, buyer, bill no." value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Input className="h-11 lg:mouse:h-9 pl-8" aria-label={t("billing.summary.shortcutSearch")} placeholder="IMEI, model, buyer, bill no." value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
           </div>
 

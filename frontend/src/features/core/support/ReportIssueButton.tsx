@@ -132,7 +132,7 @@ export function ReportIssueButton() {
           ) : (
             <>
               <DialogHeader>
-                <DialogTitle>Report a problem</DialogTitle>
+                <DialogTitle><span id="report-problem">Report a problem</span></DialogTitle>
                 <DialogDescription>
                   Tell us what went wrong in a few words. We'll attach the technical details automatically so
                   you don't have to.
@@ -142,6 +142,7 @@ export function ReportIssueButton() {
               <div className="space-y-3">
                 <Textarea
                   autoFocus
+                  aria-labelledby="report-problem"
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
                   placeholder="e.g. Bills are not syncing since this morning"

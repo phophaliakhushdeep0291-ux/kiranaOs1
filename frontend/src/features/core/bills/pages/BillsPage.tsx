@@ -846,7 +846,7 @@ function BillHistory() {
             <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_190px_150px_40px] xl:w-[760px]">
               <div className="relative min-w-0">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#7f8da5]" />
-                <Input className="h-10 rounded-[8px] border-[#dfe7f2] bg-white pl-9 text-[12px] font-medium shadow-none placeholder:text-ink-muted focus-visible:ring-0" placeholder={t("billing.bills.search")} value={search} onChange={(event) => setSearch(event.target.value)} />
+                <Input className="h-10 rounded-[8px] border-[#dfe7f2] bg-white pl-9 text-[12px] font-medium shadow-none placeholder:text-ink-muted focus-visible:ring-0" aria-label={t("billing.bills.search")} placeholder={t("billing.bills.search")} value={search} onChange={(event) => setSearch(event.target.value)} />
               </div>
               <Select value={modeFilter} onValueChange={(value) => setModeFilter(value as ModeFilter)}>
                 <SelectTrigger aria-label={t("customers.receipt.mode")} className="h-10 rounded-[8px] border-[#dfe7f2] bg-white text-[12px] font-bold text-[#24385f]"><SelectValue /></SelectTrigger>

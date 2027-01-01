@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
@@ -238,7 +238,7 @@ export default function FitmentPage() {
           <div className="mt-2.5 flex flex-wrap gap-2">
             <div className="relative min-w-[180px] flex-1">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
-              <Input className="h-11 lg:mouse:h-10 pl-8" placeholder="Narrow by part — e.g. filter, brake" value={partSearch} onChange={(e) => setPartSearch(e.target.value)} />
+              <Input className="h-11 lg:mouse:h-10 pl-8" aria-label={t("billing.summary.shortcutSearch")} placeholder="Narrow by part — e.g. filter, brake" value={partSearch} onChange={(e) => setPartSearch(e.target.value)} />
             </div>
             <Button
               type="submit"
@@ -606,7 +606,7 @@ function AddPartNumberDialog({ open, saving, canSave, onClose, onSubmit }: {
               <Button type="button" variant="ghost" className="h-11" onClick={() => { setProductId(""); setProductSearch(""); }}>{t("shopType.fitment.number.change")}</Button>
             </div>
           ) : (
-            <div className="relative">
+            <Field className="relative">
               <Label>{t("shopType.fitment.number.choosePart")}</Label>
               <Input className="mt-1.5 h-11" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} placeholder={t("shopType.fitment.number.partSearch")} />
               {productSearch.trim() && (
@@ -616,7 +616,7 @@ function AddPartNumberDialog({ open, saving, canSave, onClose, onSubmit }: {
                   )) : <p className="px-3 py-4 text-[12px] text-ink-muted">{t("shopType.fitment.number.noParts")}</p>}
                 </div>
               )}
-            </div>
+            </Field>
           )}
           <Fld label={t("shopType.fitment.number.label")}>
             <Input className="h-11" value={partNumber} onChange={(e) => setPartNumber(e.target.value)} placeholder={t("shopType.fitment.number.placeholder")} />
@@ -718,7 +718,7 @@ function AddFitmentDialog({ open, saving, canSave, knownMakes, onClose, onSubmit
               <button type="button" className="text-[11.5px] font-bold text-[var(--brand)] hover:underline" onClick={() => { setProductId(""); setProductSearch(""); }}>Change</button>
             </div>
           ) : (
-            <div className="relative">
+            <Field className="relative">
               <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Which part *</Label>
               <Search size={14} className="pointer-events-none absolute left-3 top-[34px] text-ink-icon" />
               <Input className="h-11 lg:mouse:h-10 pl-8" placeholder="Search by name or part number" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} />
@@ -743,7 +743,7 @@ function AddFitmentDialog({ open, saving, canSave, knownMakes, onClose, onSubmit
                   )}
                 </div>
               )}
-            </div>
+            </Field>
           )}
 
           <div className="grid grid-cols-2 gap-3">

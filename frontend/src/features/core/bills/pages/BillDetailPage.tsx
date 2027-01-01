@@ -25,7 +25,7 @@ import { billRecordToShareInput, resolveBillCustomerMobile, shareBillOnWhatsapp 
 import { LoadingSkeleton } from "@/components/shared";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { apiRequest } from "@/lib/api/http";
 import { ACTIVITY_EVENTS, trackEvent } from "@/lib/activity";
 import { getPrinterConfigSync } from "@/features/core/settings/printer-config";
@@ -525,11 +525,11 @@ export default function BillDetailPage() {
       <Dialog open={emailOpen} onOpenChange={(open) => { if (!emailSending) setEmailOpen(open); }}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>{t("billing.bills.emailReceipt")}</DialogTitle><DialogDescription>{t("billing.detail.emailHelp", { billNo: billNo(bill) })}</DialogDescription></DialogHeader>
-          <div className="space-y-2 py-3">
-            <Label htmlFor="receipt-email">{t("billing.bills.customerEmail")}</Label>
-            <Input id="receipt-email" type="email" inputMode="email" autoComplete="email" value={receiptEmail} onChange={(event) => { setReceiptEmail(event.target.value); setEmailError(""); }} placeholder="customer@example.com" aria-invalid={Boolean(emailError) || undefined} aria-describedby={emailError ? "receipt-email-error" : undefined} />
+          <Field className="space-y-2 py-3">
+            <Label>{t("billing.bills.customerEmail")}</Label>
+            <Input type="email" inputMode="email" autoComplete="email" value={receiptEmail} onChange={(event) => { setReceiptEmail(event.target.value); setEmailError(""); }} placeholder="customer@example.com" aria-invalid={Boolean(emailError) || undefined} aria-describedby={emailError ? "receipt-email-error" : undefined} />
             {emailError && <p id="receipt-email-error" role="alert" className="text-xs font-semibold text-destructive">{emailError}</p>}
-          </div>
+          </Field>
           <DialogFooter><Button className="h-11" variant="outline" disabled={emailSending} onClick={() => setEmailOpen(false)}>{t("billing.bills.cancel")}</Button><Button className="h-11" disabled={emailSending || !receiptEmail.trim()} onClick={() => void sendEmailReceipt()}>{emailSending ? t("billing.bills.sending") : t("billing.bills.sendReceipt")}</Button></DialogFooter>
         </DialogContent>
       </Dialog>

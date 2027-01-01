@@ -624,6 +624,7 @@ export function BillingSummary({
                 )}
                 {editingDiscount && (
                   <input
+                    aria-label={t("billing.summary.discount")}
                     data-testid="input-discount"
                     type="number"
                     min={0}
@@ -647,7 +648,7 @@ export function BillingSummary({
 
             {/* Why the discount — feeds the discounts report. Only shown once a discount exists. */}
             {safeDiscount > 0 && (
-              <div className="flex h-[29px] items-center justify-between gap-2 text-[12px]">
+              <label className="flex h-[29px] items-center justify-between gap-2 text-[12px]">
                 <span className="shrink-0 font-semibold text-ink-warm">{t("billing.summary.discountReason")}</span>
                 <input
                   data-testid="input-discount-reason"
@@ -658,7 +659,7 @@ export function BillingSummary({
                   placeholder={t("billing.summary.discountReasonPlaceholder")}
                   className="w-full max-w-[200px] rounded-[7px] border border-transparent bg-[#FAF7F0] px-2 py-1 text-right text-[11px] font-semibold text-[#585E76] placeholder:text-ink-muted focus:border-[#dbe8ff] focus:bg-white focus:outline-none"
                 />
-              </div>
+              </label>
             )}
 
             {/* Round off — the nearest-rupee adjustment folded into the grand total. */}
@@ -696,7 +697,7 @@ export function BillingSummary({
           {couponExpanded && (
             <div className="rounded-[9px] border border-[#dbe8ff] bg-[#f8fbff] p-2.5">
               <div className="flex items-center gap-2">
-                <input autoFocus value={couponCode} onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); onCouponApplied?.(null, 0, ""); setCouponMsg(null); }} onKeyDown={(e) => e.key === "Enter" && void handleApplyCoupon()} placeholder={t("billing.summary.couponPlaceholder")} className="h-11 flex-1 rounded-[7px] border border-[#dbe8ff] bg-white px-3 text-[11px] font-semibold uppercase placeholder:font-medium placeholder:normal-case focus:outline-none focus:ring-2 focus:ring-[var(--brand)]" />
+                <input autoFocus value={couponCode} onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); onCouponApplied?.(null, 0, ""); setCouponMsg(null); }} onKeyDown={(e) => e.key === "Enter" && void handleApplyCoupon()} aria-label={t("billing.summary.couponPlaceholder")} placeholder={t("billing.summary.couponPlaceholder")} className="h-11 flex-1 rounded-[7px] border border-[#dbe8ff] bg-white px-3 text-[11px] font-semibold uppercase placeholder:font-medium placeholder:normal-case focus:outline-none focus:ring-2 focus:ring-[var(--brand)]" />
                 <button onClick={() => void handleApplyCoupon()} disabled={couponBusy || !couponCode.trim() || subtotal <= 0} className="inline-flex h-11 items-center gap-1 rounded-[7px] bg-[var(--brand)] px-3 text-[11px] font-semibold text-white hover:bg-[#0054e8] disabled:opacity-50">{couponBusy ? <Loader2 size={11} className="animate-spin" /> : <Tag size={11} />} Apply</button>
               </div>
               {couponMsg && <p className={`pt-1.5 text-[10px] font-semibold ${couponMsg.ok ? "text-[var(--success-ink)]" : "text-danger-ink"}`}>{couponMsg.text}</p>}
@@ -718,7 +719,7 @@ export function BillingSummary({
                       : loyaltyBalance < loyaltyMinimumPoints ? <p className="text-[11px] font-semibold text-slate-600">{t("billing.summary.loyaltyBelowMinimum", { tier: loyaltyTier ? t("billing.summary.loyaltyTierPrefix", { tier: loyaltyTier }) : "", points: loyaltyBalance.toLocaleString("en-IN"), minimum: loyaltyMinimumPoints.toLocaleString("en-IN") })}</p>
                         : <>
                             <div className="flex items-center gap-2">
-                              <Input type="number" min={loyaltyMinimumPoints} max={loyaltyMaxPoints} {...loyaltyProps} placeholder={t("billing.summary.loyaltyMinPlaceholder", { minimum: loyaltyMinimumPoints })} className="h-11 bg-white text-xs" />
+                              <Input type="number" min={loyaltyMinimumPoints} max={loyaltyMaxPoints} {...loyaltyProps} aria-label={t("billing.summary.useLoyalty")} placeholder={t("billing.summary.loyaltyMinPlaceholder", { minimum: loyaltyMinimumPoints })} className="h-11 bg-white text-xs" />
                               <Button type="button" variant="outline" className="h-11 shrink-0 border-violet-200 text-[11px] font-black text-violet-700" disabled={loyaltyMaxPoints < loyaltyMinimumPoints} onClick={() => setLoyaltyPoints(loyaltyMaxPoints)}>{t("billing.summary.loyaltyUseMax")}</Button>
                               {loyaltyPoints > 0 ? <Button type="button" variant="ghost" className="h-11 px-2 text-[11px] font-bold text-slate-500" onClick={() => setLoyaltyPoints(0)}>{t("billing.summary.loyaltyClear")}</Button> : null}
                             </div>

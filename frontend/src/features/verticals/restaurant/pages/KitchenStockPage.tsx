@@ -6,7 +6,7 @@ import {
 import { useAppLanguage } from "@/features/core/settings/i18n";
 import { Button } from "@/components/ui/button";
 import { Input, useNumericDraft, useQuantityDraft } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -391,14 +391,14 @@ function RecipeEditor({
                     </button>
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-2">
-                    <div className="space-y-1">
+                    <Field className="space-y-1">
                       <Label className="text-[11px]">{t("restaurant.kitchenStock.perPortion", { unit: unit || "unit" })}</Label>
                       <AmountInput value={row.qtyBase ?? 0} onChange={(qtyBase) => patchRow(row.key, { qtyBase })} />
-                    </div>
-                    <div className="space-y-1">
+                    </Field>
+                    <Field className="space-y-1">
                       <Label className="text-[11px]">{t("restaurant.kitchenStock.wastage")}</Label>
                       <WastageInput value={row.wastagePct ?? 0} onChange={(wastagePct) => patchRow(row.key, { wastagePct })} />
-                    </div>
+                    </Field>
                   </div>
                   <label className="mt-2 flex items-center gap-2 text-[12px] text-[#52627e]">
                     <Switch
@@ -412,7 +412,7 @@ function RecipeEditor({
               );
             })}
 
-            <div className="space-y-1.5">
+            <Field className="space-y-1.5">
               <Label>{t("restaurant.kitchenStock.addIngredient")}</Label>
               <Input value={search} placeholder={t("restaurant.kitchenStock.ingredientPlaceholder")} onChange={(event) => setSearch(event.target.value)} />
               {candidates.length > 0 ? (
@@ -433,7 +433,7 @@ function RecipeEditor({
                   ))}
                 </div>
               ) : null}
-            </div>
+            </Field>
 
             {cost > 0 ? (
               <p className="text-[12px] text-ink-muted">

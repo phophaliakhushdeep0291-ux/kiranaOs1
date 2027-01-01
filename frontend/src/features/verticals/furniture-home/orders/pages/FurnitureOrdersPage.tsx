@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { usePanelResize } from "@/hooks/use-panel-resize";
@@ -67,6 +67,7 @@ const FILTERS: Array<{ key: string; label: string }> = [
 ];
 
 export default function FurnitureOrdersPage() {
+  const { t } = useAppLanguage();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { isOnline } = useOfflineStatus();
@@ -252,7 +253,7 @@ export default function FurnitureOrdersPage() {
             </div>
             <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-[280px]">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
-              <Input className="h-11 lg:mouse:h-9 pl-8" placeholder="Customer, order no., item" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Input className="h-11 lg:mouse:h-9 pl-8" aria-label={t("billing.summary.shortcutSearch")} placeholder="Customer, order no., item" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
           </div>
 
@@ -516,10 +517,10 @@ function PaymentDialog({ order, saving, onClose, onConfirm }: {
               <p className="mt-0.5">{inr(order.grandTotal)} total · {inr(order.paidTotal)} paid · <span className="font-bold">{inr(order.balanceDue)} due</span></p>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label htmlFor="furniture-payment-amount" className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("furniture.payment.amount")}</Label>
-                <Input id="furniture-payment-amount" className="h-11" type="number" max={order.balanceDue} min="0.01" step="0.01" placeholder={String(order.balanceDue)} value={amount} onChange={(e) => setAmount(e.target.value)} />
-              </div>
+              <Field>
+                <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("furniture.payment.amount")}</Label>
+                <Input className="h-11" type="number" max={order.balanceDue} min="0.01" step="0.01" placeholder={String(order.balanceDue)} value={amount} onChange={(e) => setAmount(e.target.value)} />
+              </Field>
               <div>
                 <Label htmlFor="furniture-payment-mode" className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{t("furniture.payment.mode")}</Label>
                 <select id="furniture-payment-mode"

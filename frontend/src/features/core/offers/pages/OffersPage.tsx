@@ -5,7 +5,7 @@ import { formResolver } from "@/lib/form-resolver";
 import { z } from "@/lib/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { OwnerPinModal } from "@/components/security/OwnerPinModal";
 import { useToast } from "@/hooks/use-toast";
@@ -279,8 +279,8 @@ function CouponTester() {
       <div className="mb-3 flex items-center gap-2"><span className="grid h-7 w-7 place-items-center rounded-[8px] bg-[var(--brand-soft)] text-[var(--brand)]"><Ticket size={15} /></span><h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">Coupon tester</h3></div>
       <p className="mb-3 text-[11px] text-ink-muted">Check what discount applies for a bill — exactly what billing will compute.</p>
       <div className="space-y-2.5">
-        <div><Label htmlFor="offer-check-subtotal" className="mb-1 block text-[11px] font-semibold text-[#45577a]">Bill subtotal (₹)</Label><Input id="offer-check-subtotal" className="h-9" type="number" value={subtotal} onChange={(e) => setSubtotal(e.target.value)} /></div>
-        <div><Label htmlFor="offer-check-code" className="mb-1 block text-[11px] font-semibold text-[#45577a]">Coupon code (optional)</Label><Input id="offer-check-code" className="h-9 uppercase" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Leave blank for auto-offers" /></div>
+        <Field><Label className="mb-1 block text-[11px] font-semibold text-[#45577a]">Bill subtotal (₹)</Label><Input className="h-9" type="number" value={subtotal} onChange={(e) => setSubtotal(e.target.value)} /></Field>
+        <Field><Label className="mb-1 block text-[11px] font-semibold text-[#45577a]">Coupon code (optional)</Label><Input className="h-9 uppercase" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Leave blank for auto-offers" /></Field>
         <Button className="h-9 w-full rounded-[9px] font-bold" variant="outline" onClick={() => mut.mutate()} disabled={mut.isPending}>{mut.isPending ? <Loader2 size={14} className="animate-spin" /> : "Check offer"}</Button>
       </div>
       {result && (
@@ -363,7 +363,7 @@ function OfferPanel({ open, editing, saving, width, onResizeStart, onClose, onSu
         <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4">
           {/* Offer type cards */}
           <div>
-            <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Offer Type</Label>
+            <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">Offer Type</span>
             <div className="grid grid-cols-2 gap-2">
               {TYPE_CARDS.map((t) => {
                 const selected = type === t.key;

@@ -876,6 +876,7 @@ function ServerUrlEditor({ currentUrl, onSaved }: { currentUrl: string; onSaved:
             className="flex-1 rounded-lg border bg-background px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring"
             value={value}
             onChange={(e) => setValue(e.target.value)}
+            aria-label={t("sync.settings.serverUrl")}
             placeholder="https://your-backend.example.com/api"
             onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setEditing(false); }}
             autoFocus

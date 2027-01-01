@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Field, Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { AlertTriangle, BarChart3, Boxes, CheckCircle2, Download, Pencil, Receipt, ShieldCheck, Truck } from "lucide-react";
 import { SettingsShell } from "@/features/core/settings/SettingsShell";
@@ -449,15 +449,15 @@ export default function TaxesSettingsPage() {
             </div>
           ) : <>
             <div className="px-5 pb-4">
-              <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3">
-                <Label htmlFor="gst-registration-scope" className="text-xs font-black text-[#17345f]">{t("settings.tax.sellerForExport")}</Label>
+              <Field className="rounded-xl border border-blue-100 bg-blue-50/60 p-3">
+                <Label className="text-xs font-black text-[#17345f]">{t("settings.tax.sellerForExport")}</Label>
                 <Select value={selectedSellerGstin} onValueChange={setSelectedSellerGstin}>
-                  <SelectTrigger id="gst-registration-scope" className="mt-2 h-10 bg-white"><SelectValue placeholder={t("settings.tax.chooseSellerPlaceholder")} /></SelectTrigger>
+                  <SelectTrigger className="mt-2 h-10 bg-white"><SelectValue placeholder={t("settings.tax.chooseSellerPlaceholder")} /></SelectTrigger>
                   <SelectContent>{uniqueRegistrations.map((registration) => <SelectItem key={registration.gstin} value={registration.gstin || ""}>{t("settings.tax.registrationLine", { gstin: registration.gstin ?? "", name: registration.name, state: registration.stateCode ?? "" })}</SelectItem>)}</SelectContent>
                 </Select>
                 <p className="mt-2 text-[11px] leading-4 text-ink-muted">{t("settings.tax.sellerHelp")}</p>
                 {!readinessQ.isLoading && uniqueRegistrations.length === 0 && <p className="mt-2 text-[11px] font-bold text-rose-700">{t("settings.tax.noValidSeller")}</p>}
-              </div>
+              </Field>
               <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -586,19 +586,19 @@ export default function TaxesSettingsPage() {
               <DialogDescription>{t("settings.tax.categoryUpdateHelp")}</DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-5">
-              <div className="space-y-2">
-                <Label htmlFor="hsn-code">{t("settings.tax.hsnCodeLower")}</Label>
-                <Input ref={hsnInputRef} id="hsn-code" value={draftHsn} onChange={(event) => { setDraftHsn(event.target.value.replace(/\D/g, "").slice(0, 8)); setEditorError(""); }} inputMode="numeric" autoComplete="off" aria-describedby={hsnHasError ? "hsn-editor-error" : "hsn-code-help"} aria-invalid={hsnHasError || undefined} autoFocus />
+              <Field className="space-y-2">
+                <Label>{t("settings.tax.hsnCodeLower")}</Label>
+                <Input ref={hsnInputRef} value={draftHsn} onChange={(event) => { setDraftHsn(event.target.value.replace(/\D/g, "").slice(0, 8)); setEditorError(""); }} inputMode="numeric" autoComplete="off" aria-describedby={hsnHasError ? "hsn-editor-error" : "hsn-code-help"} aria-invalid={hsnHasError || undefined} autoFocus />
                 <p id="hsn-code-help" className="text-xs text-muted-foreground">{t("settings.tax.hsnHelp")}</p>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="gst-rate">{t("settings.tax.gstRateLower")}</Label>
+              </Field>
+              <Field className="space-y-2">
+                <Label>{t("settings.tax.gstRateLower")}</Label>
                 <div className="relative">
-                  <Input ref={rateInputRef} id="gst-rate" value={draftRate} onChange={(event) => { setDraftRate(event.target.value.replace(/[^\d.]/g, "").slice(0, 6)); setEditorError(""); }} inputMode="decimal" autoComplete="off" className="pr-10" aria-describedby={rateHasError ? "hsn-editor-error" : "gst-rate-help"} aria-invalid={rateHasError || undefined} />
+                  <Input ref={rateInputRef} value={draftRate} onChange={(event) => { setDraftRate(event.target.value.replace(/[^\d.]/g, "").slice(0, 6)); setEditorError(""); }} inputMode="decimal" autoComplete="off" className="pr-10" aria-describedby={rateHasError ? "hsn-editor-error" : "gst-rate-help"} aria-invalid={rateHasError || undefined} />
                   <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm font-bold text-muted-foreground" aria-hidden="true">%</span>
                 </div>
                 <p id="gst-rate-help" className="text-xs text-muted-foreground">{t("settings.tax.rateRangeHelp")}</p>
-              </div>
+              </Field>
               {editorError && <p id="hsn-editor-error" role="alert" aria-live="polite" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm font-medium text-destructive">{editorError}</p>}
             </div>
             <DialogFooter>

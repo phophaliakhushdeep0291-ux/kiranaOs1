@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { BookOpen, GripVertical, Loader2, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, useQuantityDraft } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { usePanelResize, PanelResizeHandle } from "@/hooks/use-panel-resize";
 import { cn } from "@/lib/utils";
 import { useListProducts } from "@/features/core/products/queries";
 import type { BookList, BookListInput, BookListOptions } from "@/types/api";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 interface DraftLine {
   productId: string | null;
@@ -29,6 +29,7 @@ export function BookListPanel({ open, editing, saving, options, onClose, onSubmi
   onClose: () => void;
   onSubmit: (data: BookListInput) => void;
 }) {
+  const { t } = useAppLanguage();
   const [schoolName, setSchoolName] = useState("");
   const [className, setClassName] = useState("");
   const [academicYear, setAcademicYear] = useState("");
@@ -210,7 +211,7 @@ export function BookListPanel({ open, editing, saving, options, onClose, onSubmi
 
             <div className="relative">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
-              <Input className="h-11 pl-8 lg:mouse:h-10" placeholder="Search your stock to add a line…" value={pick} onChange={(e) => setPick(e.target.value)} />
+              <Input className="h-11 pl-8 lg:mouse:h-10" aria-label={t("billing.summary.shortcutSearch")} placeholder="Search your stock to add a line…" value={pick} onChange={(e) => setPick(e.target.value)} />
               {pick.trim() && (
                 <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-[220px] overflow-y-auto rounded-[10px] border border-[#e2e8f0] bg-white shadow-[0_12px_30px_rgba(15,35,80,0.10)]">
                   {matches.length === 0 ? (
@@ -325,11 +326,11 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 
 function Fld({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div>
-      <Label className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</Label>
+    <label className="block">
+      <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</span>
       {children}
-      {hint && <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>}
-    </div>
+      {hint && <span className="mt-1 block text-[11px] text-ink-muted">{hint}</span>}
+    </label>
   );
 }
 

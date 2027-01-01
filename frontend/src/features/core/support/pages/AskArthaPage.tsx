@@ -21,6 +21,7 @@ import {
   type AssistantAnswer,
 } from "@/lib/diagnostics";
 import { ACTIVITY_EVENTS, trackEvent } from "@/lib/activity";
+import { useAppLanguage } from "@/features/core/settings/i18n";
 
 /**
  * AskArthaPage — the dedicated home for the AI assistant (Diagnostics §5, §8, §9).
@@ -106,6 +107,7 @@ function GroundingBadge({ answer }: { answer: AssistantAnswer }) {
 }
 
 export default function AskArthaPage() {
+  const { t } = useAppLanguage();
   const { user } = useAuth();
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -308,7 +310,8 @@ export default function AskArthaPage() {
               ask(question);
             }
           }}
-          placeholder="Ask anything about your shop…"
+          aria-label={t("assistant.inputPlaceholder")}
+          placeholder={t("assistant.inputPlaceholder")}
           rows={2}
           maxLength={2000}
           className="min-h-[52px] resize-none"
