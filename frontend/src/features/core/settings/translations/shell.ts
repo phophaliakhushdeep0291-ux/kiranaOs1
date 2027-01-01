@@ -525,6 +525,7 @@ export const shellEn = {
   "auth.passwordMin": "Use at least {min} characters",
   "auth.passwordHint": "Three or four unrelated words work well.",
   "auth.passwordTooCommon": "Too easy to guess. Do not use common words, your phone number or your shop's name.",
+  "auth.signInPaused": "Too many wrong passwords. Try again in {minutes} min, or reset it by email and sign in with that email.",
   "auth.confirmPasswordRequired": "Confirm your password",
   "auth.passwordMismatch": "Passwords do not match",
   "auth.showPassword": "Show password",

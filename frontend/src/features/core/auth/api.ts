@@ -13,10 +13,13 @@ import type { Translate } from "@/features/core/settings/i18n";
  */
 export const MIN_NEW_PASSWORD_LENGTH = 12;
 
-/** The server's refusal of an easily guessed password, in the shopkeeper's language. Null for anything else. */
+/** The server's two password refusals, in the shopkeeper's language. Null for anything else. */
 export function passwordProblem(error: unknown, t: Translate): string | null {
-  const data = (error as { data?: { code?: unknown } } | null)?.data;
+  const data = (error as { data?: { code?: unknown; retryAfterSeconds?: unknown } } | null)?.data;
   if (data?.code === "PASSWORD_TOO_COMMON") return t("auth.passwordTooCommon");
+  if (data?.code === "SIGN_IN_PAUSED") {
+    return t("auth.signInPaused", { minutes: Math.max(1, Math.ceil(Number(data.retryAfterSeconds) / 60) || 15) });
+  }
   return null;
 }
 

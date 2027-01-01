@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ownerPinSchema, type OwnerPinData } from "../owner-pin-form";
 import { Link } from "wouter";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { setOwnerPin } from "@/features/core/auth/api";
+import { passwordProblem, setOwnerPin } from "@/features/core/auth/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -484,7 +484,7 @@ function ChangePinDialog({ open, onOpenChange, onChanged }: { open: boolean; onO
       onChanged();
       onOpenChange(false);
     },
-    onError: (error: unknown) => form.setError("root", { message: error instanceof Error ? error.message : t("settings.security.error") }),
+    onError: (error: unknown) => form.setError("root", { message: passwordProblem(error, t) ?? (error instanceof Error ? error.message : t("settings.security.error")) }),
   });
   useEffect(() => { if (!open) { form.reset(); setShow(false); } }, [open, form]);
   const close = (nextOpen: boolean) => { if (!changePin.isPending) onOpenChange(nextOpen); };

@@ -8,7 +8,7 @@ import { hindiTranslations } from "@/features/core/settings/translations/hindi";
 
 const en: Translate = (key, vars) => interpolate(englishTranslations[key], vars);
 const hi: Translate = (key, vars) => interpolate(hindiTranslations[key], vars);
-const refusal = (code: string) => Object.assign(new Error("server text"), { data: { code } });
+const refusal = (code: string, extra = {}) => Object.assign(new Error("server text"), { data: { code, ...extra } });
 
 describe("rules for new passwords", () => {
   it("asks for the same length as the server", () => {
@@ -33,9 +33,13 @@ describe("rules for new passwords", () => {
     }
   });
 
-  it("explains the server's refusal in the shopkeeper's language", () => {
+  it("explains the server's refusals in the shopkeeper's language", () => {
     expect(passwordProblem(refusal("PASSWORD_TOO_COMMON"), en)).toMatch(/Too easy to guess/);
     expect(passwordProblem(refusal("PASSWORD_TOO_COMMON"), hi)).toMatch(/अंदाज़ा/);
+    expect(passwordProblem(refusal("SIGN_IN_PAUSED", { retryAfterSeconds: 601 }), en)).toMatch(/in 11 min/);
+    expect(passwordProblem(refusal("SIGN_IN_PAUSED", { retryAfterSeconds: 5 }), hi)).toMatch(/1 मिनट/);
+    // An older or unusual reply must not show "NaN".
+    expect(passwordProblem(refusal("SIGN_IN_PAUSED"), en)).toMatch(/in 15 min/);
   });
 
   it("leaves every other error to the screen", () => {

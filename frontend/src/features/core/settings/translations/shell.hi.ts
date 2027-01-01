@@ -497,6 +497,7 @@ export const shellHi: Record<keyof typeof shellEn, string> = {
   "auth.passwordMin": "कम से कम {min} अक्षर लिखें",
   "auth.passwordHint": "तीन-चार अलग-अलग शब्द अच्छे रहते हैं।",
   "auth.passwordTooCommon": "इसका अंदाज़ा आसानी से लग सकता है। आम शब्द, फ़ोन नंबर या दुकान का नाम न रखें।",
+  "auth.signInPaused": "कई बार गलत पासवर्ड डाला गया। {minutes} मिनट बाद फिर कोशिश करें, या ईमेल से नया पासवर्ड बनाकर उसी ईमेल से साइन इन करें।",
   "auth.confirmPasswordRequired": "अपना पासवर्ड दोबारा लिखें",
   "auth.passwordMismatch": "दोनों पासवर्ड मेल नहीं खाते",
   "auth.showPassword": "पासवर्ड दिखाएँ",

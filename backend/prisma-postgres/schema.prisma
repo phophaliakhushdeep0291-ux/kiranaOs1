@@ -504,6 +504,16 @@ model AuthToken {
   @@index([expiresAt])
 }
 
+/// Wrong-password counts, one row per account or per known device while its window
+/// is open. `id` is a keyed hash: no phone number or email is stored here.
+model SignInThrottle {
+  id           String   @id
+  failures     Int
+  windowEndsAt DateTime
+
+  @@index([windowEndsAt])
+}
+
 // ─────────────────────────────────────────────
 // SESSION — refresh token sessions for logout/revocation
 // ─────────────────────────────────────────────

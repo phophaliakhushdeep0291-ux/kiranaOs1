@@ -14,6 +14,7 @@ import { completeDeviceReplacement, createDeviceBoundLoginSession, withDeviceLif
 import { sendPasswordResetEmail, sendVerificationEmail } from "../../lib/authEmail.js";
 import { verifyGoogleIdToken } from "./google.service.js";
 import { assertNewPasswordAllowed } from "./password-policy.js";
+import { clearEmailPause, confirmCurrentPassword, usersAcceptingPassword } from "./sign-in-throttle.js";
 import { assertBusinessTypeOffered, settingsForBusinessType } from "../shops/businessProfiles.js";
 
 const REFRESH_TOKEN_BYTES = 48;
@@ -208,13 +209,7 @@ export async function login({ mobile, email, identifier, password, shopId }, req
     orderBy: { createdAt: "asc" },
   });
 
-  if (users.length === 0) throw new AppError("Invalid credentials", 401);
-
-  const passwordMatches = await Promise.all(
-    users.map((user) => bcrypt.compare(password, user.passwordHash))
-  );
-  const matchingUsers = users.filter((_, index) => passwordMatches[index]);
-
+  const matchingUsers = await usersAcceptingPassword({ loginId, users, password, deviceId: reqMeta.deviceId });
   if (matchingUsers.length === 0) throw new AppError("Invalid credentials", 401);
 
   if (!shopId && matchingUsers.length > 1) {
@@ -366,7 +361,7 @@ export async function requestPasswordReset(input) {
 
 export async function resetPassword({ token, newPassword }, reqMeta = {}) {
   const passwordHash = await bcrypt.hash(newPassword, 10);
-  await serializableTransaction(async (tx) => {
+  const email = await serializableTransaction(async (tx) => {
     const authToken = await consumeAuthToken(token, "password_reset", tx);
     // Inside the transaction, so a refused password leaves the emailed link usable.
     await assertPasswordSuits(await tx.user.findUnique({ where: { id: authToken.userId } }), newPassword, tx);
@@ -385,7 +380,9 @@ export async function resetPassword({ token, newPassword }, reqMeta = {}) {
       metadata: { sessionsRevoked: revoked.count, authTokenId: authToken.id },
       req: auditReqShim(reqMeta),
     });
+    return authToken.sentToEmail;
   });
+  await clearEmailPause(email);
   return { success: true, sessionsRevoked: true };
 }
 
@@ -597,7 +594,7 @@ export async function setPin(userId, shopId, pin, reqMeta = {}, currentPassword)
   const user = await db.user.findFirst({ where: { id: userId, shopId, disabledAt: null } });
   if (!user) throw new AppError("User not found", 404);
   if (user.role !== "owner") throw new AppError("Only owner can set a PIN", 403);
-  if (typeof currentPassword !== "string" || !currentPassword || !await bcrypt.compare(currentPassword, user.passwordHash)) {
+  if (!await confirmCurrentPassword(user, currentPassword)) {
     throw new AppError("Current login password is incorrect", 403, "OWNER_REAUTH_FAILED");
   }
 
@@ -903,8 +900,7 @@ export async function changePassword(userId, shopId, { currentPassword, newPassw
   const user = await db.user.findFirst({ where: { id: userId, shopId, disabledAt: null } });
   if (!user) throw new AppError("User not found", 404);
 
-  const ok = await bcrypt.compare(currentPassword, user.passwordHash);
-  if (!ok) throw new AppError("Current password is incorrect", 401);
+  if (!await confirmCurrentPassword(user, currentPassword)) throw new AppError("Current password is incorrect", 401);
   await assertPasswordSuits(user, newPassword);
 
   const passwordHash = await bcrypt.hash(newPassword, 10);
