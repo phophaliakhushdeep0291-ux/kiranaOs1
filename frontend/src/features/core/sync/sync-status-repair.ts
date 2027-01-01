@@ -790,7 +790,7 @@ export async function repairStaleSyncedBillOutboxFailures(): Promise<number> {
     await offlineDB.getAll<PendingSyncEvent>("sync_outbox").catch(() => []),
   ).filter(
     (event) =>
-      !isSyncedOutbox(event) &&
+      !isSyncedOutbox(event) && !isConflictOutbox(event) && !event.awaits_person &&
       eventTargetsBill(event) &&
       String(event.operation_type || event.type || "").toUpperCase() === "CREATE_BILL",
   );
@@ -799,7 +799,13 @@ export async function repairStaleSyncedBillOutboxFailures(): Promise<number> {
   const now = nowIso();
   let repaired = 0;
   await dexieDB.transaction("rw", [dexieDB.sync_outbox, dexieDB.bills, dexieDB.id_mappings], async () => {
-    for (const event of rows) {
+    for (const candidate of rows) {
+      // A push may have returned a refusal since the scan. A server ID on an
+      // older bill cannot override a conflict or resurrect a removed operation.
+      const event = await dexieDB.sync_outbox.get(candidate.clientEventId);
+      if (!event || !rowMatchesCurrentScope(event) || operationKind(event) !== "CREATE_BILL"
+        || event.op_id !== candidate.op_id || event.entity_id !== candidate.entity_id
+        || isSyncedOutbox(event) || isConflictOutbox(event) || event.awaits_person) continue;
       const bill = await findBillForEvent(event);
       if (!bill) continue;
       if (!(await hasBillServerProof(event, bill))) continue;
