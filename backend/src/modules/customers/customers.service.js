@@ -332,6 +332,13 @@ export async function getKhata(shopId, customerId) {
   return { customer, ledger };
 }
 
+export function differentCollectionError() {
+  return new AppError(
+    "This payment reference was already used. Check the customer, amount and payment method before trying again.",
+    409, "IDEMPOTENCY_KEY_REUSED",
+  );
+}
+
 /**
  * Record a manual udhar payment (cash/UPI coming in from customer).
  * This does NOT touch a bill — it's a direct khata payment.
@@ -349,6 +356,18 @@ export async function recordUdharPayment(shopId, customerId, input, actor = {}) 
   const operationalLocation = await resolveOperationalLocation(shopId, input.locationId ?? actor.locationId ?? null);
   const startedAt = Date.now();
 
+  // The unique key belongs to the shop, not just the customer. Compare
+  // the same posting facts on a normal retry and on recovery from a race.
+  async function replay(client, row) {
+    if (row.type !== "payment" || row.customerId !== customerId
+        || row.mode !== mode || toPaise(row.amount) !== toPaise(paymentAmount)
+        || (row.locationId && row.locationId !== operationalLocation.id)
+        || (row.clientLedgerId && identity.clientLedgerId && row.clientLedgerId !== identity.clientLedgerId
+          && row.id !== identity.clientLedgerId)) throw differentCollectionError();
+    const current = await calculateCustomerUdharBalance(client, shopId, customerId);
+    return { customerId, ledgerEntryId: row.id, newBalance: current.balance, amountPaid: row.amount, idempotentReplay: true };
+  }
+
   try {
     const outcome = await db.$transaction(async (tx) => {
       const location = await resolveOperationalLocation(shopId, operationalLocation.id, tx);
@@ -358,17 +377,7 @@ export async function recordUdharPayment(shopId, customerId, input, actor = {}) 
       await lockCustomerUdharBalance(tx, shopId, customerId);
       await ensureLegacyUdharOpeningLedger(tx, shopId, customerId);
       const existingLedger = await findExistingUdharPaymentByIdentity(tx, shopId, customerId, identity);
-      if (existingLedger) {
-        const currentBalance = await calculateCustomerUdharBalance(tx, shopId, customerId);
-        return {
-          customerId,
-          ledgerEntryId: existingLedger.id,
-          newBalance: currentBalance.balance,
-          amountPaid: existingLedger.amount,
-          idempotentReplay: true,
-          integrationDeliveries: [],
-        };
-      }
+      if (existingLedger) return { ...await replay(tx, existingLedger), integrationDeliveries: [] };
 
     const currentBalance = await calculateCustomerUdharBalance(tx, shopId, customerId);
     if (toPaise(currentBalance.balance) < toPaise(paymentAmount)) {
@@ -456,16 +465,7 @@ export async function recordUdharPayment(shopId, customerId, input, actor = {}) 
   } catch (error) {
     if (isUniqueConstraintError(error) && hasLedgerIdentity(identity)) {
       const existingLedger = await findExistingUdharPaymentByIdentity(db, shopId, customerId, identity);
-      if (existingLedger) {
-        const currentBalance = await calculateCustomerUdharBalance(db, shopId, customerId);
-        return {
-          customerId,
-          ledgerEntryId: existingLedger.id,
-          newBalance: currentBalance.balance,
-          amountPaid: existingLedger.amount,
-          idempotentReplay: true,
-        };
-      }
+      if (existingLedger) return replay(db, existingLedger);
     }
     throw error;
   }
@@ -477,7 +477,7 @@ export async function recordUdharPayment(shopId, customerId, input, actor = {}) 
  * This preserves financial history by creating an opposite debit ledger entry
  * and marking the original payment as reversed instead of deleting it.
  */
-export async function reverseUdharPayment(shopId, customerId, ledgerEntryId, { reason }, { actorUserId = null, deviceId = null, req = null } = {}) {
+export async function reverseUdharPayment(shopId, customerId, ledgerEntryId, { reason, amount }, { actorUserId = null, deviceId = null, req = null, syncEventId = null } = {}) {
   const customer = await getCustomer(shopId, customerId);
 
   return db.$transaction(async (tx) => {
@@ -501,6 +501,27 @@ export async function reverseUdharPayment(shopId, customerId, ledgerEntryId, { r
       throw err;
     }
 
+    if (amount != null && toPaise(amount) !== toPaise(payment.amount)) {
+      throw new AppError("The payment amount has changed. Review the original collection before reversing it.", 409, "UDHAR_PAYMENT_AMOUNT_MISMATCH");
+    }
+
+    // An interrupted sync can commit the debit before it saves the reply.
+    // Only the event that posted this correction may recover it as a success.
+    const reversalKey = syncEventId ? "udhar-reversal:" + syncEventId : null;
+    if (reversalKey) {
+      const existing = await tx.udharLedger.findFirst({
+        where: { shopId, idempotencyKey: reversalKey },
+      });
+      if (existing) {
+        if (!payment.reversedAt || existing.customerId !== customerId || existing.reversalOfLedgerId !== payment.id
+            || existing.type !== "debit" || existing.mode !== "reversal") throw differentCollectionError();
+        const current = await calculateCustomerUdharBalance(tx, shopId, customerId);
+        return {
+          customerId, reversedLedgerEntryId: payment.id, reversalLedgerEntryId: existing.id,
+          amountReversed: payment.amount, newBalance: current.balance, reversedAt: payment.reversedAt, idempotentReplay: true,
+        };
+      }
+    }
     if (payment.reversedAt) {
       const err = new AppError("Udhar payment has already been reversed", 409);
       err.code = "UDHAR_PAYMENT_ALREADY_REVERSED";
@@ -523,6 +544,7 @@ export async function reverseUdharPayment(shopId, customerId, ledgerEntryId, { r
         billNo: payment.billNo ?? null,
         note: `Payment reversed: ${reason}`,
         reversalOfLedgerId: payment.id,
+        idempotencyKey: reversalKey,
       },
     });
 
@@ -617,7 +639,7 @@ async function findExistingUdharPaymentByIdentity(client, shopId, customerId, id
   if (!hasLedgerIdentity(identity)) return null;
   if (identity.idempotencyKey) {
     const byKey = await client.udharLedger.findFirst({
-      where: { shopId, customerId, type: "payment", idempotencyKey: identity.idempotencyKey },
+      where: { shopId, idempotencyKey: identity.idempotencyKey },
     });
     if (byKey) return byKey;
   }

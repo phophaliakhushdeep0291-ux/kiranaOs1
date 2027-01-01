@@ -1,3 +1,4 @@
+import "fake-indexeddb/auto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { setApiBaseUrl, setAuthTokenGetter, apiRequest, ApiClientError } from "@/lib/api/http";
 import { saveAuthSession, clearAuthStorage } from "@/lib/storage/auth-storage";
@@ -274,4 +275,61 @@ describeLive("frontend live API smoke", () => {
     expect(asNumber(payments.purchaseCashPaid)).toBeGreaterThanOrEqual(200);
     expect(asNumber(payments.purchaseDue)).toBeGreaterThanOrEqual(300);
   }, 45_000);
+
+  it("retries a cash collection and reversal after the till loses both API replies", async () => {
+    const { dexieDB } = await import("@/lib/offline/db");
+    const { pullServerChanges } = await import("@/features/core/sync/sync-pull");
+    const { recordPaymentLocalFirst, reversePaymentWithOwnerPinLocalFirst } = await import("@/features/core/payments/local-actions");
+    const { preparePendingOperations, pushPendingOutboxOperations } = await import("@/features/core/sync/sync-push");
+    const { syncPush } = await import("@/features/core/sync/api");
+    const { getOfflineScope } = await import("@/lib/offline/context");
+    const account = await apiRequest<Customer>("/customers", {
+      method: "POST", body: JSON.stringify({ name: "Offline smoke " + id, type: "udhar", udharAmount: 500 }),
+    });
+    const outstanding = async () => {
+      const khata = await getCustomerKhata(account.id);
+      return asNumber(khata.totalOutstanding ?? khata.customer?.udharAmount);
+    };
+    const loseReplyAndRestart = async (balance: number) => {
+      vi.stubGlobal("navigator", { onLine: true, userAgent: "vitest-frontend-live-smoke" });
+      const { prepared } = await preparePendingOperations();
+      const operations = prepared.map(item => item.operation);
+      // Let the API commit, but never give the first response to the till.
+      await syncPush({ operations, events: operations, device_id: getOfflineScope().device_id });
+      expect(await outstanding()).toBe(balance);
+      dexieDB.close();
+      await dexieDB.open();
+      const outcome = await pushPendingOutboxOperations();
+      expect(outcome).toMatchObject({ failed: 0, conflicts: 0 });
+      expect(outcome.pushed).toBeGreaterThan(0);
+      expect(await pullServerChanges()).toMatchObject({ failed: false, conflicts: 0 });
+    };
+    try {
+      await dexieDB.open();
+      expect(await pullServerChanges()).toMatchObject({ failed: false, conflicts: 0 });
+      expect(await outstanding()).toBe(500);
+      vi.stubGlobal("navigator", { onLine: false });
+      const collection = await recordPaymentLocalFirst(account.id, { amount: 200, mode: "cash" }, { expectedOutstanding: 500 });
+      expect(collection.nextBalance).toBe(300);
+      await loseReplyAndRestart(300);
+      expect(await outstanding()).toBe(300);
+      const mapping = await dexieDB.id_mappings.get(collection.paymentId);
+      const paymentId = String(mapping?.server_id ?? "");
+      expect(paymentId).toBeTruthy();
+      vi.stubGlobal("navigator", { onLine: false });
+      const reversal = await reversePaymentWithOwnerPinLocalFirst({ paymentId, ownerPin, reason: "Returned the cash" });
+      expect(reversal.nextBalance).toBe(500);
+      await loseReplyAndRestart(500);
+      expect(await outstanding()).toBe(500);
+      expect(await dexieDB.payments.get(paymentId)).toMatchObject({ status: "reversed", sync_status: "synced" });
+      const correction = await dexieDB.id_mappings.get(reversal.correctionId);
+      expect(correction?.server_id).toBeTruthy();
+      expect(correction?.server_id).not.toBe(paymentId);
+      const outbox = await dexieDB.sync_outbox.toArray();
+      expect(outbox.find(row => row.operation_type === "REVERSE_PAYMENT")).toMatchObject({ status: "SYNCED" });
+    } finally {
+      vi.stubGlobal("navigator", { onLine: true, userAgent: "vitest-frontend-live-smoke" });
+      await dexieDB.delete();
+    }
+  }, 60_000);
 });

@@ -214,6 +214,78 @@ describe("an operation the server's response left out", () => {
   });
 });
 
+describe("offline collection reversal", () => {
+  it.each([
+    { reversedLedgerEntryId: "srv_someone_else" },
+    { reversalLedgerEntryId: undefined },
+    { customerId: "srv_other_customer" },
+    { amountReversed: 199.99 },
+  ])("keeps an unverified reversal pending without mapping either ledger ID (%j)", async (change) => {
+    await queue("evt_reverse", "REVERSE_PAYMENT", "payment", "srv_collection", {
+      ledgerEntryId: "srv_collection", customerId: "srv_customer", correctionId: "ledger_correction", amount: 200,
+    });
+    syncPush.mockResolvedValueOnce({ results: [accepted("evt_reverse", {
+      customerId: "srv_customer", reversedLedgerEntryId: "srv_collection",
+      reversalLedgerEntryId: "srv_correction", amountReversed: 200, ...change,
+    })] });
+    expect(await pushPendingOutboxOperations()).toMatchObject({ pushed: 0 });
+    expect(await statusOf("evt_reverse")).toBe("PENDING");
+    expect(await dexieDB.id_mappings.count()).toBe(0);
+  });
+
+  it("still waits for the customer and the original ledger before sending the reversal", async () => {
+    await queue("evt_reverse", "REVERSE_PAYMENT", "payment", "payment_local", {
+      ledgerEntryId: "ledger_local", customerId: "customer_local", correctionId: "ledger_correction", amount: 200,
+    });
+    await pushPendingOutboxOperations();
+    expect(syncPush).not.toHaveBeenCalled();
+    await mapId("customer", "customer_local", "srv_customer");
+    await pushPendingOutboxOperations();
+    expect(syncPush).not.toHaveBeenCalled();
+    await mapId("ledger_entry", "ledger_local", "srv_collection");
+    syncPush.mockResolvedValueOnce({ results: [accepted("evt_reverse", {
+      customerId: "srv_customer", reversedLedgerEntryId: "srv_collection",
+      reversalLedgerEntryId: "srv_correction", amountReversed: 200,
+    })] });
+    expect(await pushPendingOutboxOperations()).toMatchObject({ pushed: 1 });
+    expect(sent(0)[0].payload).toMatchObject({ ledgerEntryId: "srv_collection", customerId: "srv_customer" });
+    expect(await dexieDB.id_mappings.get("payment_local")).toMatchObject({ server_id: "srv_collection" });
+  });
+
+  it("sends its own correction after reload and never turns the original payment into that correction", async () => {
+    await dexieDB.payments.put({ ...scope, ...stamps, id: "srv_collection", status: "reversed",
+      ledgerEntryId: "srv_collection", customerId: "srv_customer", amount: 200, sync_status: "pending_sync" } as never);
+    await dexieDB.customer_ledger.put({ ...scope, ...stamps, id: "ledger_correction", type: "CORRECTION",
+      customerId: "srv_customer", amount: 200, source_type: "payment_reversal", source_id: "srv_collection", sync_status: "pending_sync" } as never);
+    await queue("evt_reverse", "REVERSE_PAYMENT", "payment", "srv_collection", {
+      paymentId: "srv_collection", ledgerEntryId: "srv_collection", customerId: "srv_customer",
+      correctionId: "ledger_correction", amount: 200, reason: "Cash handed back", ownerPin: "1234",
+    });
+    await reload();
+    const result = { customerId: "srv_customer", reversedLedgerEntryId: "srv_collection",
+      reversalLedgerEntryId: "srv_correction", amountReversed: 200, newBalance: 500 };
+    syncPush.mockResolvedValueOnce({ results: [] }).mockResolvedValueOnce({
+      results: [{ ...accepted("evt_reverse", result, "duplicate"), serverId: "srv_correction" }],
+    });
+    await pushPendingOutboxOperations();
+    expect(syncPush).toHaveBeenCalledTimes(1);
+    expect(sent(0)[0]).toMatchObject({ type: "REVERSE_UDHAR_PAYMENT",
+      payload: { ledgerEntryId: "srv_collection", correctionId: "ledger_correction" } });
+    expect(await statusOf("evt_reverse")).toBe("PENDING");
+    await reload();
+    waitOutBackoff();
+    expect(await pushPendingOutboxOperations()).toMatchObject({ pushed: 1 });
+    expect(await statusOf("evt_reverse")).toBe("SYNCED");
+    expect(await dexieDB.payments.get("srv_collection")).toMatchObject({ status: "reversed", sync_status: "synced", deleted_at: null });
+    expect(await dexieDB.payments.get("srv_correction")).toBeUndefined();
+    expect(await dexieDB.id_mappings.get("srv_collection")).toBeUndefined();
+    expect(await dexieDB.id_mappings.get("ledger_correction")).toMatchObject({ server_id: "srv_correction" });
+    const active = (await dexieDB.customer_ledger.toArray()).filter(row => !(row as Json).deleted_at);
+    expect(active).toHaveLength(1);
+    expect(active[0]).toMatchObject({ id: "srv_correction", amount: 200, source_id: "srv_collection", sync_status: "synced" });
+  });
+});
+
 describe("an owner PIN the server refused", () => {
   // As the server sends it: the refusal is filed under the general code.
   const wrongPin = (eventId: string) => ({

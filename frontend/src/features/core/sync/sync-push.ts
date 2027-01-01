@@ -33,6 +33,7 @@ import { getStoredCursor, setStoredCursor } from "@/features/core/sync/sync-pull
 import { refreshBusinessCaches } from "@/features/core/sync/sync-reconcile";
 import {
   entityTypeFromOperation,
+  isLocalId,
   extractIdPair,
   tableNameForEntity,
   normalizeResultStatus,
@@ -195,7 +196,12 @@ export async function preparePendingOperations(
           readString(line.clientMovementId),
         ]).filter((id): id is string => Boolean(id))
         : [];
+      // The reversal creates this local correction itself. Waiting for a
+      // mapping for it would keep the reversal on the till forever.
+      const correctionId = event.operation_type === "REVERSE_PAYMENT"
+        ? readString(event.payload.correctionId) : undefined;
       const allowedLocalIds = new Set<string>([
+        ...(correctionId ? [correctionId] : []),
         event.entity_id,
         ...batchLineLocalIds,
         // Wait for stable server references before sending a new exchange.
@@ -207,6 +213,12 @@ export async function preparePendingOperations(
         : deepReplaceMappedIds(event.payload, idMap);
       const backendShape = buildBackendSyncOperation(event, resolvedPayload);
       if (!backendShape) continue;
+      // ledgerEntryId identifies a new row on a collection, but is a
+      // dependency here. Wait for the payment receipt before undoing it.
+      if (event.operation_type === "REVERSE_PAYMENT") {
+        const target = backendShape.payload.serverLedgerEntryId ?? backendShape.payload.ledgerEntryId;
+        if (isLocalId(target)) continue;
+      }
       const unresolved = collectUnmappedLocalIds(
         backendShape.payload,
         idMap,
@@ -435,6 +447,36 @@ async function discardRejectedOptimisticAdjustment(
   }
 }
 
+// The server returns two ledger IDs. The original stays a payment and only
+// the new debit can replace the local correction. Reconcile both together
+// before settling the outbox, even when a lost reply returns as a duplicate.
+async function acknowledgeReversal(
+  { event, operation }: PreparedOperation,
+  result: SyncPushEventResult,
+  mergedIds: Map<string, string>,
+): Promise<boolean> {
+  const receipt = isRecord(result.result) ? result.result : result;
+  const original = readString(receipt.reversedLedgerEntryId);
+  const reversal = readString(receipt.reversalLedgerEntryId);
+  const correction = readString(event.payload.correctionId);
+  const sent = operation.payload ?? event.payload;
+  const target = readString(sent.serverLedgerEntryId) ?? readString(sent.ledgerEntryId);
+  const customer = readString(sent.serverCustomerId) ?? readString(sent.customerId);
+  if (!original || !reversal || original === reversal || correction === original
+      || (target && !isLocalId(target) && target !== original)
+      || (customer && !isLocalId(customer) && customer !== receipt.customerId)
+      || (sent.amount != null && Number(sent.amount) !== Number(receipt.amountReversed))) return false;
+  await dexieDB.transaction("rw", [dexieDB.payments, dexieDB.customer_ledger, dexieDB.id_mappings], async () => {
+    await putIdMapping("payment", event.entity_id, original);
+    await replaceLocalEntityId("payment", event.entity_id, original, { status: "reversed" }, mergedIds);
+    if (correction) {
+      await putIdMapping("ledger_entry", correction, reversal);
+      await replaceLocalEntityId("ledger_entry", correction, reversal, undefined, mergedIds);
+    }
+  });
+  return true;
+}
+
 async function handlePushResults(
   prepared: PreparedOperation[],
   results: SyncPushEventResult[],
@@ -473,6 +515,15 @@ async function handlePushResults(
     );
 
     if (normalized === "success") {
+      if (item.event.operation_type === "REVERSE_PAYMENT") {
+        if (!await acknowledgeReversal(item, result, mergedIds)) {
+          handled.delete(item.event.clientEventId);
+          continue;
+        }
+        settled.push(item.event);
+        pushed += 1;
+        continue;
+      }
       if (item.event.operation_type === "STOCK_PURCHASE_BATCH") {
         const response = isRecord(result.result) ? result.result : result;
         const movements = Array.isArray(response.movements) ? response.movements.filter(isRecord) : [];
