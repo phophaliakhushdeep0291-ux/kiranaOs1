@@ -1,3 +1,5 @@
+import { buildId } from "@/lib/build-id";
+
 export interface ServiceWorkerRegistrationResult {
   supported: boolean;
   registered: boolean;
@@ -9,8 +11,6 @@ const LOCAL_SW_CLEANUP_RELOAD_KEY = "kirana-os:local-sw-cleanup-reloaded:v1";
 const PROD_SW_CONTROLLER_RELOAD_KEY = "kirana-os:sw-controller-reloaded:v1";
 const KIRANA_CACHE_PREFIXES = ["kiranaos-shell"];
 let lastNotifiedWaitingWorker: ServiceWorker | null = null;
-
-declare const __KIRANA_BUILD_ID__: string;
 
 function notifyWaitingServiceWorker(registration: ServiceWorkerRegistration): void {
   const worker = registration.waiting;
@@ -152,7 +152,7 @@ export function registerServiceWorker(): void {
     if (!hadControllerAtStart || controllerReloadQueued) return;
     controllerReloadQueued = true;
     try {
-      const reloadKey = `${PROD_SW_CONTROLLER_RELOAD_KEY}:${__KIRANA_BUILD_ID__}`;
+      const reloadKey = `${PROD_SW_CONTROLLER_RELOAD_KEY}:${buildId()}`;
       if (window.sessionStorage.getItem(reloadKey) === "1") return;
       window.sessionStorage.setItem(reloadKey, "1");
     } catch {
@@ -162,7 +162,7 @@ export function registerServiceWorker(): void {
   });
 
   window.addEventListener("load", () => {
-    const swUrl = `/sw.js?build=${encodeURIComponent(__KIRANA_BUILD_ID__)}`;
+    const swUrl = `/sw.js?build=${encodeURIComponent(buildId())}`;
     void navigator.serviceWorker
       .register(swUrl, { scope: "/" })
       .then((registration) => {
@@ -208,7 +208,7 @@ export async function recoverFromStaleDeploy({ automatic = false }: { automatic?
   // Persist once per build and tab BEFORE awaiting cache cleanup. If storage is
   // blocked, leave a manual retry instead of risking an unbounded reload loop.
   if (automatic && typeof navigator !== "undefined" && navigator.onLine === false) return false;
-  const build = typeof __KIRANA_BUILD_ID__ === "string" ? __KIRANA_BUILD_ID__ : "development";
+  const build = buildId();
   const recoveryKey = "kirana:stale-deploy-recovered-build";
   try {
     if (automatic && window.sessionStorage.getItem(recoveryKey) === build) return false;
