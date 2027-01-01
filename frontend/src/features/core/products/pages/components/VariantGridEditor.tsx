@@ -148,7 +148,7 @@ export function VariantGridEditor({ axes, sellingUnits, baselineUnits, fallbackP
       <div className="rounded-[12px] border border-dashed border-[#d8e2ef] bg-[#fbfcfe] p-3.5 text-center">
         <span className="mx-auto grid h-9 w-9 place-items-center rounded-[9px] bg-[var(--brand-soft)] text-[var(--brand)]"><Grid3x3 size={17} /></span>
         <p className="mt-1.5 text-[12px] font-black text-[#13274d]">Sold in sizes or colours?</p>
-        <p className="mx-auto mt-0.5 max-w-[300px] text-[10.5px] font-semibold leading-snug text-[#6d7c98]">
+        <p className="mx-auto mt-0.5 max-w-[300px] text-[10.5px] font-semibold leading-snug text-ink-muted">
           Set up a grid instead of one product per size. Each size keeps its own stock, so you can see which one has run out.
         </p>
         <Button type="button" variant="outline" className="mt-2.5 h-8 gap-1.5 rounded-lg text-[11px] font-black" onClick={addAxis}>
@@ -163,7 +163,7 @@ export function VariantGridEditor({ axes, sellingUnits, baselineUnits, fallbackP
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[12px] font-black text-[#13274d]">Sizes &amp; colours</p>
-          <p className="mt-0.5 text-[10.5px] font-semibold text-[#6d7c98]">
+          <p className="mt-0.5 text-[10.5px] font-semibold text-ink-muted">
             {cells.length} combination{cells.length === 1 ? "" : "s"} · {totalQty} in stock
             {emptyCells > 0 && <span className="text-amber-700"> · {emptyCells} with none left</span>}
           </p>
@@ -219,7 +219,7 @@ export function VariantGridEditor({ axes, sellingUnits, baselineUnits, fallbackP
                   <button
                     type="button"
                     onClick={() => removeValue(index, value)}
-                    className="grid h-4 w-4 place-items-center rounded text-[#8492ac] hover:bg-white hover:text-rose-600"
+                    className="grid h-4 w-4 place-items-center rounded text-ink-icon hover:bg-white hover:text-rose-600"
                     aria-label={`Remove ${value}`}
                   >
                     <X size={10} />
@@ -254,7 +254,7 @@ export function VariantGridEditor({ axes, sellingUnits, baselineUnits, fallbackP
               Add
             </Button>
           </div>
-          <p className="mt-1 text-[9.5px] font-semibold text-[#9aa6bb]">Separate several with commas.</p>
+          <p className="mt-1 text-[9.5px] font-semibold text-ink-muted">Separate several with commas.</p>
         </div>
       ))}
 
@@ -392,7 +392,7 @@ export function VariantGridEditor({ axes, sellingUnits, baselineUnits, fallbackP
                         decimals={3}
                       />
                     </div>
-                    <p className="mt-1.5 text-[9.5px] font-semibold leading-snug text-[#9aa6bb]">{t("products.form.variantInheritHint")}</p>
+                    <p className="mt-1.5 text-[9.5px] font-semibold leading-snug text-ink-muted">{t("products.form.variantInheritHint")}</p>
                   </div>
                 )}
               </div>
@@ -448,7 +448,7 @@ function CellOptional({ value, onChange, title, label, decimals }: {
   const props = useNumericDraft(value, onChange, { min: 0, decimals, emptyCommitsNull: true });
   return (
     <label className="block min-w-0">
-      <span className="mb-0.5 block truncate text-[9.5px] font-black uppercase tracking-wide text-[#8492ac]">{title}</span>
+      <span className="mb-0.5 block truncate text-[9.5px] font-black uppercase tracking-wide text-ink-muted">{title}</span>
       <Input
         className="h-8 w-full text-[11px]"
         type="number"

@@ -171,7 +171,7 @@ export default function SyncSettingsPage() {
               <div key={i} className={`flex items-center gap-3 py-2.5 ${i < arr.length - 1 ? "border-b border-[#eef2f8]" : ""}`}>
                 <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${a.ok ? "bg-emerald-500" : "bg-amber-500"}`} />
                 <p className="flex-1 text-[12px] font-medium text-[#344668]">{a.text}</p>
-                <span className="shrink-0 text-[11px] text-[#9aa6bb]">{a.time}</span>
+                <span className="shrink-0 text-[11px] text-ink-muted">{a.time}</span>
               </div>
             ))}
           </div>
@@ -185,7 +185,7 @@ export default function SyncSettingsPage() {
               <div className="flex flex-col items-center gap-2 py-6 text-center">
                 <span className="grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600"><CheckCircle2 size={22} /></span>
                 <p className="text-[13px] font-bold text-[var(--brand-ink)]">{t("settings.sync.allSynced")}</p>
-                <p className="text-[11px] text-[#64748b]">{t("settings.sync.nothingWaiting")}</p>
+                <p className="text-[11px] text-ink-muted">{t("settings.sync.nothingWaiting")}</p>
               </div>
             ) : (
               <div className="space-y-2">

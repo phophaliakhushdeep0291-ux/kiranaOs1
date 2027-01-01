@@ -199,7 +199,7 @@ function MobileListCardInner({ leading, title, subtitle, meta, amount, status, a
       <div className="min-w-0 flex-1">
         <div className="truncate text-[15px] font-black leading-tight text-[var(--brand-ink)]">{title}</div>
         {subtitle ? <div className="mt-1 truncate text-[12px] font-medium text-[#53617d]">{subtitle}</div> : null}
-        {meta ? <div className="mt-1 line-clamp-2 text-[11px] font-medium leading-snug text-[#77839c]">{meta}</div> : null}
+        {meta ? <div className="mt-1 line-clamp-2 text-[11px] font-medium leading-snug text-ink-muted">{meta}</div> : null}
       </div>
       {(amount || status || action) ? (
         <div className="flex shrink-0 flex-col items-end gap-1 text-right">

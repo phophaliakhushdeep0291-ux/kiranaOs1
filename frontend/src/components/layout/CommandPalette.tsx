@@ -188,17 +188,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               else if (event.key === "Escape") { event.preventDefault(); onClose(); }
             }}
             placeholder={t("chrome.search.placeholder")}
-            className="h-12 flex-1 bg-transparent text-[14px] text-[var(--brand-ink)] outline-none placeholder:text-[#A9A395]"
+            className="h-12 flex-1 bg-transparent text-[14px] text-[var(--brand-ink)] outline-none placeholder:text-ink-warm"
             aria-label={t("chrome.search.label")}
           />
-          <button onClick={onClose} className="rounded-md p-1 text-[#A9A395] hover:bg-[#f1f4f8] hover:text-[var(--brand-ink)]" aria-label={t("chrome.search.close")}>
+          <button onClick={onClose} className="rounded-md p-1 text-ink-warm hover:bg-[#f1f4f8] hover:text-[var(--brand-ink)]" aria-label={t("chrome.search.close")}>
             <X size={16} />
           </button>
         </div>
 
         <div className="max-h-[52vh] overflow-y-auto py-2">
           {items.length === 0 ? (
-            <p className="px-4 py-8 text-center text-[13px] text-[#A9A395]">
+            <p className="px-4 py-8 text-center text-[13px] text-ink-warm">
               {query.trim() ? "No matches in your local records." : "Type to search your shop’s products, customers, and bills."}
             </p>
           ) : (
@@ -224,10 +224,10 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] font-semibold text-[var(--brand-ink)]">{item.title}</span>
-                    {item.subtitle && <span className="block truncate text-[11px] text-[#7C7566]">{item.subtitle}</span>}
+                    {item.subtitle && <span className="block truncate text-[11px] text-ink-warm">{item.subtitle}</span>}
                   </span>
-                  <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-[#A9A395]">{item.kind}</span>
-                  {index === active && <CornerDownLeft size={14} className="shrink-0 text-[#A9A395]" aria-hidden="true" />}
+                  <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-ink-warm">{item.kind}</span>
+                  {index === active && <CornerDownLeft size={14} className="shrink-0 text-ink-warm" aria-hidden="true" />}
                 </button>
               );
             })

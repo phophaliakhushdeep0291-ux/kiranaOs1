@@ -69,8 +69,8 @@ const EXAMPLES: Array<{ icon: typeof Wrench; group: string; questions: string[] 
 ];
 
 function confidenceTone(confidence: number) {
-  if (confidence >= 0.7) return "text-emerald-600";
-  if (confidence >= 0.4) return "text-amber-600";
+  if (confidence >= 0.7) return "text-success-ink";
+  if (confidence >= 0.4) return "text-warning-ink";
   return "text-muted-foreground";
 }
 
@@ -278,7 +278,7 @@ export default function AskArthaPage() {
                   )}
 
                   {escalatedIds.includes(turn.id) && (
-                    <p className="flex items-center gap-1.5 border-t pt-3 text-xs font-medium text-emerald-600">
+                    <p className="flex items-center gap-1.5 border-t pt-3 text-xs font-medium text-success-ink">
                       <CheckCircle2 size={14} aria-hidden="true" />
                       Sent to support with the full diagnostic report.
                     </p>

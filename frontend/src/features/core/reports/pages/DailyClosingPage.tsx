@@ -318,7 +318,7 @@ export default function DailyClosingPage() {
         <div className="border-b border-white/15 bg-gradient-to-r from-primary via-blue-600 to-indigo-700 px-5 py-3 text-white sm:px-6">
           <div className="flex items-center gap-2">
             <Wallet size={16} className="text-white/85" />
-            <p className="app-muted-label text-white/80">Expected cash in drawer tonight</p>
+            <p className="app-muted-label text-white/95">Expected cash in drawer tonight</p>
           </div>
         </div>
         <div className="grid gap-0 lg:grid-cols-[1fr_1px_0.9fr]">
@@ -330,21 +330,21 @@ export default function DailyClosingPage() {
                 <p className="break-words font-display text-5xl font-black tracking-tight text-white tabular-nums sm:text-6xl">
                   {fmt(report?.expectedCashInDrawer)}
                 </p>
-                <p className="mt-2 text-sm leading-5 text-white/75">
+                <p className="mt-2 text-sm leading-5 text-white/95">
                   {report?.furnitureTenders ? t("furniture.closing.formula") : report?.rentalTenders ? t("rental.closing.formula") : "Opening float + cash sales + old udhar cash recovery + cash in - supplier cash paid - cash expenses - cash out"}
                 </p>
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <span className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20 backdrop-blur-sm">
+                  <span className="flex items-center gap-1.5 rounded-full bg-black/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20 backdrop-blur-sm">
                     <ArrowUpRight size={13} />Cash in {fmt(report?.cashReceived)}
                   </span>
-                  <span className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20 backdrop-blur-sm">
+                  <span className="flex items-center gap-1.5 rounded-full bg-black/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20 backdrop-blur-sm">
                     <CreditCard size={13} />UPI in {fmt(report?.upiReceived)}
                   </span>
-                  <span className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20 backdrop-blur-sm">
+                  <span className="flex items-center gap-1.5 rounded-full bg-black/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20 backdrop-blur-sm">
                     <CreditCard size={13} />Bank in {fmt(report?.bankReceived)}
                   </span>
                   {(report?.purchaseCashPaid ?? 0) > 0 && (
-                    <span className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20 backdrop-blur-sm">
+                    <span className="flex items-center gap-1.5 rounded-full bg-black/10 px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20 backdrop-blur-sm">
                       <ArrowDownRight size={13} />Supplier cash -{fmt(report?.purchaseCashPaid)}
                     </span>
                   )}
@@ -545,7 +545,7 @@ export default function DailyClosingPage() {
                   <li key={row.date} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3 text-sm sm:flex-nowrap">
                     <span className="font-semibold">{new Date(`${row.date}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</span>
                     <span className="order-3 w-full text-xs text-muted-foreground sm:order-none sm:w-auto">counted {fmt(row.countedCash)} / expected {fmt(row.expectedCash)}</span>
-                    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-black", row.variance === 0 ? "bg-emerald-50 text-emerald-700" : row.variance > 0 ? "bg-sky-50 text-sky-700" : "bg-red-50 text-red-600")}>
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-black", row.variance === 0 ? "bg-emerald-50 text-emerald-700" : row.variance > 0 ? "bg-sky-50 text-sky-700" : "bg-red-50 text-danger-ink")}>
                       {row.variance === 0 ? "Exact" : row.variance > 0 ? `+${fmt(row.variance)}` : `−${fmt(Math.abs(row.variance))}`}
                     </span>
                   </li>
@@ -692,11 +692,11 @@ export default function DailyClosingPage() {
 
 function FlowRow({ label, value, direction, hint, highlight }: { label: string; value: string; direction: "in" | "out" | "pending"; hint?: string; highlight?: boolean }) {
   const dirIcon = direction === "in"
-    ? <ArrowUpRight size={15} className="text-emerald-500" />
+    ? <ArrowUpRight size={15} className="text-success-ink" />
     : direction === "out"
-      ? <ArrowDownRight size={15} className="text-orange-500" />
+      ? <ArrowDownRight size={15} className="text-warning-ink" />
       : <span className="h-3.5 w-3.5 rounded-full border-2 border-amber-400" />;
-  const valueColor = direction === "in" ? "text-emerald-700 dark:text-emerald-400" : direction === "out" ? "text-orange-600 dark:text-orange-400" : "text-amber-600 dark:text-amber-400";
+  const valueColor = direction === "in" ? "text-emerald-700 dark:text-emerald-400" : direction === "out" ? "text-warning-ink dark:text-orange-400" : "text-warning-ink dark:text-amber-400";
   return (
     <div className={cn("flex items-center justify-between gap-4 px-5 py-3.5", highlight && "bg-primary/[0.04]")}>
       <div className="flex items-center gap-2.5 min-w-0">
@@ -716,10 +716,10 @@ function SyncCell({ label, count, critical }: { label: string; count: number; cr
   return (
     <div className="flex flex-col items-center gap-1.5 bg-card p-5 text-center">
       {ok
-        ? <CheckCircle2 size={22} className="text-emerald-500" />
+        ? <CheckCircle2 size={22} className="text-success-ink" />
         : critical
           ? <XCircle size={22} className="text-destructive" />
-          : <AlertTriangle size={22} className="text-amber-500" />}
+          : <AlertTriangle size={22} className="text-warning-ink" />}
       <p className={cn("font-display text-2xl font-black tabular-nums", ok ? "text-emerald-600" : critical ? "text-destructive" : "text-amber-600")}>{count}</p>
       <p className="text-[11px] text-muted-foreground">{label}</p>
     </div>

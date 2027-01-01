@@ -296,7 +296,7 @@ export default function TablesPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-[#64748b]">
+      <div className="flex min-h-[50vh] items-center justify-center text-ink-muted">
         <Loader2 className="mr-2 animate-spin" size={18} /> {t("restaurant.tables.loading")}
       </div>
     );
@@ -312,7 +312,7 @@ export default function TablesPage() {
           </p>
           {/* Said plainly rather than implied: the floor and its tickets live on
               this device, so a second tablet keeps its own. */}
-          <p className="mt-0.5 text-[12px] text-[#8494ad]">{t("restaurant.tables.deviceNote")}</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">{t("restaurant.tables.deviceNote")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -348,14 +348,14 @@ export default function TablesPage() {
       </div>
 
       {sections.length === 0 ? (
-        <div className="rounded-2xl border border-dashed p-10 text-center text-[13px] text-[#64748b]">
+        <div className="rounded-2xl border border-dashed p-10 text-center text-[13px] text-ink-muted">
           {t("restaurant.tables.noTables")}
         </div>
       ) : null}
 
       {sections.map(([section, rows]) => (
         <section key={section} className="space-y-3">
-          <h2 className="text-[12px] font-black uppercase tracking-wider text-[#64748b]">{section}</h2>
+          <h2 className="text-[12px] font-black uppercase tracking-wider text-ink-muted">{section}</h2>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
             {rows.map((row) => (
               <TableCard
@@ -439,7 +439,7 @@ export default function TablesPage() {
 function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
     <div className="rounded-2xl border bg-white p-3.5">
-      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-[#64748b]">
+      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-ink-muted">
         {icon} {label}
       </div>
       <div className="mt-1 font-display text-[20px] font-black text-[var(--brand-ink)]">{value}</div>
@@ -492,7 +492,7 @@ function TableCard({
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate font-display text-[17px] font-black text-[var(--brand-ink)]">{row.table.name}</div>
-          <div className="flex items-center gap-1 text-[11px] font-semibold text-[#64748b]">
+          <div className="flex items-center gap-1 text-[11px] font-semibold text-ink-muted">
             <Users size={11} /> {t("restaurant.tables.seats", { count: row.table.seats || "—" })}
           </div>
         </div>
@@ -520,11 +520,11 @@ function TableCard({
               {orderedLines.slice(0, 4).map((line) => (
                 <li key={line.key} className="flex items-baseline justify-between gap-2">
                   <span className="min-w-0 truncate"><span className="font-bold tabular-nums">{`${line.qty}×`}</span> {line.name}</span>
-                  <span className="shrink-0 tabular-nums text-[#64748b]">{inr(line.amount)}</span>
+                  <span className="shrink-0 tabular-nums text-ink-muted">{inr(line.amount)}</span>
                 </li>
               ))}
               {orderedLines.length > 4 ? (
-                <li className="text-[11px] font-semibold text-[#64748b]">
+                <li className="text-[11px] font-semibold text-ink-muted">
                   {t("restaurant.tables.moreLines", { count: orderedLines.length - 4 })}
                 </li>
               ) : null}
@@ -544,7 +544,7 @@ function TableCard({
           </div>
         </div>
       ) : (
-        <p className="text-[12px] text-[#64748b]">{t("restaurant.tables.tapToStart")}</p>
+        <p className="text-[12px] text-ink-muted">{t("restaurant.tables.tapToStart")}</p>
       )}
 
       <div className="mt-auto flex flex-wrap gap-1.5">
@@ -564,7 +564,7 @@ function TableCard({
           <Button
             size="sm"
             variant="ghost"
-            className="h-11 w-11 rounded-[8px] p-0 text-[#64748b] lg:mouse:h-8 lg:mouse:w-8"
+            className="h-11 w-11 rounded-[8px] p-0 text-ink-muted lg:mouse:h-8 lg:mouse:w-8"
             aria-label={`Show QR for ${row.table.name}`}
             title={`QR for ${row.table.name}`}
             data-testid={`table-qr-${row.table.id}`}
@@ -574,15 +574,15 @@ function TableCard({
           </Button>
         ) : null}
         {occupied ? (
-          <Button size="sm" variant="ghost" className="h-11 w-11 rounded-[8px] p-0 text-[#64748b] lg:mouse:h-8 lg:mouse:w-8" aria-label={`Clear ${row.table.name}`} title={t("restaurant.tables.clearTable")} onClick={onRelease}>
+          <Button size="sm" variant="ghost" className="h-11 w-11 rounded-[8px] p-0 text-ink-muted lg:mouse:h-8 lg:mouse:w-8" aria-label={`Clear ${row.table.name}`} title={t("restaurant.tables.clearTable")} onClick={onRelease}>
             <X size={14} />
           </Button>
         ) : (
           <>
-            <Button size="sm" variant="ghost" className="h-11 w-11 rounded-[8px] p-0 text-[#64748b] lg:mouse:h-8 lg:mouse:w-8" aria-label={`Edit ${row.table.name}`} title={t("restaurant.tables.editTable")} onClick={onEdit}>
+            <Button size="sm" variant="ghost" className="h-11 w-11 rounded-[8px] p-0 text-ink-muted lg:mouse:h-8 lg:mouse:w-8" aria-label={`Edit ${row.table.name}`} title={t("restaurant.tables.editTable")} onClick={onEdit}>
               <Pencil size={13} />
             </Button>
-            <Button size="sm" variant="ghost" className="h-11 w-11 rounded-[8px] p-0 text-[#64748b] lg:mouse:h-8 lg:mouse:w-8" aria-label={`Remove ${row.table.name}`} title={t("restaurant.tables.removeTable")} onClick={onRemove}>
+            <Button size="sm" variant="ghost" className="h-11 w-11 rounded-[8px] p-0 text-ink-muted lg:mouse:h-8 lg:mouse:w-8" aria-label={`Remove ${row.table.name}`} title={t("restaurant.tables.removeTable")} onClick={onRemove}>
               <Trash2 size={13} />
             </Button>
           </>

@@ -38,9 +38,9 @@ export function MetricCard({
   const trend = delta == null ? null : delta > 0 ? "up" : delta < 0 ? "down" : "flat";
   const TrendIcon = trend === "up" ? TrendingUp : trend === "down" ? TrendingDown : Minus;
   const trendClass = trend === "up"
-    ? "text-emerald-600 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-950/40"
+    ? "text-success-ink bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-950/40"
     : trend === "down"
-    ? "text-red-600 bg-red-50 dark:text-red-400 dark:bg-red-950/40"
+    ? "text-danger-ink bg-red-50 dark:text-red-400 dark:bg-red-950/40"
     : "text-muted-foreground bg-muted";
 
   return (

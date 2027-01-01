@@ -13,7 +13,7 @@ import {
 import { SettingsShell } from "@/features/core/settings/SettingsShell";
 import { Card, CardHead, Fld, RowToggle } from "@/features/core/settings/ui";
 import { useSettingsPrefs } from "@/features/core/settings/use-settings-prefs";
-import { useAppTheme, ACCENT_COLORS, type AccentColor } from "@/features/core/settings/theme";
+import { accentLabel, useAppTheme, ACCENT_COLORS, type AccentColor } from "@/features/core/settings/theme";
 import { useAppLanguage, type AppLanguage, type Translate } from "@/features/core/settings/i18n";
 import { setLandingPagePref } from "@/features/core/settings/landing-page";
 import { appVersion, buildId, databaseVersion, formatBytes, measureStorage, SUPPORT_EMAIL } from "@/features/core/settings/app-info";
@@ -326,7 +326,7 @@ export default function AdvancedSettingsPage() {
               last
             />
             <div className="mt-3 space-y-2">
-              <div className="flex justify-between text-[11px] font-semibold text-[#64748b]">
+              <div className="flex justify-between text-[11px] font-semibold text-ink-muted">
                 <span>{t("settings.advanced.storageUsed")}</span>
                 <span>{storage?.measured ? `${formatBytes(storage.usageBytes)}${storage.quotaBytes ? ` of ${formatBytes(storage.quotaBytes)}` : ""}` : "Not reported by this browser"}</span>
               </div>
@@ -335,7 +335,7 @@ export default function AdvancedSettingsPage() {
                   <div className="h-full rounded-full bg-[var(--brand)]" style={{ width: `${Math.min(100, Math.max(1, ((storage.usageBytes ?? 0) / storage.quotaBytes) * 100))}%` }} />
                 </div>
               ) : null}
-              <p className="text-[11px] font-semibold text-[#64748b]">{storage ? `${storage.totalRows.toLocaleString("en-IN")} local records` : "Measuring…"}</p>
+              <p className="text-[11px] font-semibold text-ink-muted">{storage ? `${storage.totalRows.toLocaleString("en-IN")} local records` : "Measuring…"}</p>
               <div className="flex h-2.5 overflow-hidden rounded-full bg-[#eef2f8]">
                 {(storage?.slices ?? []).filter((s) => s.rows > 0).map((s) => (
                   <div key={s.label} className={s.tone} style={{ width: `${(s.rows / Math.max(1, storage?.totalRows ?? 1)) * 100}%` }} />
@@ -343,7 +343,7 @@ export default function AdvancedSettingsPage() {
               </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 {(storage?.slices ?? []).map((s) => (
-                  <span key={s.label} className="flex items-center gap-1.5 text-[11px] text-[#64748b]"><span className={`h-2 w-2 rounded-full ${s.tone}`} />{s.label} {s.rows.toLocaleString("en-IN")}</span>
+                  <span key={s.label} className="flex items-center gap-1.5 text-[11px] text-ink-muted"><span className={`h-2 w-2 rounded-full ${s.tone}`} />{s.label} {s.rows.toLocaleString("en-IN")}</span>
                 ))}
               </div>
             </div>
@@ -384,10 +384,10 @@ export default function AdvancedSettingsPage() {
             <div className="sm:col-span-2">
               <p className="mb-1.5 text-[12px] font-semibold text-[#45577a]">{t("settings.advanced.accentTheme")}</p>
               <div className="flex flex-wrap gap-2">
-                {(Object.entries(ACCENT_COLORS) as [AccentColor, { label: string; swatch: string }][]).map(([key, def]) => (
-                  <button key={key} type="button" onClick={() => setAccent(key)} title={def.label}
+                {(Object.entries(ACCENT_COLORS) as [AccentColor, { swatch: string }][]).map(([key, def]) => (
+                  <button key={key} type="button" onClick={() => setAccent(key)} title={accentLabel(t, key).label} aria-pressed={accent === key}
                     className={`tap-target h-8 w-8 rounded-full border-2 transition-transform ${accent === key ? "scale-110 border-[var(--brand-ink)]" : "border-transparent hover:scale-105"}`}
-                    style={{ background: def.swatch }} aria-label={def.label} />
+                    style={{ background: def.swatch }} aria-label={accentLabel(t, key).label} />
                 ))}
               </div>
             </div>
@@ -447,7 +447,7 @@ export default function AdvancedSettingsPage() {
               ["Outbox", outboxQ.data ? `${outboxQ.data.pending} pending · ${outboxQ.data.conflicts} conflict(s)` : "Reading…"],
               ["Storage", storage?.measured ? formatBytes(storage.usageBytes) : "Not reported"],
             ].map(([k, v]) => (
-              <div key={k}><p className="text-[11px] font-semibold text-[#64748b]">{k}</p><p className="text-[13px] font-bold text-[var(--brand-ink)]">{v}</p></div>
+              <div key={k}><p className="text-[11px] font-semibold text-ink-muted">{k}</p><p className="text-[13px] font-bold text-[var(--brand-ink)]">{v}</p></div>
             ))}
             <div className="mt-1 grid gap-2 sm:col-span-2 sm:grid-cols-2">
               <Button variant="outline" className="h-9 flex-1 gap-1.5 rounded-[9px] text-[12px] font-bold" onClick={copyDiagnostics}><HardDrive size={14} /> {t("settings.advanced.copyDiagnostics")}</Button>
@@ -465,7 +465,7 @@ export default function AdvancedSettingsPage() {
                 <div key={d.key} className={`flex items-center gap-3 px-2 py-2.5 ${i < dangerRows.length - 1 ? "border-b border-rose-100" : ""}`}>
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-bold text-[#7f1d1d]">{d.label}</p>
-                    <p className="text-[11px] text-rose-700/70">{d.desc}</p>
+                    <p className="text-[11px] text-danger-ink">{d.desc}</p>
                   </div>
                   <Button size="sm" variant="outline" className="h-8 shrink-0 rounded-[8px] border-rose-300 text-[12px] font-bold text-rose-700 hover:bg-rose-100" onClick={() => { setDangerError(null); setDanger(d); }}>{d.safe ? t("settings.advanced.run") : t("settings.advanced.confirm")}</Button>
                 </div>
@@ -510,7 +510,7 @@ function DangerDialog({ item, error, running, onClose, onConfirm }: {
           className="space-y-3"
           onSubmit={(event) => { event.preventDefault(); if (item) onConfirm(item.key, pin.trim()); }}
         >
-          <p className="text-[12px] text-[#52627e]">{item?.desc}. {!item?.safe && <span className="font-bold text-rose-600">{t("settings.advanced.cannotUndo")}</span>}</p>
+          <p className="text-[12px] text-[#52627e]">{item?.desc}. {!item?.safe && <span className="font-bold text-danger-ink">{t("settings.advanced.cannotUndo")}</span>}</p>
           {needsPin && (
             <Fld label={t("settings.advanced.enterPin")} hint={t("settings.advanced.serverChecks")}>
               <Input type="password" inputMode="numeric" autoComplete="off" className="h-10" value={pin} disabled={running} onChange={(e) => setPin(e.target.value)} placeholder="••••" />

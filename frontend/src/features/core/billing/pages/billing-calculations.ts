@@ -437,7 +437,7 @@ export function cartItemProfit(item: CartItem): number {
 
 export function profitClass(value: number): string {
   if (value < 0) return "text-destructive";
-  if (value > 0) return "text-emerald-600";
+  if (value > 0) return "text-success-ink";
   return "text-muted-foreground";
 }
 

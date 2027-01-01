@@ -120,20 +120,20 @@ export default function SettingsPage() {
             { href: "/settings/store-profile", label: t("settings.hub.tile.storeProfile"), desc: t("settings.hub.tile.storeProfileDesc"), icon: Store, tone: "bg-blue-50 text-blue-600" },
             { href: "/settings/billing", label: t("settings.hub.tile.billing"), desc: t("settings.hub.tile.billingDesc"), icon: CreditCard, tone: "bg-violet-50 text-violet-600" },
             { href: "/settings/taxes", label: t("settings.hub.taxesGst"), desc: t("settings.hub.tile.taxesDesc"), icon: Receipt, tone: "bg-lime-50 text-lime-700" },
-            { href: "/settings/printer", label: t("settings.hub.tile.printer"), desc: t("settings.hub.tile.printerDesc"), icon: Printer, tone: "bg-amber-50 text-amber-600" },
-            { href: "/settings/staff", label: t("settings.hub.tile.staff"), desc: t("settings.hub.tile.staffDesc"), icon: UsersRound, tone: "bg-cyan-50 text-cyan-600" },
-            { href: "/settings/security", label: t("settings.hub.tile.security"), desc: t("settings.hub.tile.securityDesc"), icon: Shield, tone: "bg-rose-50 text-rose-600" },
-            { href: "/settings/sync", label: t("settings.hub.tile.sync"), desc: isOnline ? t("settings.hub.tile.syncOnline") : t("settings.hub.tile.syncOffline"), icon: Cloud, tone: "bg-emerald-50 text-emerald-600" },
-            { href: "/settings/notifications", label: t("settings.hub.notifications"), desc: t("settings.hub.tile.notificationsDesc"), icon: Bell, tone: "bg-fuchsia-50 text-fuchsia-600" },
+            { href: "/settings/printer", label: t("settings.hub.tile.printer"), desc: t("settings.hub.tile.printerDesc"), icon: Printer, tone: "bg-amber-50 text-warning-ink" },
+            { href: "/settings/staff", label: t("settings.hub.tile.staff"), desc: t("settings.hub.tile.staffDesc"), icon: UsersRound, tone: "bg-cyan-50 text-info-ink" },
+            { href: "/settings/security", label: t("settings.hub.tile.security"), desc: t("settings.hub.tile.securityDesc"), icon: Shield, tone: "bg-rose-50 text-danger-ink" },
+            { href: "/settings/sync", label: t("settings.hub.tile.sync"), desc: isOnline ? t("settings.hub.tile.syncOnline") : t("settings.hub.tile.syncOffline"), icon: Cloud, tone: "bg-emerald-50 text-success-ink" },
+            { href: "/settings/notifications", label: t("settings.hub.notifications"), desc: t("settings.hub.tile.notificationsDesc"), icon: Bell, tone: "bg-fuchsia-50 text-fuchsia-700" },
             { href: "/settings/integrations", label: t("settings.hub.integrations"), desc: t("settings.hub.tile.integrationsDesc"), icon: Plug, tone: "bg-indigo-50 text-indigo-600" },
           ].map((item, index, rows) => (
             <Link key={item.href} href={item.href} className={`flex min-h-[68px] items-center gap-3 px-4 py-3 transition-colors active:bg-[#f4f7fc] ${index < rows.length - 1 ? "border-b border-[#edf1f7]" : ""}`}>
               <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[13px] ${item.tone}`}><item.icon size={19} /></span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] font-black text-[var(--brand-ink)]">{item.label}</span>
-                <span className="mt-0.5 block truncate text-[11px] text-[#6d7c98]">{item.desc}</span>
+                <span className="mt-0.5 block truncate text-[11px] text-ink-muted">{item.desc}</span>
               </span>
-              <ChevronRight size={17} className="shrink-0 text-[#9aa8bd]" />
+              <ChevronRight size={17} className="shrink-0 text-ink-icon" />
             </Link>
           ))}
         </div>
@@ -141,7 +141,7 @@ export default function SettingsPage() {
         <Link href="/settings/advanced" className="flex min-h-14 items-center gap-3 rounded-[16px] border border-[#e2eaf6] bg-white px-4 shadow-[0_8px_22px_rgba(15,35,80,0.045)]">
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--brand-soft)] text-[var(--brand)]"><Sliders size={18} /></span>
           <span className="flex-1 text-[13px] font-black text-[var(--brand-ink)]">{t("settings.hub.advancedTools")}</span>
-          <ChevronRight size={17} className="text-[#9aa8bd]" />
+          <ChevronRight size={17} className="text-ink-icon" />
         </Link>
       </section>
 
@@ -176,14 +176,14 @@ export default function SettingsPage() {
               <ul className="space-y-2">
                 {["Unlimited Invoices", "Multi-User Access", "Advanced Reports", "Priority Support"].map((f) => (
                   <li key={f} className="flex items-center gap-2 text-[12px] font-medium text-[#344668]">
-                    <Check size={13} className="shrink-0 text-emerald-500" /> {f}
+                    <Check size={13} className="shrink-0 text-success-ink" /> {f}
                   </li>
                 ))}
               </ul>
               <div>
-                <p className="text-[11px] text-[#64748b]">{t("settings.hub.usageThisMonth")}</p>
+                <p className="text-[11px] text-ink-muted">{t("settings.hub.usageThisMonth")}</p>
                 <p className="font-display text-[18px] font-black text-[var(--brand-ink)]">{freeDate ? t("plans.free.title", { date: freeDate }) : snapshot?.status === "active" ? t("settings.hub.subscriptionActive") : "—"}</p>
-                <p className="mt-1 text-[11px] text-[#64748b]">{t("settings.hub.managePlanAction")}</p>
+                <p className="mt-1 text-[11px] text-ink-muted">{t("settings.hub.managePlanAction")}</p>
                 <Link href="/subscription" className="mt-3 inline-flex items-center gap-1 text-[12px] font-bold text-[var(--brand)] hover:underline">{t("settings.hub.viewPlan")} <ChevronRight size={13} /></Link>
               </div>
             </div>
@@ -201,7 +201,7 @@ export default function SettingsPage() {
             <OverviewStat label={t("settings.hub.owners")} value={staffCounts.owner} sub={t("settings.hub.fullAccess")} />
             <OverviewStat label={t("settings.hub.admins")} value={staffCounts.admin} sub={t("settings.hub.manageApprove")} />
           </div>
-          <p className="px-5 pb-4 text-[11px] text-[#9aa6bb]">
+          <p className="px-5 pb-4 text-[11px] text-ink-muted">
             {staffQ.isError ? "Staff list needs the Growth plan or an owner account — open the Staff page for details." : "Manage users, roles & permissions on the Staff page."}
           </p>
         </Card>
@@ -210,9 +210,9 @@ export default function SettingsPage() {
           <CardHead icon={<MonitorSmartphone size={15} />} title={t("settings.hub.deviceManagement")} sub={devicesQ.data ? `${devicesQ.data.devicesUsed} of ${devicesQ.data.plan.deviceLimit} device slots used` : t("settings.hub.devicesSub")} action={<Manage href="/settings/devices" label={t("settings.hub.viewAll")} />} />
           <div className="px-5 pb-3">
             {devicesQ.isLoading ? (
-              <p className="py-4 text-center text-[12px] text-[#64748b]">{t("settings.hub.loadingDevices")}</p>
+              <p className="py-4 text-center text-[12px] text-ink-muted">{t("settings.hub.loadingDevices")}</p>
             ) : devicesQ.isError ? (
-              <p className="py-4 text-center text-[12px] text-[#64748b]">{t("settings.hub.devicesUnavailable")}</p>
+              <p className="py-4 text-center text-[12px] text-ink-muted">{t("settings.hub.devicesUnavailable")}</p>
             ) : (devicesQ.data?.devices ?? []).slice(0, 3).map((device) => {
               const id = device.deviceId || device.device_id || device.id;
               const isCurrent = id === currentDeviceId;
@@ -221,7 +221,7 @@ export default function SettingsPage() {
                   <MonitorSmartphone size={16} className="text-[#536583]" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] font-bold text-[var(--brand-ink)]">{device.deviceName || device.device_name || t("settings.hub.unnamedDevice")}{isCurrent ? t("settings.hub.thisDevice") : ""}</p>
-                    <p className="text-[11px] text-[#64748b]">{device.platform || device.operatingSystem || "web"} · {device.status === "active" ? t("settings.security.deviceActive") : device.status || t("settings.security.deviceIdle")}</p>
+                    <p className="text-[11px] text-ink-muted">{device.platform || device.operatingSystem || "web"} · {device.status === "active" ? t("settings.security.deviceActive") : device.status || t("settings.security.deviceIdle")}</p>
                   </div>
                   <Badge tone={device.status === "blocked" ? "red" : device.status === "active" ? "green" : "gray"}>{device.status === "blocked" ? t("settings.security.deviceBlocked") : device.status === "active" ? t("settings.security.deviceActive") : t("settings.security.deviceIdle")}</Badge>
                 </div>
@@ -260,7 +260,7 @@ export default function SettingsPage() {
             <div className="flex items-center gap-1.5 text-[13px] font-bold text-emerald-700">
               <span className={`h-1.5 w-1.5 rounded-full ${queueStatus === "ready" && pendingCount + failedCount + conflictCount === 0 ? "bg-emerald-500" : "bg-amber-500"}`} />{queueStatus !== "ready" ? t(queueStatus === "error" ? "sync.local.unavailable" : "sync.local.checking") : failedCount + conflictCount > 0 ? "Review sync" : pendingCount > 0 ? `${pendingCount} pending` : isOnline ? (isSyncing ? "Syncing…" : "All synced") : "Offline"}
             </div>
-            <p className="mt-2 text-[11px] text-[#64748b]">{t("settings.hub.syncHelp")}</p>
+            <p className="mt-2 text-[11px] text-ink-muted">{t("settings.hub.syncHelp")}</p>
           </div>
         </Card>
       </div>
@@ -274,7 +274,7 @@ export default function SettingsPage() {
               <Info label={t("inventory.transfers.ownerPin")} value={pinQ.isLoading ? t("settings.lock.checking") : pinQ.data?.hasPin ? t("settings.hub.pinSet") : t("settings.security.notSet")} />
               <Badge tone={pinQ.data?.hasPin ? "green" : "amber"}>{pinQ.data?.hasPin ? t("settings.hub.pinProtected") : t("settings.hub.setPinCta")}</Badge>
             </div>
-            <p className="mt-2 text-[11px] text-[#64748b]">{t("settings.hub.pinHelp")}</p>
+            <p className="mt-2 text-[11px] text-ink-muted">{t("settings.hub.pinHelp")}</p>
           </div>
         </Card>
 
@@ -282,7 +282,7 @@ export default function SettingsPage() {
           <CardHead icon={<Bell size={15} />} title={t("settings.hub.notifications")} action={<Manage href="/settings/notifications" label={t("settings.hub.configure")} />} />
           <div className="px-5 pb-4">
             <Info label={t("settings.hub.activeAlerts")} value={notifCount == null ? "—" : `${notifCount} of 4 enabled`} />
-            <p className="mt-2 text-[11px] text-[#64748b]">{t("settings.hub.notificationsHelp")}</p>
+            <p className="mt-2 text-[11px] text-ink-muted">{t("settings.hub.notificationsHelp")}</p>
           </div>
         </Card>
 
@@ -296,7 +296,7 @@ export default function SettingsPage() {
                   <Badge key={provider.id} tone={provider.status === "ready" ? "green" : provider.status === "available" ? "blue" : "amber"}>{provider.name}</Badge>
                 ))}
             </div>
-            <p className="mt-2 text-[11px] text-[#64748b]">
+            <p className="mt-2 text-[11px] text-ink-muted">
               {integrationsQ.data ? `Readiness ${integrationsQ.data.maturityScore}/100 · ${integrationsQ.data.activeKeys} API key(s), ${integrationsQ.data.activeWebhooks} webhook(s).` : "Connect billing, payments & accounting tools."}
             </p>
           </div>
@@ -322,9 +322,9 @@ export default function SettingsPage() {
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-[var(--brand-soft)] text-[var(--brand)]"><l.icon size={16} /></span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-bold text-[var(--brand-ink)]">{l.label}</span>
-                <span className="block truncate text-[11px] text-[#64748b]">{l.desc}</span>
+                <span className="block truncate text-[11px] text-ink-muted">{l.desc}</span>
               </span>
-              <ChevronRight size={15} className="shrink-0 text-[#9aa6bb]" />
+              <ChevronRight size={15} className="shrink-0 text-ink-icon" />
             </Link>
           ))}
         </div>
@@ -336,7 +336,7 @@ export default function SettingsPage() {
           <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-[var(--brand-soft)] text-[var(--brand)]"><Settings2 size={16} /></span>
           <div>
             <p className="text-[13px] font-extrabold text-[var(--brand-ink)]">{t("settings.hub.about")}</p>
-            <p className="text-[11px] text-[#64748b]">{t("settings.hub.versionLine", { version: appVersion(), build: buildId() })}</p>
+            <p className="text-[11px] text-ink-muted">{t("settings.hub.versionLine", { version: appVersion(), build: buildId() })}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] font-bold text-[var(--brand)]">
@@ -360,9 +360,9 @@ function Manage({ href, label }: { href: string; label?: string }) {
 function OverviewStat({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div className="rounded-[8px] border border-[#e7edf7] p-3">
-      <p className="text-[11px] font-semibold text-[#64748b]">{label}</p>
+      <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
       <p className="font-display text-[20px] font-black text-[var(--brand-ink)]">{value}</p>
-      <p className="text-[10px] text-[#9aa6bb]">{sub}</p>
+      <p className="text-[10px] text-ink-muted">{sub}</p>
     </div>
   );
 }

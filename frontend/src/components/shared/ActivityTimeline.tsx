@@ -69,7 +69,7 @@ export function ActivityTimeline({ entries, className, emptyMessage = "No activi
               {entry.description ? (
                 <p className="mt-0.5 text-xs text-muted-foreground">{entry.description}</p>
               ) : null}
-              <p className="mt-1 text-[11px] text-muted-foreground/70">{entry.date}</p>
+              <p className="mt-1 text-[11px] text-ink-warm">{entry.date}</p>
             </div>
           </li>
         );

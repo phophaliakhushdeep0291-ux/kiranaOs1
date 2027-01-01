@@ -32,7 +32,7 @@ export function ExpiringBatchRow({ batch }: { batch: ExpiringBatch }) {
     <li className="flex items-center justify-between gap-3 border-b py-2 last:border-b-0">
       <div className="min-w-0">
         <p className="truncate text-xs font-bold text-[var(--brand-ink)]">{batch.product.name}</p>
-        <p className="font-mono text-[10px] text-[#64748b]">
+        <p className="font-mono text-[10px] text-ink-muted">
           {batch.batchNumber} · {batch.location.name}
         </p>
       </div>
@@ -102,7 +102,7 @@ export function NearExpiryAlert({ limit = 5, className }: { limit?: number; clas
           </span>
           <div>
             <p className="text-sm font-black text-[var(--brand-ink)]">{t("inventory.nearExpiry.title")}</p>
-            <p className="text-[11px] text-[#64748b]">
+            <p className="text-[11px] text-ink-muted">
               {data.totalCount} {data.totalCount === 1 ? "batch" : "batches"} within {data.thresholds.warningDays} days
             </p>
           </div>
@@ -112,7 +112,7 @@ export function NearExpiryAlert({ limit = 5, className }: { limit?: number; clas
             <IndianRupee size={14} aria-hidden="true" />
             {Math.round(data.totalValueAtRisk).toLocaleString("en-IN")}
           </p>
-          <p className="text-[10px] font-semibold text-[#64748b]">{t("inventory.nearExpiry.atRisk")}</p>
+          <p className="text-[10px] font-semibold text-ink-muted">{t("inventory.nearExpiry.atRisk")}</p>
         </div>
       </div>
 

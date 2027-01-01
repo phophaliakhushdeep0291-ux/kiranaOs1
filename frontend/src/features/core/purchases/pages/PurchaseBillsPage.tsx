@@ -554,7 +554,7 @@ export default function PurchaseBillsPage() {
         <div className="grid grid-cols-2 divide-y divide-[#eef2f8] rounded-[14px] border border-[#e6ecf4] bg-white shadow-[0_8px_24px_rgba(15,35,80,0.04)] xl:grid-cols-4 xl:divide-y-0 xl:divide-x">
           <Insight icon={<Crown size={15} />} iconBg="bg-[#e8f0fe] text-[var(--brand)]" label="Top Supplier"
             value={topSuppliers[0]?.name ?? "—"} sub={topSuppliers[0] ? `${fmt(topSuppliers[0].amount)} (${topSuppliers[0].share}%)` : "No purchases yet"} />
-          <Insight icon={<Package size={15} />} iconBg="bg-[#fdf3e1] text-[#d97706]" label="Most Purchased Item"
+          <Insight icon={<Package size={15} />} iconBg="bg-[#fdf3e1] text-warning-ink" label="Most Purchased Item"
             value={mostPurchased?.name ?? "—"} sub={mostPurchased ? `${mostPurchased.qty.toLocaleString("en-IN")} units` : "No item data yet"} />
           <Insight icon={<ClipboardList size={15} />} iconBg="bg-[#e6f7ee] text-[var(--success-ink)]" label="Avg. Bill Value"
             value={monthStats.avg ? fmt(monthStats.avg) : "—"}
@@ -574,7 +574,7 @@ export default function PurchaseBillsPage() {
             <h2 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">Purchase Bills</h2>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-full sm:w-64">
-                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
                 <Input aria-label="Search purchase bills" className="h-9 pl-8 text-[12.5px]" placeholder="Search by bill no., supplier or product…" value={search} onChange={(event) => setSearch(event.target.value)} />
               </div>
               <Button variant="outline" className={cn("h-9 gap-1.5 rounded-[9px] text-[12px] font-bold", showFilters && "border-[var(--brand)] text-[var(--brand)]")} onClick={() => setShowFilters((s) => !s)}>
@@ -604,7 +604,7 @@ export default function PurchaseBillsPage() {
           {showFilters && (
             <div className="flex flex-wrap items-center gap-2 border-b border-[#eef2f8] bg-[#fafcff] px-5 py-2.5">
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="h-9 w-[150px] text-[12px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t("inventory.col.status")} className="h-9 w-[150px] text-[12px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="paid">Paid</SelectItem>
@@ -613,7 +613,7 @@ export default function PurchaseBillsPage() {
                 </SelectContent>
               </Select>
               <Select value={modeFilter} onValueChange={setModeFilter}>
-                <SelectTrigger className="h-9 w-[170px] text-[12px]"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t("customers.receipt.mode")} className="h-9 w-[170px] text-[12px]"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Payment Modes</SelectItem>
                   <SelectItem value="cash">Cash</SelectItem>
@@ -627,12 +627,12 @@ export default function PurchaseBillsPage() {
             </div>
           )}
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[#64748b]"><Loader2 size={16} className="animate-spin" /> Loading…</div>
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-muted"><Loader2 size={16} className="animate-spin" /> Loading…</div>
           ) : filtered.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Truck size={22} /></span>
               <p className="text-[13px] font-bold text-[var(--brand-ink)]">No purchase bills yet</p>
-              <p className="text-[12px] text-[#64748b]">Click "Add Purchase" to record your first supplier bill.</p>
+              <p className="text-[12px] text-ink-muted">Click "Add Purchase" to record your first supplier bill.</p>
             </div>
           ) : (
             <>
@@ -645,7 +645,7 @@ export default function PurchaseBillsPage() {
                         <div className="min-w-0">
                           <p className="truncate text-[14px] font-extrabold text-[var(--brand-ink)]">{row.invoiceNumber === "-" ? "Local purchase" : row.invoiceNumber}</p>
                           <p className="mt-1 truncate text-xs font-bold text-[#344668]">{row.supplierName}</p>
-                          <p className="mt-0.5 text-[11px] font-medium text-[#71809b]">{safeDate(row.date)} • {rowItems(row) ?? 0} items</p>
+                          <p className="mt-0.5 text-[11px] font-medium text-ink-muted">{safeDate(row.date)} • {rowItems(row) ?? 0} items</p>
                           {rowLineName(row) && <p className="mt-0.5 text-[11px] font-semibold text-[#52627e]">{rowLineName(row)}</p>}
                         </div>
                         <div className="text-right">
@@ -654,9 +654,9 @@ export default function PurchaseBillsPage() {
                         </div>
                       </div>
                       <div className="mt-3 grid grid-cols-3 gap-2 rounded-[12px] bg-[#f8fafc] p-2 text-center">
-                        <div><p className="text-[10px] font-bold uppercase text-[#8290a8]">Paid</p><p className="mt-1 text-xs font-black text-[#119447]">{fmt(row.paid)}</p></div>
-                        <div><p className="text-[10px] font-bold uppercase text-[#8290a8]">Due</p><p className={cn("mt-1 text-xs font-black", row.due > 0 ? "text-[#ef4444]" : "text-[#344668]")}>{fmt(row.due)}</p></div>
-                        <div><p className="text-[10px] font-bold uppercase text-[#8290a8]">Mode</p><p className="mt-1 text-xs font-black text-[#344668]">{modeLabel(row.settledPaymentMode ?? row.paymentMode)}</p></div>
+                        <div><p className="text-[10px] font-bold uppercase text-ink-muted">Paid</p><p className="mt-1 text-xs font-black text-success-ink">{fmt(row.paid)}</p></div>
+                        <div><p className="text-[10px] font-bold uppercase text-ink-muted">Due</p><p className={cn("mt-1 text-xs font-black", row.due > 0 ? "text-danger-ink" : "text-[#344668]")}>{fmt(row.due)}</p></div>
+                        <div><p className="text-[10px] font-bold uppercase text-ink-muted">Mode</p><p className="mt-1 text-xs font-black text-[#344668]">{modeLabel(row.settledPaymentMode ?? row.paymentMode)}</p></div>
                       </div>
                       <div className="mt-3 grid grid-cols-3 gap-2">
                         <Button variant="outline" className="h-11 rounded-[10px] text-[11px] font-bold" disabled={saving} onClick={() => openPay(row)}>{row.due > 0 ? "Pay" : "Payments"}</Button>
@@ -669,7 +669,7 @@ export default function PurchaseBillsPage() {
                             <DropdownMenuItem disabled={saving} onClick={() => openPay(row)}><CheckCircle2 size={14} className="mr-2" /> {row.due > 0 ? "Pay due" : "Payment history"}</DropdownMenuItem>
                             <DropdownMenuItem disabled={saving} onClick={() => openEdit(row)}><Pencil size={14} className="mr-2" /> Edit purchase</DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem className="text-rose-600 focus:text-rose-700" disabled={saving} onClick={() => setDeletingRow(row)}><Trash2 size={14} className="mr-2" /> Delete purchase</DropdownMenuItem>
+                            <DropdownMenuItem className="text-danger-ink focus:text-rose-700" disabled={saving} onClick={() => setDeletingRow(row)}><Trash2 size={14} className="mr-2" /> Delete purchase</DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
@@ -679,7 +679,7 @@ export default function PurchaseBillsPage() {
               </div>
               <div className="app-table-scroll hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[860px] text-[12.5px]">
-                  <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+                  <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                     <tr>
                       <th className="px-4 py-2.5 text-left font-bold">Purchase No.</th>
                       <th className="px-4 py-2.5 text-left font-bold">Supplier</th>
@@ -700,15 +700,15 @@ export default function PurchaseBillsPage() {
                         <tr key={`${row.source}:${row.id}`} className={i < pageRows.length - 1 ? "border-b border-[#eef2f8]" : ""}>
                           <td className="px-4 py-3">
                             <p className="font-bold text-[var(--brand-ink)]">{row.invoiceNumber === "-" ? "Local purchase" : row.invoiceNumber}</p>
-                            {rowLineName(row) && <p className="text-[11px] text-[#64748b]">{rowLineName(row)}</p>}
+                            {rowLineName(row) && <p className="text-[11px] text-ink-muted">{rowLineName(row)}</p>}
                           </td>
                           <td className="px-4 py-3 font-semibold text-[#344668]">{row.supplierName}</td>
                           <td className="whitespace-nowrap px-4 py-3 text-[#52627e]">{safeDate(row.date)}</td>
                           {cols.items && <td className="px-4 py-3 text-right text-[#52627e]">{(() => { const n = rowItems(row); return n != null ? n.toLocaleString("en-IN") : "—"; })()}</td>}
                           <td className="whitespace-nowrap px-4 py-3 text-right font-black text-[var(--brand-ink)]">{fmt(row.amount)}</td>
                           {cols.paid && <td className="whitespace-nowrap px-4 py-3 text-right text-[#344668]">{fmt(row.paid)}</td>}
-                          <td className={cn("whitespace-nowrap px-4 py-3 text-right font-bold", row.due > 0 ? "text-[#ef4444]" : "text-[#344668]")}>{fmt(row.due)}</td>
-                          {cols.mode && <td className="px-4 py-3"><span className={cn("whitespace-nowrap rounded-[7px] px-2 py-[3px] text-[11px] font-bold", MODE_CLS[row.settledPaymentMode ?? row.paymentMode] ?? "bg-[#eef2f8] text-[#64748b]")}>{modeLabel(row.settledPaymentMode ?? row.paymentMode)}</span></td>}
+                          <td className={cn("whitespace-nowrap px-4 py-3 text-right font-bold", row.due > 0 ? "text-danger-ink" : "text-[#344668]")}>{fmt(row.due)}</td>
+                          {cols.mode && <td className="px-4 py-3"><span className={cn("whitespace-nowrap rounded-[7px] px-2 py-[3px] text-[11px] font-bold", MODE_CLS[row.settledPaymentMode ?? row.paymentMode] ?? "bg-[#eef2f8] text-ink-muted")}>{modeLabel(row.settledPaymentMode ?? row.paymentMode)}</span></td>}
                           <td className="px-4 py-3"><span className={cn("rounded-[7px] px-2 py-[3px] text-[11px] font-bold", STATUS_CLS[status] ?? STATUS_CLS.due)}>{STATUS_LABEL[status] ?? status}</span></td>
                           <td className="px-4 py-3 text-right">
                             <DropdownMenu>
@@ -719,7 +719,7 @@ export default function PurchaseBillsPage() {
                                 <DropdownMenuItem disabled={row.due <= 0 || saving} onClick={() => openPay(row)}><CheckCircle2 size={14} className="mr-2" /> Pay due…</DropdownMenuItem>
                                 <DropdownMenuItem disabled={saving} onClick={() => openEdit(row)}><Pencil size={14} className="mr-2" /> Edit purchase</DropdownMenuItem>
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem className="text-rose-600 focus:text-rose-700" disabled={saving} onClick={() => setDeletingRow(row)}><Trash2 size={14} className="mr-2" /> Delete purchase</DropdownMenuItem>
+                                <DropdownMenuItem className="text-danger-ink focus:text-rose-700" disabled={saving} onClick={() => setDeletingRow(row)}><Trash2 size={14} className="mr-2" /> Delete purchase</DropdownMenuItem>
                               </DropdownMenuContent>
                             </DropdownMenu>
                           </td>
@@ -730,7 +730,7 @@ export default function PurchaseBillsPage() {
                 </table>
               </div>
               <div className="flex flex-col items-center justify-between gap-2 border-t border-[#eef2f8] px-4 py-2.5 sm:flex-row">
-                <span className="text-[11.5px] text-[#64748b]">Showing {(safePage - 1) * perPage + 1} to {Math.min(safePage * perPage, filtered.length)} of {filtered.length} bills</span>
+                <span className="text-[11.5px] text-ink-muted">Showing {(safePage - 1) * perPage + 1} to {Math.min(safePage * perPage, filtered.length)} of {filtered.length} bills</span>
                 <div className="flex items-center gap-3">
                   <div className="flex items-center gap-1">
                     <PageBtn disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>‹</PageBtn>
@@ -742,14 +742,14 @@ export default function PurchaseBillsPage() {
                         return acc;
                       }, [])
                       .map((p, idx) => p === "…"
-                        ? <span key={`gap-${idx}`} className="px-1 text-[12px] text-[#94a3b8]">…</span>
+                        ? <span key={`gap-${idx}`} className="px-1 text-[12px] text-ink-muted">…</span>
                         : <PageBtn key={p} active={p === safePage} onClick={() => setPage(p as number)}>{p}</PageBtn>)}
                     <PageBtn disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}>›</PageBtn>
                   </div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#64748b]">
+                  <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
                     Rows per page
                     <Select value={String(perPage)} onValueChange={(value) => setPerPage(Number(value))}>
-                      <SelectTrigger className="h-7 w-[60px] text-[12px]"><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label={t("products.rowsPerPage")} className="h-7 w-[60px] text-[12px]"><SelectValue /></SelectTrigger>
                       <SelectContent>{[10, 20, 50].map((n) => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
                     </Select>
                   </div>
@@ -775,7 +775,7 @@ export default function PurchaseBillsPage() {
                 <div key={s.name} className={cn("flex items-center gap-3 py-2.5", i < topSuppliers.length - 1 && "border-b border-[#eef2f8]")}>
                   <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--brand-soft)] text-[11px] font-black text-[var(--brand)]">{i + 1}</span>
                   <p className="min-w-0 flex-1 truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{s.name}</p>
-                  <span className="shrink-0 text-[11.5px] font-bold text-[#344668]">{fmt(s.amount)} <span className="text-[10px] font-semibold text-[#94a3b8]">({s.share}%)</span></span>
+                  <span className="shrink-0 text-[11.5px] font-bold text-[#344668]">{fmt(s.amount)} <span className="text-[10px] font-semibold text-ink-muted">({s.share}%)</span></span>
                 </div>
               ))}
               <Link href="/suppliers" className="flex min-h-11 items-center text-[12px] font-bold text-[var(--brand)] hover:underline">View all suppliers</Link>
@@ -791,10 +791,10 @@ export default function PurchaseBillsPage() {
             <div className="px-5 py-2">
               {recentRows.length === 0 ? <EmptyHint text="No purchases recorded yet." /> : recentRows.map((row, i) => (
                 <div key={`${row.source}:${row.id}`} className={cn("flex items-center gap-3 py-2.5", i < recentRows.length - 1 && "border-b border-[#eef2f8]")}>
-                  <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-[8px]", row.due > 0 ? "bg-[#fdf3e1] text-[#d97706]" : "bg-[#e6f7ee] text-[var(--success-ink)]")}><FileText size={14} /></span>
+                  <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-[8px]", row.due > 0 ? "bg-[#fdf3e1] text-warning-ink" : "bg-[#e6f7ee] text-[var(--success-ink)]")}><FileText size={14} /></span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12px] font-bold text-[var(--brand-ink)]">{row.invoiceNumber === "-" ? "Local purchase" : row.invoiceNumber} <span className="font-medium text-[#64748b]">from {row.supplierName}</span></p>
-                    <p className="text-[10.5px] text-[#94a3b8]">{fmt(row.amount)} <span className="text-[#cbd5e1]">•</span> {STATUS_LABEL[effectiveStatus(row)]} <span className="text-[#cbd5e1]">•</span> {safeDate(row.date)}</p>
+                    <p className="truncate text-[12px] font-bold text-[var(--brand-ink)]">{row.invoiceNumber === "-" ? "Local purchase" : row.invoiceNumber} <span className="font-medium text-ink-muted">from {row.supplierName}</span></p>
+                    <p className="text-[10.5px] text-ink-muted">{fmt(row.amount)} <span className="text-ink-muted">•</span> {STATUS_LABEL[effectiveStatus(row)]} <span className="text-ink-muted">•</span> {safeDate(row.date)}</p>
                   </div>
                 </div>
               ))}
@@ -816,13 +816,13 @@ export default function PurchaseBillsPage() {
                       <p className="min-w-0 flex-1 truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{row.supplierName}</p>
                       <div className="shrink-0 text-right">
                         <p className="text-[12.5px] font-black text-[var(--brand-ink)]">{fmt(row.due)}</p>
-                        <p className="text-[10px] font-bold text-[#ef4444]">Due {daysSince(row.date)} day{daysSince(row.date) === 1 ? "" : "s"}</p>
+                        <p className="text-[10px] font-bold text-danger-ink">Due {daysSince(row.date)} day{daysSince(row.date) === 1 ? "" : "s"}</p>
                       </div>
                     </div>
                   ))}
                   <div className="flex items-center justify-between border-t border-[#eef2f8] py-2.5">
                     <span className="text-[12px] font-bold text-[#344668]">Total Overdue</span>
-                    <span className="text-[13px] font-black text-[#ef4444]">{fmt(totals.due)}</span>
+                    <span className="text-[13px] font-black text-danger-ink">{fmt(totals.due)}</span>
                   </div>
                 </>
               )}
@@ -871,13 +871,13 @@ export default function PurchaseBillsPage() {
               <div>
                 <Label>Quantity ({editLine.unit})</Label>
                 <Input type="number" min="0" step="any" className="mt-1" value={purchaseForm.quantity} onChange={(event) => setPurchaseForm((current) => ({ ...current, quantity: event.target.value }))} />
-                <p className="mt-1 text-[11px] text-[#94a3b8]">{t(editLine.size ? "purchases.editQtySizeHelp" : "purchases.editQtyHelp", { size: editLine.size ?? "" })}</p>
+                <p className="mt-1 text-[11px] text-ink-muted">{t(editLine.size ? "purchases.editQtySizeHelp" : "purchases.editQtyHelp", { size: editLine.size ?? "" })}</p>
               </div>
             )}
             <div>
-              <Label>Payment mode</Label>
+              <Label htmlFor="purchase-edit-mode">Payment mode</Label>
               <Select value={purchaseForm.paymentMode} onValueChange={(value) => setPurchaseForm((current) => ({ ...current, paymentMode: value }))}>
-                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectTrigger id="purchase-edit-mode" className="mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="cash">Cash</SelectItem>
                   <SelectItem value="upi">UPI / bank</SelectItem>
@@ -887,7 +887,7 @@ export default function PurchaseBillsPage() {
             <div>
               <Label>Owner PIN</Label>
               <Input className="mt-1" type="password" inputMode="numeric" maxLength={4} value={editOwnerPin} onChange={(event) => setEditOwnerPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="4 digits" />
-              <p className="mt-1 text-[11px] text-[#94a3b8]">Required because purchase edits change stock or supplier balances.</p>
+              <p className="mt-1 text-[11px] text-ink-muted">Required because purchase edits change stock or supplier balances.</p>
             </div>
           </div>
           <DialogFooter>
@@ -944,7 +944,7 @@ export default function PurchaseBillsPage() {
                   </label>
                 ))}
               </div>
-              <p className="mt-1.5 text-[11px] text-[#8290a8]">Paying part cash, part UPI? Record two payments — one in each mode.</p>
+              <p className="mt-1.5 text-[11px] text-ink-muted">Paying part cash, part UPI? Record two payments — one in each mode.</p>
             </fieldset>
             <div>
               <Label htmlFor="purchase-pay-reference">Reference (optional)</Label>
@@ -955,7 +955,7 @@ export default function PurchaseBillsPage() {
               <div className="space-y-2">
                 {supplierPayments.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500">No separate supplier payments recorded yet.</div> : supplierPayments.map((payment) => {
                   const reversed = String(payment.status ?? "active") === "reversed";
-                  return <div key={String(payment.id)} className="rounded-xl border border-slate-200 p-3"><div className="flex items-start justify-between gap-3"><div><p className={cn("font-black", reversed ? "text-slate-400 line-through" : "text-slate-900")}>{fmt(Number(payment.amount ?? 0))}</p><p className="text-xs text-slate-500">{modeLabel(String(payment.mode ?? "cash"))} · {safeDate(String(payment.paid_at ?? payment.created_at ?? ""))}</p></div>{reversed ? <span className="text-xs font-bold text-rose-700">Reversed</span> : <Button variant="outline" className="h-11 text-xs text-rose-700" onClick={() => setReversingPayment(payment)}>Reverse</Button>}</div></div>;
+                  return <div key={String(payment.id)} className="rounded-xl border border-slate-200 p-3"><div className="flex items-start justify-between gap-3"><div><p className={cn("font-black", reversed ? "text-ink-muted line-through" : "text-slate-900")}>{fmt(Number(payment.amount ?? 0))}</p><p className="text-xs text-slate-500">{modeLabel(String(payment.mode ?? "cash"))} · {safeDate(String(payment.paid_at ?? payment.created_at ?? ""))}</p></div>{reversed ? <span className="text-xs font-bold text-rose-700">Reversed</span> : <Button variant="outline" className="h-11 text-xs text-rose-700" onClick={() => setReversingPayment(payment)}>Reverse</Button>}</div></div>;
                 })}
               </div>
             </div>
@@ -1423,15 +1423,15 @@ function AddPurchasePanel({ open, width, onResizeStart, products, suppliers, exi
 
         {/* Notes */}
         <section className="space-y-2">
-          <h3 className="text-[13px] font-black text-[#13274d]">Notes <span className="font-semibold text-[#94a3b8]">(Optional)</span></h3>
+          <h3 className="text-[13px] font-black text-[#13274d]">Notes <span className="font-semibold text-ink-muted">(Optional)</span></h3>
           <textarea
             value={notes}
             maxLength={250}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Enter any notes about this purchase…"
-            className="h-20 w-full resize-none rounded-[10px] border border-[#e2e8f0] px-3 py-2 text-[12.5px] text-[var(--brand-ink)] outline-none placeholder:text-[#9aa6bb] focus:border-[var(--brand)]"
+            className="h-20 w-full resize-none rounded-[10px] border border-[#e2e8f0] px-3 py-2 text-[12.5px] text-[var(--brand-ink)] outline-none placeholder:text-ink-muted focus:border-[var(--brand)]"
           />
-          <p className="text-right text-[10px] text-[#94a3b8]">{notes.length}/250</p>
+          <p className="text-right text-[10px] text-ink-muted">{notes.length}/250</p>
         </section>
       </div>
 
@@ -1485,7 +1485,7 @@ function Kpi({ label, value, icon, iconBg, sub, subTone = "muted", delta, deltaS
   return (
     <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[11.5px] font-semibold leading-tight text-[#64748b]">{label}</p>
+        <p className="text-[11.5px] font-semibold leading-tight text-ink-muted">{label}</p>
         <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-[10px]", iconBg)}>{icon}</span>
       </div>
       <p className="truncate font-display text-[21px] font-black leading-none text-[var(--brand-ink)]">{loading ? "…" : value}</p>
@@ -1500,7 +1500,7 @@ function Insight({ icon, iconBg, label, value, sub, subTone = "muted" }: { icon:
     <div className="flex items-center gap-3 px-4 py-3.5">
       <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full", iconBg)}>{icon}</span>
       <div className="min-w-0">
-        <p className="text-[10.5px] font-semibold text-[#64748b]">{label}</p>
+        <p className="text-[10.5px] font-semibold text-ink-muted">{label}</p>
         <p className="truncate text-[13px] font-black text-[var(--brand-ink)]">{value}</p>
         <p className={cn("truncate text-[10.5px] font-bold", cls)}>{sub}</p>
       </div>
@@ -1519,5 +1519,5 @@ function PageBtn({ children, active, disabled, onClick }: { children: React.Reac
 }
 
 function EmptyHint({ text }: { text: string }) {
-  return <p className="py-6 text-center text-[12px] text-[#94a3b8]">{text}</p>;
+  return <p className="py-6 text-center text-[12px] text-ink-muted">{text}</p>;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { AA_LARGE_TEXT_OR_ICON, AA_TEXT, contrastRatio, loadPalette } from "./low-contrast-text";
 
 /**
  * The ground is warm on purpose, and warmth costs contrast.
@@ -15,28 +16,23 @@ import { readFileSync } from "node:fs";
  * 4.486:1, just under the 4.5 required for normal text. It reads fine and fails
  * the standard, which is the worst combination.
  *
- * This test is the guard. It is deliberately written against the *darkest
- * body grey actually in use* rather than a token, because the greys are
- * literals scattered across 90 files and the ground is the one thing that can
- * move them all.
+ * The greys have since become shared inks (`--ink-muted` and its siblings), which
+ * is what makes this guard complete: it can now check every colour secondary text
+ * is painted with, on paper and on each pale fill the app puts behind text, rather
+ * than one literal standing in for the rest. Which file uses which colour is
+ * `low-contrast-text.test.ts`'s job.
  */
 
 const css = readFileSync("src/index.css", "utf8");
+const palette = loadPalette();
 
-/** WCAG relative luminance. */
-function luminance(hex: string): number {
-  const h = hex.replace("#", "");
-  const channel = (pair: string) => {
-    const v = Number.parseInt(pair, 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * channel(h.slice(0, 2)) + 0.7152 * channel(h.slice(2, 4)) + 0.0722 * channel(h.slice(4, 6));
+function colour(value: string) {
+  const resolved = palette.resolve(value);
+  if (!resolved) throw new Error(`${value} does not resolve to a colour; update this guard`);
+  return resolved;
 }
 
-function contrast(a: string, b: string): number {
-  const [x, y] = [luminance(a), luminance(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-}
+const contrast = (a: string, b: string) => contrastRatio(colour(a), colour(b));
 
 /** The mobile ground, read from the stylesheet rather than restated here. */
 function mobileGround(): string {
@@ -45,9 +41,21 @@ function mobileGround(): string {
   return match[1];
 }
 
-/** The most-used body grey in the app. If this clears, the lighter ones do too. */
+/** Tailwind's slate-500, near enough: index.css still sets labels in it. */
 const BODY_GREY = "#64748b";
-const AA_NORMAL_TEXT = 4.5;
+
+/**
+ * The pale fills each ink is set on, darkest first. Taken from the class names in
+ * use, so an ink that clears these clears the lighter ones too.
+ */
+const INK_GROUNDS: Record<string, string[]> = {
+  "--ink-muted": ["#e6ecf4", "#eaf2ff", "#eef2f8", "#f1f5f9"],
+  "--ink-warm": ["#f5f3f0", "#faf7f0"],
+  "--success-ink": ["#dcfce7", "#e6f7ee", "#eaf9ef"],
+  "--warning-ink": ["#ffedd5", "#fef3c6", "#fff2df"],
+  "--danger-ink": ["#fee2e2", "#ffecef", "#fff1f2"],
+  "--info-ink": ["#d9f8fd", "#e6f7ff"],
+};
 
 describe("the warm ground keeps body text legible", () => {
   it("leaves the most-used grey above the AA floor", () => {
@@ -55,7 +63,21 @@ describe("the warm ground keeps body text legible", () => {
     expect(
       ratio,
       `#64748b measures ${ratio.toFixed(3)}:1 on ${mobileGround()}. Warming the ground further moves every hardcoded grey with it.`,
-    ).toBeGreaterThanOrEqual(AA_NORMAL_TEXT);
+    ).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  it.each(Object.entries(INK_GROUNDS))("keeps %s readable on paper, on white and on its own pale fills", (ink, fills) => {
+    for (const ground of ["#ffffff", mobileGround(), ...fills]) {
+      const ratio = contrast(`var(${ink})`, ground);
+      expect(ratio, `${ink} measures ${ratio.toFixed(2)}:1 on ${ground}`).toBeGreaterThanOrEqual(AA_TEXT);
+    }
+  });
+
+  it("keeps the icon grey visible, and muted text readable on the muted fill", () => {
+    for (const ground of ["#ffffff", mobileGround(), ...INK_GROUNDS["--ink-muted"]]) {
+      expect(contrast("var(--ink-icon)", ground), `--ink-icon on ${ground}`).toBeGreaterThanOrEqual(AA_LARGE_TEXT_OR_ICON);
+    }
+    expect(contrast("hsl(var(--muted-foreground))", "hsl(var(--muted))")).toBeGreaterThanOrEqual(AA_TEXT);
   });
 
   it("is still warm rather than white", () => {

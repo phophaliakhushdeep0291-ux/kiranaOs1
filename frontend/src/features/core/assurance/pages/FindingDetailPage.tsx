@@ -416,7 +416,7 @@ export default function FindingDetailPage() {
                         <p className="break-words text-[11px] text-muted-foreground">{evidence.referenceValue}</p>
                         <p className="mt-0.5 text-[10px] text-muted-foreground">{fmtDateTime(evidence.createdAt)}</p>
                         {Number(evidence.extractedMetadata?.reuseCount ?? 0) > 0 ? (
-                          <p className="mt-1 text-[11px] font-medium text-[#d97706]">
+                          <p className="mt-1 text-[11px] font-medium text-warning-ink">
                             Also attached to {String(evidence.extractedMetadata.reuseCount)} other finding(s)
                           </p>
                         ) : null}

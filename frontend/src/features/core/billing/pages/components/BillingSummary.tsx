@@ -393,7 +393,7 @@ export function BillingSummary({
                   : selectedCustomerName}
               </p>
               {billType !== BillInputBillType.normal_sale && (
-                <p className="text-[10px] capitalize text-[#6b7895] leading-none">
+                <p className="text-[10px] capitalize text-ink-muted leading-none">
                   {billType.replace(/_/g, " ")}
                 </p>
               )}
@@ -418,7 +418,7 @@ export function BillingSummary({
               onClick={() => setBillType(BillInputBillType.normal_sale)}
               className={`flex min-h-[58px] items-center gap-2 rounded-[9px] border px-3 text-left transition-all ${
                 !isEstimateBill
-                  ? "border-[#b9f0cb] bg-white text-[#0f9f49] shadow-[0_8px_18px_rgba(25,184,90,0.12)]"
+                  ? "border-[#b9f0cb] bg-white text-success-ink shadow-[0_8px_18px_rgba(25,184,90,0.12)]"
                   : "border-transparent bg-transparent text-[#6B6455] hover:bg-white"
               }`}
             >
@@ -427,7 +427,7 @@ export function BillingSummary({
               </span>
               <span className="min-w-0">
                 <span className="block text-[12px] font-black">{t("billing.summary.pakkaBill")}</span>
-                <span className="block text-[10px] font-semibold opacity-75">{t("billing.summary.pakkaBillHint")}</span>
+                <span className="block text-[10px] font-semibold">{t("billing.summary.pakkaBillHint")}</span>
               </span>
             </button>
             <button
@@ -446,7 +446,7 @@ export function BillingSummary({
               </span>
               <span className="min-w-0">
                 <span className="block text-[12px] font-black">{t("billing.summary.estimateBill")}</span>
-                <span className="block text-[10px] font-semibold opacity-75">{t("billing.summary.estimateBillHint")}</span>
+                <span className="block text-[10px] font-semibold">{t("billing.summary.estimateBillHint")}</span>
               </span>
             </button>
           </div>
@@ -527,7 +527,7 @@ export function BillingSummary({
                   )}
                   {(creditAmount > 0 || billType === BillInputBillType.udhar_entry) &&
                     !hasCreditCustomerIdentity && (
-                      <p className="text-xs text-amber-600">{t("billing.summary.udharNeedsIdentity", { credit: words.credit })}</p>
+                      <p className="text-xs text-warning-ink">{t("billing.summary.udharNeedsIdentity", { credit: words.credit })}</p>
                     )}
                 </>
               )}
@@ -591,14 +591,14 @@ export function BillingSummary({
 
             {lineDiscountTotal > 0 && (
               <div className="flex h-[29px] items-center justify-between text-[12px]">
-                <span className="font-semibold text-[#6B6455]">{t("billing.summary.lineDiscounts")} <span className="text-[10px] text-[#A9A395]">{t("billing.summary.lineDiscountsHint")}</span></span>
-                <span data-testid="text-line-discounts" className="font-black text-[#1a8a4e]">−{fmtRs(lineDiscountTotal)}</span>
+                <span className="font-semibold text-[#6B6455]">{t("billing.summary.lineDiscounts")} <span className="text-[10px] text-ink-warm">{t("billing.summary.lineDiscountsHint")}</span></span>
+                <span data-testid="text-line-discounts" className="font-black text-success-ink">−{fmtRs(lineDiscountTotal)}</span>
               </div>
             )}
 
             {loyaltyDiscount > 0 && (
               <div className="flex h-[29px] items-center justify-between text-[12px]">
-                <span className="font-semibold text-[#6B6455]">{t("billing.summary.loyaltyRewards")} <span className="text-[10px] text-[#A9A395]">{t("billing.summary.loyaltyPointsHint", { points: loyaltyPoints.toLocaleString("en-IN") })}</span></span>
+                <span className="font-semibold text-[#6B6455]">{t("billing.summary.loyaltyRewards")} <span className="text-[10px] text-ink-warm">{t("billing.summary.loyaltyPointsHint", { points: loyaltyPoints.toLocaleString("en-IN") })}</span></span>
                 <span className="font-black text-violet-700">−{fmtRs(loyaltyDiscount)}</span>
               </div>
             )}
@@ -607,7 +607,7 @@ export function BillingSummary({
             {gstAmount > 0 && (
               <div className="flex h-[29px] items-center justify-between text-[12px]">
                 <span className="font-semibold text-[#6B6455]">
-                  {t("billing.summary.gst")} <span className="text-[10.5px] text-[#A9A395]">({describeTaxSplit(gstAmount, { cgst: gstCgst, sgst: gstSgst, igst: gstIgst, supplyType: gstSupplyType })})</span>
+                  {t("billing.summary.gst")} <span className="text-[10.5px] text-ink-warm">({describeTaxSplit(gstAmount, { cgst: gstCgst, sgst: gstSgst, igst: gstIgst, supplyType: gstSupplyType })})</span>
                 </span>
                 <span data-testid="text-gst" className={gstMode === "exclusive" ? "font-black text-[#3D4354]" : "font-bold text-[#7C7566]"}>
                   {gstMode === "exclusive" ? `+${fmtRs(gstAmount)}` : t("billing.summary.gstInclusive", { amount: fmtRs(gstAmount) })}
@@ -648,7 +648,7 @@ export function BillingSummary({
             {/* Why the discount — feeds the discounts report. Only shown once a discount exists. */}
             {safeDiscount > 0 && (
               <div className="flex h-[29px] items-center justify-between gap-2 text-[12px]">
-                <span className="shrink-0 font-semibold text-[#98917F]">{t("billing.summary.discountReason")}</span>
+                <span className="shrink-0 font-semibold text-ink-warm">{t("billing.summary.discountReason")}</span>
                 <input
                   data-testid="input-discount-reason"
                   type="text"
@@ -656,7 +656,7 @@ export function BillingSummary({
                   value={discountReason}
                   onChange={(e) => setDiscountReason(e.target.value)}
                   placeholder={t("billing.summary.discountReasonPlaceholder")}
-                  className="w-full max-w-[200px] rounded-[7px] border border-transparent bg-[#FAF7F0] px-2 py-1 text-right text-[11px] font-semibold text-[#585E76] placeholder:text-[#9aa7bd] focus:border-[#dbe8ff] focus:bg-white focus:outline-none"
+                  className="w-full max-w-[200px] rounded-[7px] border border-transparent bg-[#FAF7F0] px-2 py-1 text-right text-[11px] font-semibold text-[#585E76] placeholder:text-ink-muted focus:border-[#dbe8ff] focus:bg-white focus:outline-none"
                 />
               </div>
             )}
@@ -682,7 +682,7 @@ export function BillingSummary({
 
           <button type="button" onClick={() => setShowSaleExtras((value) => !value)} aria-expanded={showSaleExtras} className="flex min-h-11 w-full items-center rounded-[9px] border border-[#dfe8f5] bg-[#f8fbff] px-3.5 text-left text-[12px] font-extrabold text-[#6B6455]">
             {t("billing.summary.moreOptions")}
-            <span className="ml-2 text-[10px] font-semibold text-[#98917F]">{t("billing.summary.moreOptionsHint")}</span>
+            <span className="ml-2 text-[10px] font-semibold text-ink-warm">{t("billing.summary.moreOptionsHint")}</span>
             <ChevronDown size={15} className={`ml-auto transition-transform ${showSaleExtras ? "rotate-180" : ""}`} />
           </button>
 
@@ -699,7 +699,7 @@ export function BillingSummary({
                 <input autoFocus value={couponCode} onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); onCouponApplied?.(null, 0, ""); setCouponMsg(null); }} onKeyDown={(e) => e.key === "Enter" && void handleApplyCoupon()} placeholder={t("billing.summary.couponPlaceholder")} className="h-11 flex-1 rounded-[7px] border border-[#dbe8ff] bg-white px-3 text-[11px] font-semibold uppercase placeholder:font-medium placeholder:normal-case focus:outline-none focus:ring-2 focus:ring-[var(--brand)]" />
                 <button onClick={() => void handleApplyCoupon()} disabled={couponBusy || !couponCode.trim() || subtotal <= 0} className="inline-flex h-11 items-center gap-1 rounded-[7px] bg-[var(--brand)] px-3 text-[11px] font-semibold text-white hover:bg-[#0054e8] disabled:opacity-50">{couponBusy ? <Loader2 size={11} className="animate-spin" /> : <Tag size={11} />} Apply</button>
               </div>
-              {couponMsg && <p className={`pt-1.5 text-[10px] font-semibold ${couponMsg.ok ? "text-[var(--success-ink)]" : "text-rose-500"}`}>{couponMsg.text}</p>}
+              {couponMsg && <p className={`pt-1.5 text-[10px] font-semibold ${couponMsg.ok ? "text-[var(--success-ink)]" : "text-danger-ink"}`}>{couponMsg.text}</p>}
             </div>
           )}
 
@@ -853,7 +853,7 @@ export function BillingSummary({
             <button
               data-testid="button-clear-cart"
               onClick={onClearCart}
-              className="mt-1 min-h-11 w-full self-center rounded-lg py-1.5 text-xs font-medium text-[#6B6455] hover:bg-red-50 hover:text-red-600"
+              className="mt-1 min-h-11 w-full self-center rounded-lg py-1.5 text-xs font-medium text-[#6B6455] hover:bg-red-50 hover:text-danger-ink"
             >
               {t("billing.summary.clearCart")}
             </button>
@@ -908,7 +908,7 @@ function SecBtn({
       data-testid={testId}
       onClick={onClick}
       disabled={disabled}
-      className={primary ? "flex min-h-11 items-center justify-center gap-1 rounded-[9px] border border-[#15803d] bg-[#16a34a] py-2 text-xs font-bold text-white transition-colors hover:bg-[#15803d] disabled:pointer-events-none disabled:opacity-40" : "flex min-h-11 items-center justify-center gap-1 rounded-[9px] border border-[#e2eaf5] bg-white py-2 text-xs font-bold text-[#3D4354] transition-colors hover:bg-[#FAF7F0] disabled:pointer-events-none disabled:opacity-40"}
+      className={primary ? "flex min-h-11 items-center justify-center gap-1 rounded-[9px] border border-[#15803d] bg-success-ink py-2 text-xs font-bold text-white transition-colors hover:bg-[#14532d] disabled:pointer-events-none disabled:opacity-40" : "flex min-h-11 items-center justify-center gap-1 rounded-[9px] border border-[#e2eaf5] bg-white py-2 text-xs font-bold text-[#3D4354] transition-colors hover:bg-[#FAF7F0] disabled:pointer-events-none disabled:opacity-40"}
     >
       <span className="hidden @[24rem]:inline">{icon}</span>
       <span>{label}</span>

@@ -212,7 +212,7 @@ export default function RentalsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#eef2f8] px-5 py-3.5">
             <div>
               <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">Rental bookings</h3>
-              <p className="mt-0.5 text-[11.5px] text-[#64748b]">
+              <p className="mt-0.5 text-[11.5px] text-ink-muted">
                 A booked outfit is hidden from customers for its dates and comes back the day it is returned.
               </p>
             </div>
@@ -237,7 +237,7 @@ export default function RentalsPage() {
               ))}
             </div>
             <div className="relative ml-auto min-w-[200px] flex-1 sm:max-w-[280px]">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
+              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
               <Input
                 className="h-11 lg:mouse:h-9 pl-8"
                 placeholder="Name, mobile, booking no."
@@ -248,14 +248,14 @@ export default function RentalsPage() {
           </div>
 
           {bookingsQ.isLoading ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[#64748b]"><Loader2 size={16} className="animate-spin" /> Loading…</div>
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-muted"><Loader2 size={16} className="animate-spin" /> Loading…</div>
           ) : bookingsQ.isError ? (
             <div className="py-12 text-center text-[13px] text-rose-600">Couldn't load bookings. Check your connection.</div>
           ) : rows.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Shirt size={22} /></span>
               <p className="text-[13px] font-bold text-[var(--brand-ink)]">{all.length === 0 ? "No rentals booked yet" : "Nothing matches this filter"}</p>
-              <p className="max-w-[380px] text-[12px] text-[#64748b]">
+              <p className="max-w-[380px] text-[12px] text-ink-muted">
                 {all.length === 0
                   ? "Take a booking with the renter's name, address and mobile, and the dates the outfit is needed."
                   : "Try another status or clear the search."}
@@ -264,7 +264,7 @@ export default function RentalsPage() {
           ) : (
             <div className="app-table-scroll overflow-x-auto">
               <table className="trade-mobile-table w-full text-[13px]">
-                <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+                <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                   <tr>
                     <th className="px-5 py-2.5 text-left font-bold">Renter</th>
                     <th className="px-5 py-2.5 text-left font-bold">Items</th>
@@ -284,7 +284,7 @@ export default function RentalsPage() {
                           <p className="font-bold text-[var(--brand-ink)]">{booking.customerName}</p>
                           <p className="mt-0.5 flex items-center gap-1 text-[11.5px] text-[#52627e]"><Phone size={11} /> {booking.customerPhone || "—"}</p>
                           {booking.customerAddress && (
-                            <p className="mt-0.5 flex max-w-[240px] items-start gap-1 text-[11px] text-[#8492ac]">
+                            <p className="mt-0.5 flex max-w-[240px] items-start gap-1 text-[11px] text-ink-muted">
                               <MapPin size={11} className="mt-[2px] shrink-0" />
                               <span className="line-clamp-2">{booking.customerAddress}</span>
                             </p>
@@ -308,7 +308,7 @@ export default function RentalsPage() {
                             <CalendarRange size={13} className="text-[#8492ac]" />
                             {fmtDay(booking.fromDateKey)} – {fmtDay(booking.toDateKey)}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-[#8492ac]">{daysOut(booking)} day{daysOut(booking) === 1 ? "" : "s"}</p>
+                          <p className="mt-0.5 text-[11px] text-ink-muted">{daysOut(booking)} day{daysOut(booking) === 1 ? "" : "s"}</p>
                         </td>
                         <td data-label="Status" className="px-5 py-3 align-top">
                           <span className={cn("rounded-[7px] px-2 py-[3px] text-[11px] font-bold", CHIP_TONES[chip.tone])}>{chip.label}</span>
@@ -318,7 +318,7 @@ export default function RentalsPage() {
                         </td>
                         <td data-label="Balance" className="px-5 py-3 text-right align-top">
                           <p className="font-bold text-[var(--brand-ink)]">{inr(booking.balanceDue)}</p>
-                          {booking.depositAmount > 0 && <p className="mt-0.5 text-[11px] text-[#8492ac]">{inr(booking.depositHeld ?? booking.depositAmount)} {t(booking.financialVersion === 1 ? "rental.money.depositHeld" : "rental.money.depositUnverified")}</p>}
+                          {booking.depositAmount > 0 && <p className="mt-0.5 text-[11px] text-ink-muted">{inr(booking.depositHeld ?? booking.depositAmount)} {t(booking.financialVersion === 1 ? "rental.money.depositHeld" : "rental.money.depositUnverified")}</p>}
                         </td>
                         <td data-label="Actions" className="px-5 py-3 align-top">
                           <div className="flex flex-wrap items-center justify-end gap-2 lg:mouse:gap-1.5">
@@ -476,13 +476,13 @@ function ReturnDialog({ booking, saving, onClose, onConfirm }: {
                 <Input id="rental-return-damage" className="h-10" type="number" min="0" step="0.01" value={damageCharge} onChange={(e) => setDamageCharge(e.target.value)} />
               </div>
             </div>
-            <p className="text-[11px] text-[#8492ac]">
+            <p className="text-[11px] text-ink-muted">
               {t("rental.money.returnHelp")}
             </p>
             <div className="flex gap-2.5 pt-1">
               <Button variant="outline" className="h-11 flex-1 rounded-[10px] font-bold" onClick={onClose}>Cancel</Button>
               <Button
-                className="h-11 flex-1 gap-2 rounded-[10px] bg-emerald-600 font-black text-white hover:bg-emerald-700"
+                className="h-11 flex-1 gap-2 rounded-[10px] bg-emerald-700 font-black text-white hover:bg-emerald-800"
                 disabled={saving}
                 onClick={() => onConfirm(Number(lateFee) || 0, Number(damageCharge) || 0)}
               >
@@ -523,12 +523,12 @@ function Kpi({ icon, label, value, tone }: {
   const ring =
     tone === "blue" ? "bg-[var(--brand-soft)] text-[var(--brand)]"
       : tone === "violet" ? "bg-violet-50 text-violet-600"
-        : tone === "rose" ? "bg-rose-50 text-rose-600"
-          : "bg-emerald-50 text-emerald-600";
+        : tone === "rose" ? "bg-rose-50 text-danger-ink"
+          : "bg-emerald-50 text-success-ink";
   return (
     <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="flex items-center justify-between">
-        <p className="text-[11px] font-semibold text-[#64748b]">{label}</p>
+        <p className="text-[11px] font-semibold text-ink-muted">{label}</p>
         <span className={`grid h-11 w-11 place-items-center lg:mouse:h-8 lg:mouse:w-8 rounded-[9px] ${ring}`}>{icon}</span>
       </div>
       <p className="mt-1.5 truncate font-display text-[24px] font-black leading-none text-[var(--brand-ink)]">{value}</p>

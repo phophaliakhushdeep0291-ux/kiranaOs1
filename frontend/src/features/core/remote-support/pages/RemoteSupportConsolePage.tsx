@@ -328,8 +328,8 @@ export default function RemoteSupportConsolePage() {
                           <span
                             className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
                               suggestion.tier === "auto"
-                                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                                : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                                ? "bg-emerald-500/10 text-success-ink dark:text-emerald-400"
+                                : "bg-amber-500/10 text-warning-ink dark:text-amber-400"
                             }`}
                           >
                             {suggestion.tier === "auto" ? "automatic" : "needs you"}
@@ -412,7 +412,7 @@ export default function RemoteSupportConsolePage() {
               </CardHeader>
               <CardContent className="space-y-3">
                 {settingNotice ? (
-                  <p className="text-sm text-emerald-600 dark:text-emerald-400">{settingNotice}</p>
+                  <p className="text-sm text-success-ink dark:text-emerald-400">{settingNotice}</p>
                 ) : null}
 
                 {settings.map((setting) => (

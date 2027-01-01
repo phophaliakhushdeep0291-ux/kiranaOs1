@@ -280,11 +280,11 @@ export default function ExpensesPage() {
         {/* Toolbar */}
         <div className="flex flex-col gap-3 rounded-[14px] border border-[#e6ecf4] bg-white p-3 shadow-[0_8px_24px_rgba(15,35,80,0.04)] lg:flex-row lg:items-center">
           <div className="relative flex-1">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
             <Input className="h-10 pl-9" placeholder="Search by description, vendor or notes…" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
           </div>
           <Select value={rangeOption} onValueChange={(v) => { setRangeOption(v); setPage(1); }}>
-            <SelectTrigger className="h-10 w-full lg:w-[160px]"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label={t("assurance.period.label")} className="h-10 w-full lg:w-[160px]"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="this-month">This Month</SelectItem>
               <SelectItem value="last-month">Last Month</SelectItem>
@@ -293,7 +293,7 @@ export default function ExpensesPage() {
             </SelectContent>
           </Select>
           <Select value={category} onValueChange={(v) => { setCategory(v); setPage(1); }}>
-            <SelectTrigger className="h-10 w-full lg:w-[170px]"><SelectValue placeholder="All Categories" /></SelectTrigger>
+            <SelectTrigger aria-label={t("products.col.category")} className="h-10 w-full lg:w-[170px]"><SelectValue placeholder="All Categories" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Categories</SelectItem>
               {categoryOptions.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
@@ -310,23 +310,25 @@ export default function ExpensesPage() {
           {/* Category donut */}
           <div className="rounded-[14px] border border-[#e6ecf4] bg-white p-5 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
             <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">Expenses by Category</h3>
-            <p className="text-[11px] text-[#64748b]">This month</p>
+            <p className="text-[11px] text-ink-muted">This month</p>
             {donutData.length === 0 ? (
-              <p className="py-12 text-center text-[12px] text-[#94a3b8]">No expenses this month yet.</p>
+              <p className="py-12 text-center text-[12px] text-ink-muted">No expenses this month yet.</p>
             ) : (
               <div className="mt-2 flex items-center gap-4">
                 <div className="relative h-[150px] w-[150px] shrink-0">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={donutData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={72} paddingAngle={2} strokeWidth={0}>
-                        {donutData.map((d) => <Cell key={d.name} fill={d.color} />)}
-                      </Pie>
-                      <Tooltip formatter={(v: number) => inr(v)} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <div aria-hidden="true" className="h-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie rootTabIndex={-1} data={donutData} dataKey="value" nameKey="name" innerRadius={50} outerRadius={72} paddingAngle={2} strokeWidth={0}>
+                          {donutData.map((d) => <Cell key={d.name} fill={d.color} />)}
+                        </Pie>
+                        <Tooltip formatter={(v: number) => inr(v)} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
                   <div className="pointer-events-none absolute inset-0 grid place-items-center">
                     <div className="text-center">
-                      <p className="text-[9px] font-semibold uppercase tracking-wide text-[#94a3b8]">Total</p>
+                      <p className="text-[9px] font-semibold uppercase tracking-wide text-ink-muted">Total</p>
                       <p className="font-display text-[15px] font-black text-[var(--brand-ink)]">{inr(ov?.month)}</p>
                     </div>
                   </div>
@@ -337,7 +339,7 @@ export default function ExpensesPage() {
                       <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: d.color }} />
                       <span className="flex-1 truncate font-semibold text-[#344668]">{d.name}</span>
                       <span className="shrink-0 font-bold text-[var(--brand-ink)]">{inr(d.value)}</span>
-                      <span className="shrink-0 text-[10px] text-[#94a3b8]">({ov?.month ? Math.round((d.value / ov.month) * 100) : 0}%)</span>
+                      <span className="shrink-0 text-[10px] text-ink-muted">({ov?.month ? Math.round((d.value / ov.month) * 100) : 0}%)</span>
                     </li>
                   ))}
                 </ul>
@@ -350,23 +352,23 @@ export default function ExpensesPage() {
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">Monthly Spending Trend</h3>
-                <p className="text-[11px] text-[#64748b]">Last 6 months</p>
+                <p className="text-[11px] text-ink-muted">Last 6 months</p>
               </div>
             </div>
             <div className="mt-2 h-[170px]">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={trendData} margin={{ top: 10, right: 10, bottom: 0, left: 0 }}>
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "#94a3b8" }} />
-                  <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: "#94a3b8" }} tickFormatter={(v: number) => (v >= 1000 ? `₹${Math.round(v / 1000)}K` : `₹${v}`)} width={48} />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "var(--ink-muted)" }} />
+                  <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 10, fill: "var(--ink-muted)" }} tickFormatter={(v: number) => (v >= 1000 ? `₹${Math.round(v / 1000)}K` : `₹${v}`)} width={48} />
                   <Tooltip formatter={(v: number) => [inr(v), "Spent"]} labelStyle={{ fontWeight: 700 }} />
                   <Line type="monotone" dataKey="total" stroke="var(--brand)" strokeWidth={2.5} dot={{ r: 3.5, fill: "#fff", stroke: "var(--brand)", strokeWidth: 2 }} activeDot={{ r: 5 }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
             <div className="mt-2 flex items-center justify-between border-t border-[#eef2f8] pt-2.5 text-[12px]">
-              <span className="text-[#64748b]">Average monthly expense: <span className="font-bold text-[var(--brand-ink)]">{inr(ov?.monthlyAverage)}</span></span>
+              <span className="text-ink-muted">Average monthly expense: <span className="font-bold text-[var(--brand-ink)]">{inr(ov?.monthlyAverage)}</span></span>
               {trendDelta != null && (
-                <span className={cn("flex items-center gap-1 font-bold", trendDelta <= 0 ? "text-emerald-600" : "text-rose-500")}>
+                <span className={cn("flex items-center gap-1 font-bold", trendDelta <= 0 ? "text-success-ink" : "text-danger-ink")}>
                   {trendDelta <= 0 ? <ArrowDown size={13} /> : <ArrowUp size={13} />}{Math.abs(trendDelta)}% vs 6 months ago
                 </span>
               )}
@@ -378,17 +380,17 @@ export default function ExpensesPage() {
         <div className="overflow-hidden rounded-[14px] border border-[#e6ecf4] bg-white shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
           <div className="flex items-center gap-2 border-b border-[#eef2f8] px-5 py-3.5">
             <h3 className="font-display text-[14px] font-black tracking-tight text-[var(--brand-ink)]">All Expenses</h3>
-            <span className="text-[11px] text-[#94a3b8]">{rows.length === 0 ? "" : `Showing ${(safePage - 1) * pageSize + 1} to ${Math.min(safePage * pageSize, rows.length)} of ${rows.length} expenses`}</span>
+            <span className="text-[11px] text-ink-muted">{rows.length === 0 ? "" : `Showing ${(safePage - 1) * pageSize + 1} to ${Math.min(safePage * pageSize, rows.length)} of ${rows.length} expenses`}</span>
           </div>
           {expensesQ.isLoading && rows.length === 0 && isOnline ? (
-            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[#64748b]"><Loader2 size={16} className="animate-spin" /> Loading…</div>
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-muted"><Loader2 size={16} className="animate-spin" /> Loading…</div>
           ) : expensesQ.isError && rows.length === 0 && isOnline ? (
             <div className="py-12 text-center text-[13px] text-rose-600">Couldn't load expenses. Check your connection and retry.</div>
           ) : rows.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"><Receipt size={22} /></span>
               <p className="text-[13px] font-bold text-[var(--brand-ink)]">No expenses found</p>
-              <p className="text-[12px] text-[#64748b]">Add rent, salary, utilities and other costs to track your profit.</p>
+              <p className="text-[12px] text-ink-muted">Add rent, salary, utilities and other costs to track your profit.</p>
             </div>
           ) : (
             <>
@@ -410,7 +412,7 @@ export default function ExpensesPage() {
                         </div>
                         <div className="shrink-0 text-right">
                           <p className="text-[15px] font-black text-[var(--brand-ink)]">{inr(e.amount)}</p>
-                          <p className="mt-1 text-[11px] font-medium text-[#71809b]">{fmtDate(e.spentAt)}</p>
+                          <p className="mt-1 text-[11px] font-medium text-ink-muted">{fmtDate(e.spentAt)}</p>
                         </div>
                       </div>
                       <div className="mt-3 grid grid-cols-2 gap-2">
@@ -423,7 +425,7 @@ export default function ExpensesPage() {
               </div>
               <div className="app-table-scroll hidden overflow-x-auto md:block">
                 <table className="w-full text-[12.5px]">
-                  <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-[#64748b]">
+                  <thead className="bg-[#f7f9fd] text-[11px] uppercase tracking-wide text-ink-muted">
                     <tr>
                       <th className="px-4 py-2.5 text-left font-bold">Date</th>
                       <th className="px-4 py-2.5 text-left font-bold">Category</th>
@@ -478,14 +480,14 @@ export default function ExpensesPage() {
                     acc.push(p);
                     return acc;
                   }, []).map((p, i) => p === "…"
-                    ? <span key={`gap-${i}`} className="px-1 text-[12px] text-[#94a3b8]">…</span>
+                    ? <span key={`gap-${i}`} className="px-1 text-[12px] text-ink-muted">…</span>
                     : <PageBtn key={p} ariaLabel={`Page ${p}`} active={p === safePage} onClick={() => setPage(p)}>{p}</PageBtn>)}
                   <PageBtn ariaLabel="Next page" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}>›</PageBtn>
                 </div>
-                <div className="flex items-center gap-2 text-[11px] text-[#64748b]">
+                <div className="flex items-center gap-2 text-[11px] text-ink-muted">
                   Rows per page
                   <Select value={String(pageSize)} onValueChange={(v) => { setPageSize(Number(v)); setPage(1); }}>
-                    <SelectTrigger className="h-7 w-[64px] text-[12px]"><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label={t("products.rowsPerPage")} className="h-7 w-[64px] text-[12px]"><SelectValue /></SelectTrigger>
                     <SelectContent>{[10, 25, 50].map((n) => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
@@ -527,12 +529,12 @@ export default function ExpensesPage() {
 }
 
 function Kpi({ icon, iconBg, label, value, sub, subTone, loading }: { icon: React.ReactNode; iconBg: string; label: string; value: string; sub: string; subTone: "good" | "bad" | "warn" | "muted"; loading?: boolean }) {
-  const subClass = subTone === "good" ? "text-emerald-600" : subTone === "bad" ? "text-rose-500" : subTone === "warn" ? "text-amber-600" : "text-[#94a3b8]";
+  const subClass = subTone === "good" ? "text-success-ink" : subTone === "bad" ? "text-danger-ink" : subTone === "warn" ? "text-warning-ink" : "text-ink-muted";
   return (
     <div className="rounded-[14px] border border-[#e6ecf4] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,35,80,0.04)]">
       <div className="flex items-center gap-2.5">
         <span className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-[10px]", iconBg)}>{icon}</span>
-        <p className="text-[11.5px] font-semibold text-[#64748b]">{label}</p>
+        <p className="text-[11.5px] font-semibold text-ink-muted">{label}</p>
       </div>
       <p className="mt-2 truncate font-display text-[22px] font-black leading-none text-[var(--brand-ink)]">{loading ? "…" : value}</p>
       <p className={cn("mt-1.5 flex items-center gap-1 text-[11px] font-bold", subClass)}>
@@ -612,7 +614,7 @@ function ExpensePanel({ open, editing, categories, saving, width, onResizeStart,
       <div className="flex shrink-0 items-start justify-between border-b border-[#eef1f6] px-5 py-4">
         <div>
           <h2 className="font-display text-[17px] font-black tracking-tight text-[var(--brand-ink)]">{panelTitle}</h2>
-          <p className="mt-0.5 text-[12px] text-[#6d7c98]">{editing ? "Update this business expense" : "Record a new business expense"}</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">{editing ? "Update this business expense" : "Record a new business expense"}</p>
         </div>
         <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-lg text-[#536383] hover:bg-[#f1f4f8]" aria-label="Close"><X size={18} /></button>
       </div>
@@ -628,7 +630,7 @@ function ExpensePanel({ open, editing, categories, saving, width, onResizeStart,
           <Fld label="Vendor / Payee"><Input className="h-10" placeholder="Shree Ganesh Properties" {...form.register("vendor")} /></Fld>
           <Fld label="Amount *" err={form.formState.errors.amount?.message}>
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] font-bold text-[#64748b]">₹</span>
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] font-bold text-ink-muted">₹</span>
               <Input className="h-10 pl-7" type="number" step="0.01" min="0" {...form.register("amount")} />
             </div>
           </Fld>
@@ -667,10 +669,10 @@ function ExpensePanel({ open, editing, categories, saving, width, onResizeStart,
 
           <div className="flex items-center justify-between rounded-[10px] border border-[#e7edf7] px-3.5 py-2.5">
             <div>
-              <p className="text-[13px] font-bold text-[var(--brand-ink)]">Recurring Expense</p>
-              <p className="text-[11px] text-[#64748b]">Repeats on a schedule (rent, salary…)</p>
+              <p id="expense-recurring-label" className="text-[13px] font-bold text-[var(--brand-ink)]">Recurring Expense</p>
+              <p className="text-[11px] text-ink-muted">Repeats on a schedule (rent, salary…)</p>
             </div>
-            <Switch checked={recurring} onCheckedChange={(v) => form.setValue("recurring", v)} />
+            <Switch aria-labelledby="expense-recurring-label" checked={recurring} onCheckedChange={(v) => form.setValue("recurring", v)} />
           </div>
           {recurring && (
             <div className="grid grid-cols-2 gap-3">
@@ -711,7 +713,7 @@ function Fld({ label, err, children }: { label: string; err?: string; children: 
     <label className="block">
       <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</span>
       {children}
-      {err && <p className="mt-1 text-[11px] text-rose-600">{err}</p>}
+      {err && <p className="mt-1 text-[11px] text-danger-ink">{err}</p>}
     </label>
   );
 }

@@ -135,7 +135,7 @@ export function BillingPaymentPanel({
         <div className="rounded-xl border border-[#e5ebf4] bg-[#f8fbff]">
           <button type="button" onClick={() => setShowMorePaymentMethods((value) => !value)} aria-expanded={showMorePaymentMethods} className="flex min-h-11 w-full items-center px-3 text-left text-[11px] font-black text-[#6B6455]">
             {t("billing.pay.moreOptions")}
-            <span className="ml-2 text-[10px] font-semibold text-[#98917F]">{t("billing.pay.moreOptionsHint")}</span>
+            <span className="ml-2 text-[10px] font-semibold text-ink-warm">{t("billing.pay.moreOptionsHint")}</span>
             <ChevronDown size={15} className={`ml-auto transition-transform ${showMorePaymentMethods ? "rotate-180" : ""}`} />
           </button>
           {(showMorePaymentMethods || paymentMode === BillPaymentMode.bank || paymentMode === SPLIT_PAYMENT || paymentMode === BillPaymentMode.gift_card) ? (
@@ -289,7 +289,7 @@ export function BillingPaymentPanel({
             </div>
           ) : null}
           {typeof cashTendered === "number" && cashTendered > 0 ? (
-            <p className={`mt-2 text-sm font-black ${changeDue > 0 ? "text-emerald-600" : "text-muted-foreground"}`} data-testid="text-change-due">
+            <p className={`mt-2 text-sm font-black ${changeDue > 0 ? "text-success-ink" : "text-muted-foreground"}`} data-testid="text-change-due">
               {cashTendered < grandTotal
                 ? t("billing.pay.shortBy", { amount: fmtRs(grandTotal - cashTendered) })
                 : changeDue > 0
@@ -357,7 +357,7 @@ export function BillingPaymentPanel({
             <span
               data-testid="text-split-udhar"
               className={
-                splitUdharAmount > 0 ? "font-bold text-amber-600" : "font-bold text-emerald-600"
+                splitUdharAmount > 0 ? "font-bold text-warning-ink" : "font-bold text-success-ink"
               }
             >
               {fmtRs(splitUdharAmount)}
@@ -383,7 +383,7 @@ export function BillingPaymentPanel({
           {creditAmount > 0 && (
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">{t("billing.pay.udhar", { credit: words.credit })}</span>
-              <span className="font-semibold text-amber-600">{fmtRs(creditAmount)}</span>
+              <span className="font-semibold text-warning-ink">{fmtRs(creditAmount)}</span>
             </div>
           )}
           {advanceAmount > 0 && (
@@ -453,10 +453,10 @@ export function PrimaryTenders({ paymentMode, setPaymentMode }: Pick<BillingPaym
           />
           <PayModeBtn
             testId={`button-payment-${BillPaymentMode.credit}`}
-            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#fff3e4] text-[#f97316]"><UserRound size={17} /></span>}
+            icon={<span className="grid h-7 w-7 place-items-center rounded-lg bg-[#fff3e4] text-warning-ink"><UserRound size={17} /></span>}
             label={t("billing.pay.udhar", { credit: words.credit })}
             selected={paymentMode === BillPaymentMode.credit}
-            activeClass="border-[#fed7aa] bg-[#fff7ed] text-[#f97316]"
+            activeClass="border-[#fed7aa] bg-[#fff7ed] text-warning-ink"
             onClick={() => setPaymentMode(BillPaymentMode.credit)}
           />
         </div>

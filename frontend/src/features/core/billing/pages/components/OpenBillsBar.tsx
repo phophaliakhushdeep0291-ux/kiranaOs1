@@ -31,7 +31,7 @@ export function OpenBillsBar({ bills, onSwitch, onNew, busy = false }: {
 
   return (
     <div aria-busy={busy} className="app-scrollbar mb-2 flex shrink-0 items-center gap-2 overflow-x-auto rounded-[10px] border border-[#EAE4D8] bg-[#FAF7F0] px-2 py-1.5">
-      <span className="shrink-0 pl-1 pr-0.5 text-[11px] font-bold uppercase tracking-wide text-[#7C7566]">{t("billing.openBills")}</span>
+      <span className="shrink-0 pl-1 pr-0.5 text-[11px] font-bold uppercase tracking-wide text-ink-warm">{t("billing.openBills")}</span>
       {bills.map((bill) => (
         <button
           key={bill.id}
@@ -58,7 +58,7 @@ export function OpenBillsBar({ bills, onSwitch, onNew, busy = false }: {
         >
           {bill.stale ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" /> : <ReceiptText size={13} />}
           <span className="max-w-[120px] truncate">{bill.name}</span>
-          <span className="rounded-full bg-[#F1ECE2] px-1.5 text-[10px] font-bold text-[#7C7566]">{bill.itemCount}</span>
+          <span className="rounded-full bg-[#F1ECE2] px-1.5 text-[10px] font-bold text-ink-warm">{bill.itemCount}</span>
         </button>
       ))}
       <button

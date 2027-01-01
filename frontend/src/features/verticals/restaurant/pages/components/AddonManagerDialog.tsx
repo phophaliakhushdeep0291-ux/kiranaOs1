@@ -140,21 +140,21 @@ export function AddonManagerDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Settings2 size={18} /> {t("restaurant.addons.library")}</DialogTitle>
         </DialogHeader>
-        <p className="text-[12px] leading-relaxed text-[#64748b]">
+        <p className="text-[12px] leading-relaxed text-ink-muted">
           {t("restaurant.addons.libraryHelp")}
         </p>
 
         <div className="grid gap-4 md:grid-cols-[230px_minmax(0,1fr)]">
           <aside className="space-y-2 rounded-2xl border bg-[#f8fafc] p-3">
             <Button className="w-full gap-2" variant="outline" onClick={() => edit(null)}><Plus size={14} /> {t("restaurant.addons.newGroup")}</Button>
-            {groups.length === 0 ? <p className="px-1 py-5 text-center text-[12px] text-[#64748b]">{t("restaurant.addons.noGroups")}</p> : null}
+            {groups.length === 0 ? <p className="px-1 py-5 text-center text-[12px] text-ink-muted">{t("restaurant.addons.noGroups")}</p> : null}
             {groups.map((group) => (
               <div key={group.id} className={cn("rounded-xl border bg-white p-2.5", editingId === group.id && "border-[var(--brand)] ring-2 ring-[var(--brand-soft)]")}>
                 <button type="button" className="w-full text-left" onClick={() => edit(group)}>
                   <span className="block truncate text-[13px] font-black text-[var(--brand-ink)]">{group.name}</span>
-                  <span className="mt-0.5 block text-[10.5px] text-[#64748b]">{t("restaurant.addons.choiceCount", { count: group.options.length, requirement: group.minSelect > 0 ? t("restaurant.addons.chooseCount", { count: group.minSelect }) : t("restaurant.addons.optional") })}</span>
+                  <span className="mt-0.5 block text-[10.5px] text-ink-muted">{t("restaurant.addons.choiceCount", { count: group.options.length, requirement: group.minSelect > 0 ? t("restaurant.addons.chooseCount", { count: group.minSelect }) : t("restaurant.addons.optional") })}</span>
                 </button>
-                <button type="button" disabled={saving} onClick={() => void remove(group)} className={cn("mt-2 inline-flex items-center gap-1 text-[10.5px] font-bold", deleteId === group.id ? "text-rose-700" : "text-[#94a3b8] hover:text-rose-600")}>
+                <button type="button" disabled={saving} onClick={() => void remove(group)} className={cn("mt-2 inline-flex items-center gap-1 text-[10.5px] font-bold", deleteId === group.id ? "text-rose-700" : "text-ink-muted hover:text-rose-600")}>
                   <Trash2 size={11} /> {deleteId === group.id ? t("restaurant.addons.removeConfirm") : t("restaurant.addons.remove")}
                 </button>
               </div>
@@ -168,12 +168,12 @@ export function AddonManagerDialog({
               <div><Label>{t("restaurant.addons.maximum")}</Label><Input className="mt-1" type="number" min="0" max="40" value={draft.maxSelect ?? 0} onChange={(event) => setDraft((current) => ({ ...current, maxSelect: Number(event.target.value) }))} /></div>
             </div>
             <div className="flex items-center justify-between rounded-xl border bg-[#f8fafc] px-3 py-2">
-              <div><p className="text-[12px] font-bold">{t("restaurant.addons.available")}</p><p className="text-[10.5px] text-[#64748b]">{t("restaurant.addons.availableHelp")}</p></div>
+              <div><p className="text-[12px] font-bold">{t("restaurant.addons.available")}</p><p className="text-[10.5px] text-ink-muted">{t("restaurant.addons.availableHelp")}</p></div>
               <Switch checked={draft.isActive !== false} onCheckedChange={(isActive) => setDraft((current) => ({ ...current, isActive }))} />
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between"><Label>{t("restaurant.addons.choices")}</Label><span className="text-[10.5px] text-[#64748b]">{t("restaurant.addons.zeroPriceHelp")}</span></div>
+              <div className="flex items-center justify-between"><Label>{t("restaurant.addons.choices")}</Label><span className="text-[10.5px] text-ink-muted">{t("restaurant.addons.zeroPriceHelp")}</span></div>
               {draft.options.map((option, index) => (
                 <div key={option.id ?? `new-${index}`} className="grid gap-2 rounded-xl border bg-white p-3 sm:grid-cols-[minmax(120px,1fr)_100px_minmax(140px,1fr)_90px_auto] sm:items-end">
                   <div><Label className="text-[10px]">{t("restaurant.addons.choice")}</Label><Input className="mt-1" value={option.name} placeholder={t("restaurant.addons.choicePlaceholder")} onChange={(event) => patchOption(index, { name: event.target.value })} /></div>

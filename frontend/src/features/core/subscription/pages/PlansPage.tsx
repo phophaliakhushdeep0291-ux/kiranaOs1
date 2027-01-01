@@ -84,7 +84,7 @@ export default function PlansPage() {
             <Card key={plan.code} className={plan.highlight ? "border-primary shadow-sm" : ""}>
               <CardHeader>
                 <div className="flex items-center justify-between gap-2">
-                  <CardTitle className="flex items-center gap-2">{plan.name}{plan.code === "pro" && <Crown className="h-4 w-4 text-amber-500" />}</CardTitle>
+                  <CardTitle className="flex items-center gap-2">{plan.name}{plan.code === "pro" && <Crown className="h-4 w-4 text-warning-ink" />}</CardTitle>
                   {isCurrent ? <Badge>Current</Badge> : plan.highlight ? <Badge variant="secondary">Popular</Badge> : null}
                 </div>
                 <CardDescription>{plan.headline}</CardDescription>

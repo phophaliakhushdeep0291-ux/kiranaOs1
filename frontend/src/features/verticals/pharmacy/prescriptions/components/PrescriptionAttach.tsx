@@ -86,9 +86,9 @@ export function PrescriptionAttach({
           />
           <div className="max-h-44 overflow-y-auto">
             {query.isLoading ? (
-              <p className="px-2 py-2 text-[10px] text-[#9aa7bd]">Loading register…</p>
+              <p className="px-2 py-2 text-[10px] text-ink-muted">Loading register…</p>
             ) : rows.length === 0 ? (
-              <p className="px-2 py-2 text-[10px] text-[#9aa7bd]">
+              <p className="px-2 py-2 text-[10px] text-ink-muted">
                 No pending prescriptions. Record one in the register first.
               </p>
             ) : (
@@ -101,9 +101,9 @@ export function PrescriptionAttach({
                 >
                   <span className="block text-[11px] font-bold text-[#13274d]">
                     {prescription.patientName}
-                    <span className="ml-1 font-mono text-[10px] text-[#64748b]">{prescription.registerNumber}</span>
+                    <span className="ml-1 font-mono text-[10px] text-ink-muted">{prescription.registerNumber}</span>
                   </span>
-                  <span className="block text-[10px] text-[#64748b]">
+                  <span className="block text-[10px] text-ink-muted">
                     Dr {prescription.doctorName} · {new Date(prescription.prescribedOn).toLocaleDateString("en-IN")}
                   </span>
                 </button>

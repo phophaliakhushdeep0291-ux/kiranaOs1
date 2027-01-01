@@ -133,7 +133,7 @@ export function ReceiveUnitsPanel({ open, saving, width, onResizeStart, onClose,
       <div className="flex shrink-0 items-start justify-between border-b border-[#eef1f6] px-5 py-4">
         <div>
           <h2 className="font-display text-[17px] font-black tracking-tight text-[var(--brand-ink)]">{t("workflow.electronics.register.title")}</h2>
-          <p className="mt-0.5 text-[12px] text-[#6d7c98]">{t("workflow.electronics.register.stockHint")}</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">{t("workflow.electronics.register.stockHint")}</p>
         </div>
         <button disabled={saving || draft.recoveryRequired} onClick={onClose} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-[#536383] hover:bg-[#f1f4f8] lg:mouse:h-8 lg:mouse:w-8" aria-label="Close"><X size={18} /></button>
       </div>
@@ -141,7 +141,7 @@ export function ReceiveUnitsPanel({ open, saving, width, onResizeStart, onClose,
       <CounterDraftNotice draft={draft} />
       <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
         <fieldset disabled={saving || draft.recoveryRequired} className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          <p className="text-[12px] text-[#6d7c98]">{t("workflow.register.draftHint")}</p>
+          <p className="text-[12px] text-ink-muted">{t("workflow.register.draftHint")}</p>
           {/* ── Which product ── */}
           <section className="space-y-3">
             <SectionTitle>Which product</SectionTitle>
@@ -150,7 +150,7 @@ export function ReceiveUnitsPanel({ open, saving, width, onResizeStart, onClose,
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-[var(--brand-soft)] text-[var(--brand)]"><Smartphone size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13px] font-bold text-[var(--brand-ink)]">{chosen.name}</p>
-                  {chosen.brand && <p className="truncate text-[11px] text-[#8492ac]">{chosen.brand}</p>}
+                  {chosen.brand && <p className="truncate text-[11px] text-ink-muted">{chosen.brand}</p>}
                 </div>
                 <button type="button" className="text-[11.5px] font-bold text-[var(--brand)] hover:underline" onClick={() => { setProductId(""); setProductSearch(""); }}>
                   Change
@@ -158,7 +158,7 @@ export function ReceiveUnitsPanel({ open, saving, width, onResizeStart, onClose,
               </div>
             ) : (
               <div className="relative">
-                <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#94a3b8]" />
+                <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-icon" />
                 <Input
                   className="h-11 pl-8 lg:mouse:h-10"
                   placeholder="Search your catalogue…"
@@ -170,9 +170,9 @@ export function ReceiveUnitsPanel({ open, saving, width, onResizeStart, onClose,
                 {productSearch.trim() && (
                   <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-[220px] overflow-y-auto rounded-[10px] border border-[#e2e8f0] bg-white shadow-[0_12px_30px_rgba(15,35,80,0.10)]">
                     {productsQ.isLoading ? (
-                      <p className="flex items-center justify-center gap-2 px-3.5 py-4 text-[12px] text-[#64748b]"><Loader2 size={14} className="animate-spin" /> Loading…</p>
+                      <p className="flex items-center justify-center gap-2 px-3.5 py-4 text-[12px] text-ink-muted"><Loader2 size={14} className="animate-spin" /> Loading…</p>
                     ) : matches.length === 0 ? (
-                      <p className="px-3.5 py-4 text-center text-[12px] text-[#8492ac]">Nothing matches. Add the model to your catalogue first.</p>
+                      <p className="px-3.5 py-4 text-center text-[12px] text-ink-muted">Nothing matches. Add the model to your catalogue first.</p>
                     ) : (
                       <ul className="divide-y divide-[#eef2f8]">
                         {matches.map((product) => (
@@ -185,7 +185,7 @@ export function ReceiveUnitsPanel({ open, saving, width, onResizeStart, onClose,
                               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-[var(--brand-soft)] text-[var(--brand)]"><Smartphone size={15} /></span>
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate text-[12.5px] font-bold text-[var(--brand-ink)]">{product.name}</span>
-                                {product.brand && <span className="block truncate text-[11px] text-[#8492ac]">{product.brand}</span>}
+                                {product.brand && <span className="block truncate text-[11px] text-ink-muted">{product.brand}</span>}
                               </span>
                               <Plus size={14} className="shrink-0 text-[#8492ac]" />
                             </button>
@@ -295,7 +295,7 @@ export function ReceiveUnitsPanel({ open, saving, width, onResizeStart, onClose,
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h3 className="text-[11px] font-black uppercase tracking-wider text-[#8492ac]">{children}</h3>;
+  return <h3 className="text-[11px] font-black uppercase tracking-wider text-ink-muted">{children}</h3>;
 }
 
 /**
@@ -311,7 +311,7 @@ function Fld({ label, hint, children }: { label: string; hint?: string; children
         <span className="mb-1.5 block text-[12px] font-semibold text-[#45577a]">{label}</span>
         {children}
       </label>
-      {hint && <p className="mt-1 text-[11px] text-[#9aa6bb]">{hint}</p>}
+      {hint && <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>}
     </div>
   );
 }

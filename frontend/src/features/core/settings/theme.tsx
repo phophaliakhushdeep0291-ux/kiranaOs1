@@ -21,13 +21,19 @@ export const ACCENT_COLORS: Record<AccentColor, AccentDefinition> = {
    * is allowed to choose.
    */
   indigo: { swatch: "#5463AB" },
-  emerald: { swatch: "#16a34a" },
-  teal: { swatch: "#0d9488" },
+  /*
+   * Each swatch is also painted as text on white and as the fill under white
+   * button labels, so it has to clear 4.5:1 both ways. Emerald, teal, amber and
+   * orange used to sit one step lighter and measured 3.2 to 3.7:1, and several
+   * trades open on one of them without anybody choosing it.
+   */
+  emerald: { swatch: "#15803d" },
+  teal: { swatch: "#0f766e" },
   blue: { swatch: "#2563eb" },
   violet: { swatch: "#7c3aed" },
-  rose: { swatch: "#e11d48" },
-  amber: { swatch: "#d97706" },
-  orange: { swatch: "#ea580c" },
+  rose: { swatch: "#be123c" },
+  amber: { swatch: "#b45309" },
+  orange: { swatch: "#c2410c" },
   slate: { swatch: "#475569" },
 };
 
@@ -98,12 +104,12 @@ export function applyAccent(accent: AccentColor) {
     "--brand-softer": hsl(98, Math.max(35, Math.min(s, 70))),
     "--brand-border": hsl(88, Math.max(35, Math.min(s, 72))),
     "--primary": raw(l),
-    "--primary-foreground": accent === "amber" ? "24 10% 10%" : "0 0% 100%",
+    "--primary-foreground": "0 0% 100%",
     "--ring": raw(l),
     "--sidebar": raw(10, Math.min(s, 60)),
     "--sidebar-border": raw(17, Math.min(s, 38)),
     "--sidebar-primary": raw(l),
-    "--sidebar-primary-foreground": accent === "amber" ? "24 10% 10%" : "0 0% 100%",
+    "--sidebar-primary-foreground": "0 0% 100%",
     "--sidebar-accent": raw(19, Math.min(s, 45)),
     "--sidebar-accent-foreground": "0 0% 97%",
     "--sidebar-ring": raw(l),

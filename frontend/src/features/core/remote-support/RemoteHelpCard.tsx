@@ -50,7 +50,7 @@ function formatRemaining(seconds: number) {
 function CommandRow({ command }: { command: SupportCommandDto }) {
   const tone =
     command.status === "applied"
-      ? "text-emerald-600 dark:text-emerald-400"
+      ? "text-success-ink dark:text-emerald-400"
       : command.status === "failed"
         ? "text-destructive"
         : "text-muted-foreground";

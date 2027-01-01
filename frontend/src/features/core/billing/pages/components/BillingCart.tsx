@@ -230,7 +230,7 @@ function CartRow({
               isBelowMin ? "border-red-300 ring-red-100" : "border-[var(--brand)] ring-[var(--brand)]/15",
             )}
           >
-            <span className="text-[11px] font-bold text-[#98917F]">₹</span>
+            <span className="text-[11px] font-bold text-ink-warm">₹</span>
             <input
               ref={rateInputRef}
               data-testid={`rate-input-${item.product.id}`}
@@ -243,9 +243,9 @@ function CartRow({
                 if (e.key === "Enter") { e.preventDefault(); commitRate(); }
                 if (e.key === "Escape") { setRateDraft(String(item.rate)); setEditingRate(false); }
               }}
-              className="w-12 border-0 bg-transparent p-0 text-[12px] font-extrabold tabular-nums text-[#3D4354] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              className="w-12 border-0 bg-transparent p-0 text-[12px] font-extrabold tabular-nums text-[#3D4354] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
-            <span className="whitespace-nowrap text-[11px] font-semibold text-[#98917F]">/{item.unit}</span>
+            <span className="whitespace-nowrap text-[11px] font-semibold text-ink-warm">/{item.unit}</span>
           </div>
         ) : (
           <button
@@ -263,13 +263,13 @@ function CartRow({
               {addonUnitPrice(item.addons) > 0 ? ` + ₹${addonUnitPrice(item.addons).toLocaleString("en-IN")} options` : ""}
             </span>
             {isBelowMin ? <span className="font-semibold">{t("billing.cart.belowMin")}</span> : null}
-            <Pencil size={10} className="text-[#9aa7bd] group-hover:text-[var(--brand)]" aria-hidden="true" />
+            <Pencil size={10} className="text-ink-icon group-hover:text-[var(--brand)]" aria-hidden="true" />
           </button>
         )}
         <div className="flex flex-wrap items-center gap-x-2">
         {editingDiscount ? (
           <div className="mt-1 inline-flex h-11 items-center gap-0.5 rounded-[7px] border border-[var(--brand)] bg-white px-1.5 shadow-sm ring-2 ring-[var(--brand)]/15">
-            <span className="text-[11px] font-bold text-[#98917F]">−₹</span>
+            <span className="text-[11px] font-bold text-ink-warm">−₹</span>
             <input
               ref={discountInputRef}
               data-testid={`line-discount-input-${item.product.id}`}
@@ -283,16 +283,16 @@ function CartRow({
                 if (e.key === "Escape") { setEditingDiscount(false); }
               }}
               placeholder={t("billing.cart.discountPlaceholder")}
-              className="w-14 border-0 bg-transparent p-0 text-[12px] font-extrabold tabular-nums text-[#3D4354] focus:outline-none"
+              className="w-14 border-0 bg-transparent p-0 text-[12px] font-extrabold tabular-nums text-[#3D4354] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
             />
-            <span className="whitespace-nowrap text-[10px] font-semibold text-[#98917F]">{t("billing.cart.offLineSuffix")}</span>
+            <span className="whitespace-nowrap text-[10px] font-semibold text-ink-warm">{t("billing.cart.offLineSuffix")}</span>
           </div>
         ) : lineDiscount > 0 ? (
           <button
             data-testid={`line-discount-edit-${item.product.id}`}
             disabled={guestLocked}
             onClick={startEditDiscount}
-            className="mt-1 inline-flex min-h-11 items-center gap-1 rounded-[6px] bg-[#e9f9f0] px-1.5 py-[2px] text-[10px] font-extrabold leading-none text-[#1a8a4e] transition-colors hover:bg-[#d8f3e5]"
+            className="mt-1 inline-flex min-h-11 items-center gap-1 rounded-[6px] bg-[#e9f9f0] px-1.5 py-[2px] text-[10px] font-extrabold leading-none text-success-ink transition-colors hover:bg-[#d8f3e5]"
             title={t("billing.cart.editLineDiscountHint")}
           >
             <BadgePercent size={10} aria-hidden="true" />
@@ -303,7 +303,7 @@ function CartRow({
             data-testid={`line-discount-add-${item.product.id}`}
             disabled={guestLocked}
             onClick={startEditDiscount}
-            className="group mt-1 inline-flex min-h-11 items-center gap-1 rounded-[6px] px-1 py-[1px] text-[10px] font-bold leading-none -ml-1 text-[#9aa7bd] transition-colors hover:bg-[#eef4ff] hover:text-[var(--brand)]"
+            className="group mt-1 inline-flex min-h-11 items-center gap-1 rounded-[6px] px-1 py-[1px] text-[10px] font-bold leading-none -ml-1 text-ink-muted transition-colors hover:bg-[#eef4ff] hover:text-[var(--brand)]"
             title={t("billing.cart.addLineDiscountHint")}
           >
             <BadgePercent size={10} aria-hidden="true" />
@@ -325,7 +325,7 @@ function CartRow({
           onChange={(event) => onUpdateLineNote(lineKey, event.target.value)}
           placeholder={t("billing.cart.notePlaceholder")}
           aria-label={t("billing.cart.noteFor", { name: item.product.name })}
-          className="mt-1 h-11 w-full max-w-[220px] rounded-md border border-transparent bg-transparent px-1.5 text-[10px] font-semibold text-[#9a6b00] placeholder:text-[#9aa7bd] hover:bg-[#fff8e6] focus:border-[var(--brand)] focus:bg-white focus:outline-none"
+          className="mt-1 h-11 w-full max-w-[220px] rounded-md border border-transparent bg-transparent px-1.5 text-[10px] font-semibold text-[#9a6b00] placeholder:text-ink-muted hover:bg-[#fff8e6] focus:border-[var(--brand)] focus:bg-white focus:outline-none"
         />}
         {/* Batch-tracked goods only. A custom line has no product to draw batches from. */}
         {item.product.batchTrackingEnabled && !item.isCustom ? (
@@ -340,9 +340,9 @@ function CartRow({
         {/* Smart Pricing explanation — why this rate (only when a rule beat the default). */}
         {!item.manualRate && !item.isCustom && item.pricing && item.pricing.appliedRuleType !== "DEFAULT_PRICE" ? (
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1 text-[10px] leading-tight" data-testid={`price-why-${item.product.id}`}>
-            <span className="font-semibold text-[#1a8a4e]">{item.pricing.explanation}</span>
+            <span className="font-semibold text-success-ink">{item.pricing.explanation}</span>
             {item.pricing.originalUnitPrice > item.rate + 0.005 ? (
-              <span className="tabular-nums text-[#9aa7bd] line-through">₹{item.pricing.originalUnitPrice.toLocaleString("en-IN")}</span>
+              <span className="tabular-nums text-ink-muted line-through">₹{item.pricing.originalUnitPrice.toLocaleString("en-IN")}</span>
             ) : null}
             {item.pricing.requiresApproval ? <span className="font-bold text-red-600">{t("billing.cart.needsApproval")}</span> : null}
           </p>
@@ -367,7 +367,7 @@ function CartRow({
           inputMode="decimal"
           aria-label={t("billing.cart.quantityFor", { name: item.product.name })}
           {...qtyProps}
-          className="min-h-11 min-w-11 border-x border-[#EAE4D8] bg-white text-center text-[12px] font-extrabold text-[#3D4354] focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-h-11 min-w-11 border-x border-[#EAE4D8] bg-white text-center text-[12px] font-extrabold text-[#3D4354] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--brand)] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <button
           data-testid={`button-inc-${item.product.id}`}
@@ -383,7 +383,7 @@ function CartRow({
       {/* Line total (net of its own discount, with the gross struck through) */}
       <span className="col-start-3 row-start-2 self-center text-right text-[12px] font-black text-[#3D4354] tabular-nums @[28rem]:col-auto @[28rem]:row-auto">
         {lineDiscount > 0 ? (
-          <span className="mr-1 text-[10px] font-semibold text-[#9aa7bd] line-through">₹{lineGross.toLocaleString("en-IN")}</span>
+          <span className="mr-1 text-[10px] font-semibold text-ink-muted line-through">₹{lineGross.toLocaleString("en-IN")}</span>
         ) : null}
         ₹{lineTotal.toLocaleString("en-IN")}
       </span>
