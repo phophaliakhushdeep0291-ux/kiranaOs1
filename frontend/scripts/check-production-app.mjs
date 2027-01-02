@@ -153,7 +153,8 @@ function checkOfflinePage() {
   const offline = readText("public/offline.html");
   if (!offline) return;
   if (!offline.includes("Internet offline")) fail("offline.html should clearly explain offline state");
-  if (!offline.includes("location.reload()")) fail("offline.html should provide a retry action");
+  // A plain link to itself: the security policy refuses onclick="…" in markup.
+  if (!offline.includes('<a href="">Try again</a>')) fail("offline.html should provide a retry action");
 }
 
 function checkOfflineBootBuild() {

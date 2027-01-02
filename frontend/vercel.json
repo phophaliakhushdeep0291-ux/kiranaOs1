@@ -29,8 +29,8 @@
           "value": "camera=(self), microphone=(self), geolocation=(self)"
         },
         {
-          "key": "Content-Security-Policy-Report-Only",
-          "value": "default-src 'self'; script-src 'self' 'sha256-GAqnmpRyKZ7zGw8LK1um9VPjVjrsA6ppGdf9/ix5N9g=' 'sha256-j/BYEgwjzO+3lUdFlBbiv7XyGzw9uBPAZgB/83KpsYE=' https://accounts.google.com/gsi/client https://*.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' https://kiranaos1-production.up.railway.app http://127.0.0.1:* http://localhost:* https://accounts.google.com/gsi/ https://*.razorpay.com; frame-src 'self' https://accounts.google.com/gsi/ https://*.razorpay.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://*.razorpay.com"
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; script-src 'self' 'sha256-GAqnmpRyKZ7zGw8LK1um9VPjVjrsA6ppGdf9/ix5N9g=' 'sha256-ZZQb9XwnH9WU4KeLZG2ap52nAwrRl8fV9nX+MHA210Q=' https://accounts.google.com/gsi/client https://*.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' https://kiranaos1-production.up.railway.app http://127.0.0.1:* http://localhost:* https://accounts.google.com/gsi/ https://*.razorpay.com; frame-src 'self' data: https://accounts.google.com/gsi/ https://*.razorpay.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://*.razorpay.com"
         }
       ]
     }

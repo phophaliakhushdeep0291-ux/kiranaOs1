@@ -1,5 +1,6 @@
 import { encodeQrSvg } from "@/lib/qr/qr-encoder";
 import { ean13Svg, normalizeEan13 } from "@/lib/barcode/ean13";
+import { writeAndPrint } from "@/lib/print-page";
 
 /** Structural product shape — works with both api-client and types/api Products. */
 export interface LabelProduct {
@@ -112,7 +113,6 @@ export function buildLabelSheetHtml(products: LabelProduct[], options: LabelPrin
 </head>
 <body>
   <div class="sheet">${cells}</div>
-  <script>window.addEventListener("load", () => { window.focus(); window.print(); });</script>
 </body>
 </html>`;
 }
@@ -121,8 +121,6 @@ export function buildLabelSheetHtml(products: LabelProduct[], options: LabelPrin
 export function openLabelPrintWindow(products: LabelProduct[], options: LabelPrintOptions = {}): boolean {
   const printWindow = window.open("", "_blank", "width=900,height=700");
   if (!printWindow) return false;
-  printWindow.document.open();
-  printWindow.document.write(buildLabelSheetHtml(products, options));
-  printWindow.document.close();
+  writeAndPrint(printWindow, buildLabelSheetHtml(products, options));
   return true;
 }

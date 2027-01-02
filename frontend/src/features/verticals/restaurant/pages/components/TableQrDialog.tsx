@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useAppLanguage } from "@/features/core/settings/i18n";
 import { QrCodeView } from "@/lib/qr/QrCodeView";
 import { encodeQrSvg } from "@/lib/qr/qr-encoder";
+import { writeAndPrint } from "@/lib/print-page";
 import { describeTableQr, tablesForPrinting, type PrintableTable } from "../../service/table-qr";
 
 /**
@@ -62,7 +63,7 @@ function printSheet(
       </figure>`)
     .join("");
 
-  win.document.write(`<!doctype html><html><head><title>${escapeHtml(title)}</title>
+  writeAndPrint(win, `<!doctype html><html><head><title>${escapeHtml(title)}</title>
 <style>
   @page { size: A4; margin: 12mm; }
   body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; }
@@ -73,9 +74,7 @@ function printSheet(
   .qr { width: 46mm; height: 46mm; margin: 0 auto; }
   .lead { margin: 4mm 0 0; font-size: 12pt; font-weight: 700; color: #0f172a; }
   .code { margin: 1.5mm 0 0; font-size: 9pt; color: #94a3b8; }
-</style></head><body><div class="grid">${cards}</div>
-<script>window.onload=function(){window.print()}</script></body></html>`);
-  win.document.close();
+</style></head><body><div class="grid">${cards}</div></body></html>`);
 }
 
 function escapeHtml(value: string) {

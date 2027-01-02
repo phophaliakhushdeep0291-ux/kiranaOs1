@@ -185,6 +185,15 @@ function requireProductionApi(): Plugin {
       if (config.command === "build" && !String(config.env.VITE_API_BASE_URL || "").trim()) {
         throw new Error("Set VITE_API_BASE_URL before building (for example /api for a same-origin deployment). The production app cannot start without its API address.");
       }
+      // On the website, a server the security policy does not list is a server the
+      // browser refuses to call: every shop would be cut off by a green deploy.
+      const api = String(config.env.VITE_API_BASE_URL || "").trim();
+      if (config.command === "build" && process.env.VERCEL && /^https?:/.test(api)) {
+        const allowed = /connect-src ([^;]+)/.exec(websiteHeaders()["Content-Security-Policy"] ?? "")?.[1].split(" ") ?? [];
+        if (!allowed.includes(new URL(api).origin)) {
+          throw new Error(`The security policy does not allow the API at ${new URL(api).origin}. Add it to connect-src in frontend/vercel.json.`);
+        }
+      }
     },
   };
 }
@@ -246,6 +255,14 @@ const appChunks: Record<string, string[]> = {
   // in scripts/check-bundle-size.mjs; it is a real piece of work, not a
   // one-line entry.
 };
+
+function websiteHeaders(): Record<string, string> {
+  const config = JSON.parse(fs.readFileSync(path.join(projectRoot, "vercel.json"), "utf8")) as {
+    headers: { source: string; headers: { key: string; value: string }[] }[];
+  };
+  return Object.fromEntries(config.headers.filter((rule) => rule.source === "/(.*)")
+    .flatMap((rule) => rule.headers.map(({ key, value }) => [key, value] as const)));
+}
 
 export default defineConfig({
   base: basePath,
@@ -340,5 +357,8 @@ export default defineConfig({
     port,
     host: "0.0.0.0",
     allowedHosts: true,
+    // The website's own headers, so a check against the built app meets the same
+    // security policy a shop does instead of passing here and failing there.
+    headers: websiteHeaders(),
   },
 });

@@ -6,6 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useGetShop } from "@/lib/api/client";
+import { connectPrintButton } from "@/lib/print-page";
 import { Bluetooth, CheckCircle2, Cable, Download, FileText, Monitor, Printer, RefreshCcw, Scale, Search, ShieldCheck, Usb, XCircle } from "lucide-react";
 import { SettingsShell } from "@/features/core/settings/SettingsShell";
 import { Card, CardHead, Fld, Badge, RowToggle } from "@/features/core/settings/ui";
@@ -177,7 +178,9 @@ export default function PrinterSettingsPage() {
   }
 
   function downloadReceiptHtml() {
-    const html = buildReceiptHtml(sampleSnapshot(shop.data, cfg), { paperSize: cfg.paperSize, copies: cfg.copies });
+    const html = buildReceiptHtml(sampleSnapshot(shop.data, cfg), { paperSize: cfg.paperSize, copies: cfg.copies })
+      // A saved file is opened on its own, with no app behind it to do the printing.
+      .replace("data-print>", 'onclick="window.print()">');
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -262,7 +265,7 @@ export default function PrinterSettingsPage() {
           <CardHead icon={<FileText size={15} />} title={t("settings.printer.previewTitle")} sub={`Live ${cfg.paperSize} receipt`} action={<button onClick={testPrint} className="settings-text-action px-2 sm:px-0">{t("settings.printer.testPrint")}</button>} />
           <div className="flex-1 px-5 pb-5">
             <div className="app-table-scroll overflow-auto rounded-[12px] border border-[#e3e9f3] bg-[#eef1f6]">
-              <iframe title={t("settings.printer.previewAlt")} srcDoc={previewHtml} className="h-[560px] w-full border-0" />
+              <iframe title={t("settings.printer.previewAlt")} srcDoc={previewHtml} onLoad={(event) => connectPrintButton(event.currentTarget.contentWindow)} className="h-[560px] w-full border-0" />
             </div>
           </div>
         </Card>
