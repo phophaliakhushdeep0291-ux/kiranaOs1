@@ -136,6 +136,7 @@ export const syncHi: Record<keyof typeof syncEn, string> = {
   // ── Why one change failed ──
   "sync.failure.generic": "क्लाउड बैकअप पूरा नहीं हो सका। दोबारा कोशिश करनी होगी।",
   "sync.failure.offline": "इंटरनेट बंद है। इंटरनेट आते ही यह बदलाव अपने आप जाएगा।",
+  "sync.failure.reversalRejected": "मालिक का पिन गलत था। भुगतान अभी भी दर्ज है। इसे रद्द करने के लिए ग्राहक का खाता खोलें और सही पिन डालें।",
   "sync.failure.retryNeeded": "इस बदलाव का क्लाउड बैकअप नाकाम रहा। दोबारा कोशिश करनी होगी।",
   "sync.time.never": "अभी तक क्लाउड बैकअप नहीं",
   "sync.time.unavailable": "बैकअप का समय पता नहीं",

@@ -258,7 +258,11 @@ export async function retryFailedSyncOperations(
   // A stored terminal conflict must be recovered by the server with a fresh
   // event id. Never put its original id back into PENDING: the backend correctly
   // rejects duplicate terminal events, which was the endless ₹180 bill loop.
-  const locallyRetryableRows = rows.filter((row) => !storedIds.has(sourceIdFor(row)));
+  // An undone debit requires a new reversal with fresh owner approval.
+  const locallyRetryableRows = rows.filter((row) => !row.reversal_rolled_back && !storedIds.has(sourceIdFor(row)));
+  if (!locallyRetryableRows.length && !storedIds.size && rows.some((row) => row.reversal_rolled_back)) {
+    return { ...await emptySyncResult(), failed: rows.length };
+  }
   const storedRows = rows.filter((row) => storedIds.has(sourceIdFor(row)));
 
   let retryResponse: Awaited<ReturnType<typeof requestSyncRetry>> | null = null;

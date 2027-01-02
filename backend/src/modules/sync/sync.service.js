@@ -10,11 +10,13 @@ import { env } from "../../config/env.js";
 import { AppError } from "../../middleware/error.js";
 import { verifyOwnerPinProof } from "../../middleware/permissions.js";
 import { isReadOnlyRole, roleHasPermission } from "../../core/permissions/rbac.js";
+import { assertReturnReplay, differentReturnError } from "../bills/return-replay.js";
+import { assertSaleReplay, differentSaleError } from "../bills/sale-replay.js";
 import { confirmBillSchema } from "../bills/bills.schema.js";
 import { CREDIT_LIMIT_EXCEEDED, assertSensitiveBillReason, deriveSensitiveBillActions, splitUnaskedCreditLimit } from "../bills/bill-sensitive-approval.js";
 import { BILL_REPLICA_ITEM_COLUMNS, BILL_REPLICA_PAYMENT_SELECT, cancelBill, confirmBill, createSaleReturn, restoreCancelledBill, restoreDeletedBill, softDeleteBill } from "../bills/bills.service.js";
 import { createCustomerSchema, updateCustomerSchema, udharPaymentSchema } from "../customers/customers.schema.js";
-import { createCustomer, getCustomer, recordUdharPayment, restoreCustomer, reverseUdharPayment, softDeleteCustomer, updateCustomer } from "../customers/customers.service.js";
+import { createCustomer, differentCollectionError, getCustomer, recordUdharPayment, restoreCustomer, reverseUdharPayment, softDeleteCustomer, updateCustomer } from "../customers/customers.service.js";
 import { damageSchema, correctionSchema, purchaseSchema } from "../inventory/inventory.schema.js";
 import { correctStock, recordDamage, recordPurchase } from "../inventory/inventory.service.js";
 import { stockLedgerProvenance } from "../inventory/stock-ledger-provenance.js";
@@ -774,6 +776,7 @@ const ledgerAdjustmentPayloadSchema = z.object({
 }).passthrough();
 
 const reverseUdharPaymentPayloadSchema = z.object({
+  amount: moneyAmount({ positive: true }).optional(),
   ledgerEntryId: z.string().min(1).optional(),
   serverLedgerEntryId: z.string().min(1).optional(),
   customerId: z.string().min(1),
@@ -1686,7 +1689,36 @@ async function processOneSyncEvent(shopId, event, user, context) {
 
   if (claim.duplicate) {
     const existingResult = safeJsonParse(claim.existing.resultJson);
-    await rememberMappingsFromResult(shopId, event, existingResult, context);
+    // Leave the successful event intact on a mismatch. Do not register
+    // mappings until the posted receipt has been verified.
+    const types = [type, claim.existing.type];
+    const collection = types.includes(SYNC_EVENT_TYPES.UDHAR_PAYMENT) || types.includes(SYNC_EVENT_TYPES.REVERSE_UDHAR_PAYMENT);
+    const isReturn = types.includes(SYNC_EVENT_TYPES.SALE_RETURN);
+    let mappingEvent = event;
+    if (collection || isReturn || types.includes(SYNC_EVENT_TYPES.CREATE_BILL)) {
+      try {
+        const previous = safeJsonParse(claim.existing.requestJson);
+        if (collection) {
+          if (type !== claim.existing.type) throw differentCollectionError();
+          await verifyCollectionReplay(shopId, previous, event, existingResult, context);
+          // Rebuild only the aliases from the original successful submission.
+          mappingEvent = previous;
+        } else {
+          if (type !== claim.existing.type) throw isReturn ? differentReturnError() : differentSaleError();
+          await verifyBillEventReplay(shopId, previous, event, existingResult, context, isReturn);
+        }
+      } catch (error) {
+        const classified = classifySyncError(error);
+        const conflict = classified.syncStatus === SYNC_EVENT_STATUSES.CONFLICT
+          ? await recordSyncEventConflict(shopId, event, classified, error, user) : null;
+        return buildSyncResult({
+          eventId, type, status: classified.resultStatus, success: false, code: classified.code,
+          error: classified.retryable ? "Could not verify this receipt. Retry later." : error.message,
+          result: { retryable: classified.retryable, ...(conflict && { conflict, conflict_id: conflict.id }) },
+        });
+      }
+    }
+    await rememberMappingsFromResult(shopId, mappingEvent, existingResult, context);
     return buildSyncResult({
       eventId,
       type,
@@ -1941,12 +1973,46 @@ async function applyRecordDrawerCount(shopId, event, user) {
   };
 }
 
+async function verifyBillEventReplay(shopId, previous, event, existingResult, context, isReturn) {
+  const before = getEventPayload(previous);
+  const payload = getEventPayload(event);
+  const prior = getCreateBillIdentity(previous, before, before.bill ?? before);
+  const next = getCreateBillIdentity(event, payload, payload.bill ?? payload);
+  if ((prior.idempotencyKey && next.idempotencyKey && prior.idempotencyKey !== next.idempotencyKey)
+    || (prior.clientBillId && next.clientBillId && prior.clientBillId !== next.clientBillId)) throw isReturn ? differentReturnError() : differentSaleError();
+  if (!isDeepStrictEqual(before, removeSensitiveSyncFields(payload))) {
+    if (isReturn) {
+      const body = await resolveReturnBody(shopId, payload, context);
+      await assertReturnReplay(db, shopId, existingResult?.bill, body);
+    } else {
+      await verifyReplayedSale(shopId, existingResult?.bill, payload.bill ?? payload, context);
+    }
+  }
+}
+
+async function verifyReplayedSale(shopId, saved, body, context) {
+  if (!saved || !Array.isArray(body?.items) || body.items.length !== saved.items?.length) throw differentSaleError();
+  const snapshot = accountingMarketSnapshot(saved);
+  assertAccountingMarketClaim(body, snapshot);
+  // A rebuilt outbox can retain local IDs. Avoid one DB lookup per line when
+  // the incoming product and customer IDs already appear on the receipt.
+  const postedProducts = new Set(saved.items.map(item => item.productId));
+  const needsMapping = body.serverCustomerId || body.localCustomerId
+    || (body.customerId && body.customerId !== saved.customerId)
+    || body.items.some(item => item?.serverProductId || item?.localProductId || item?.productLocalId
+      || (item?.productId && !postedProducts.has(item.productId)));
+  const resolved = needsMapping ? await resolveBillBodyReferences(shopId, body, context) : body;
+  const parsed = confirmBillSchema.safeParse(resolved);
+  if (!parsed.success) throw differentSaleError();
+  assertSaleReplay(saved, parsed.data);
+}
+
 async function applyCreateBill(shopId, event, user, context) {
   const payload = getEventPayload(event);
   const billBody = payload.bill ?? payload;
   const existingResult = await findExistingCreateBillResultByIdempotency(shopId, event, payload, billBody, context.recentBillIdentities);
   if (existingResult) {
-    assertAccountingMarketClaim(billBody, accountingMarketSnapshot(existingResult.bill ?? {}));
+    await verifyReplayedSale(shopId, existingResult.bill, billBody, context);
     return existingResult;
   }
 
@@ -2324,8 +2390,7 @@ function rememberExchange(context, result) {
 
 async function applyExchange(shopId, event, user, context, attempt) {
   const { replacement, refundAmount, ...payload } = exchangeSchema.parse(getEventPayload(event));
-  const refund = await resolveBillBodyReferences(shopId, payload, context);
-  refund.returnOfBillId = await resolveSaleReturnOriginal(shopId, payload, context);
+  const refund = await resolveReturnBody(shopId, payload, context);
   const sale = await resolveBillBodyReferences(shopId, replacement, context);
   await validateBillProductExpectations(shopId, sale.items);
   const result = await commitExchange({
@@ -2341,16 +2406,16 @@ async function applyExchange(shopId, event, user, context, attempt) {
   return result;
 }
 
+async function resolveReturnBody(shopId, payload, context) {
+  const resolved = await resolveBillBodyReferences(shopId, payload, context);
+  resolved.returnOfBillId = await resolveSaleReturnOriginal(shopId, payload, context);
+  return resolved;
+}
+
 async function applyCreateSaleReturn(shopId, event, user, context) {
   const payload = getEventPayload(event);
-  // Resolve client product/customer ids to server ids (reuses the CREATE_BILL resolver).
-  const resolved = await resolveBillBodyReferences(shopId, payload, context);
-  const returnOfBillId = await resolveSaleReturnOriginal(shopId, payload, context);
-
-  const bill = await createSaleReturn(shopId, {
-    ...resolved,
-    returnOfBillId,
-  }, {
+  const resolved = await resolveReturnBody(shopId, payload, context);
+  const bill = await createSaleReturn(shopId, resolved, {
     userId: user?.userId ?? null,
     deviceId: pickString(payload.sourceDeviceId, payload.source_device_id, user?.deviceId) || null,
     // Use the same validated till timestamp as the sale and exchange paths.
@@ -2830,7 +2895,41 @@ async function applyUpdateCustomer(shopId, event, user, context) {
   };
 }
 
-async function applyUdharPayment(shopId, event, context) {
+// The till's own row for a reversal. Tills before 2 Jan 2027 queued it as correctionId.
+const correctionId = payload => payload.localCorrectionId ?? payload.correctionId ?? null;
+
+// A valid retry can replace a local reference with the posted ID. A new
+// payment, customer or correction must never inherit the old success.
+async function verifyCollectionReplay(shopId, previous, event, saved, context) {
+  const before = getEventPayload(previous);
+  const payload = getEventPayload(event);
+  if (!saved?.customerId) throw differentCollectionError();
+  if (event.type === SYNC_EVENT_TYPES.REVERSE_UDHAR_PAYMENT) {
+    const { customerId, ledgerEntryId, amount } = await resolveReversal(shopId, event, context);
+    if (customerId !== saved.customerId || ledgerEntryId !== saved.reversedLedgerEntryId
+        || (amount != null && toPaise(amount) !== toPaise(saved.amountReversed))
+        || (correctionId(payload) && correctionId(payload) !== correctionId(before)
+          && correctionId(payload) !== saved.reversalLedgerEntryId)) throw differentCollectionError();
+    return;
+  }
+  const previousIdentity = getUdharPaymentIdentity(previous, before, before.payment ?? before);
+  const identity = getUdharPaymentIdentity(event, payload, payload.payment ?? payload);
+  if (identity.idempotencyKey !== previousIdentity.idempotencyKey
+      || (identity.clientLedgerId && identity.clientLedgerId !== previousIdentity.clientLedgerId
+        && identity.clientLedgerId !== saved.ledgerEntryId)) throw differentCollectionError();
+  if (isDeepStrictEqual(before, removeSensitiveSyncFields(payload))) return;
+  const { customerId, parsedPayment, locationId } = await resolveCollection(shopId, event, context);
+  const postedIds = new Set([...ledgerReferenceIds(previous, before, saved), saved.ledgerEntryId]);
+  if (ledgerReferenceIds(event, payload).some(id => !postedIds.has(id))) throw differentCollectionError();
+  const oldPayment = before.payment ?? before;
+  const oldLocation = before.locationId ?? before.location_id ?? oldPayment.locationId ?? oldPayment.location_id ?? null;
+  if (customerId !== saved.customerId || parsedPayment.mode !== oldPayment.mode
+      || toPaise(parsedPayment.amount) !== toPaise(saved.amountPaid) || locationId !== oldLocation
+      || (payload.localPaymentId && payload.localPaymentId !== saved.localPaymentId
+        && payload.localPaymentId !== saved.ledgerEntryId)) throw differentCollectionError();
+}
+
+async function resolveCollection(shopId, event, context) {
   const payload = udharPaymentPayloadSchema.parse(getEventPayload(event));
   payload.customerId = await resolveEntityReference(shopId, SYNC_ENTITY_TYPES.CUSTOMER, payload.serverCustomerId ?? payload.customerId ?? payload.localCustomerId, context);
   const payment = payload.payment ?? {
@@ -2838,14 +2937,22 @@ async function applyUdharPayment(shopId, event, context) {
     mode: payload.mode,
     note: payload.note,
   };
+  if ((payload.amount != null && toPaise(payload.amount) !== toPaise(payment.amount))
+      || (payload.mode && payload.mode !== payment.mode)) throw differentCollectionError();
   const paymentIdentity = getUdharPaymentIdentity(event, payload, payment);
   const parsedPayment = udharPaymentSchema.parse({
     ...payment,
     ...paymentIdentity.paymentFields,
   });
-  const data = await recordUdharPayment(shopId, payload.customerId, parsedPayment, {
+  const locationId = payload.locationId ?? payload.location_id ?? payment.locationId ?? payment.location_id ?? null;
+  return { customerId: payload.customerId, payload, payment, paymentIdentity, parsedPayment, locationId };
+}
+
+async function applyUdharPayment(shopId, event, context) {
+  const { customerId, payload, payment, paymentIdentity, parsedPayment, locationId } = await resolveCollection(shopId, event, context);
+  const data = await recordUdharPayment(shopId, customerId, parsedPayment, {
     deviceId: paymentIdentity.sourceDeviceId ?? context?.user?.deviceId ?? null,
-    locationId: payload.locationId ?? payload.location_id ?? payment.locationId ?? payment.location_id ?? null,
+    locationId,
     isOfflineReplay: true,
     businessDate: event.client_created_at ?? event.clientCreatedAt ?? event.createdAt ?? new Date().toISOString(),
   });
@@ -2898,19 +3005,20 @@ function getUdharPaymentLocalReference(event, payload, payment, identity) {
 }
 
 
-async function applyReverseUdharPayment(shopId, event, user, context) {
+async function resolveReversal(shopId, event, context) {
   const payload = reverseUdharPaymentPayloadSchema.parse(getEventPayload(event));
   payload.customerId = await resolveEntityReference(shopId, SYNC_ENTITY_TYPES.CUSTOMER, payload.serverCustomerId ?? payload.customerId ?? payload.localCustomerId, context);
   const ledgerEntryId = await resolveEntityReference(shopId, SYNC_ENTITY_TYPES.LEDGER_ENTRY, payload.serverLedgerEntryId ?? payload.ledgerEntryId ?? payload.localLedgerEntryId, context);
   if (!payload.customerId) throw new AppError("customerId required for REVERSE_UDHAR_PAYMENT sync event", 400);
   if (!ledgerEntryId) throw new AppError("ledgerEntryId required for REVERSE_UDHAR_PAYMENT sync event", 400);
-  const data = await reverseUdharPayment(
-    shopId,
-    payload.customerId,
-    ledgerEntryId,
-    { reason: payload.reason },
-    { actorUserId: user?.userId ?? null, deviceId: user?.deviceId ?? null }
-  );
+  return { customerId: payload.customerId, ledgerEntryId, reason: payload.reason, amount: payload.amount };
+}
+
+async function applyReverseUdharPayment(shopId, event, user, context) {
+  const { customerId, ledgerEntryId, reason, amount } = await resolveReversal(shopId, event, context);
+  const data = await reverseUdharPayment(shopId, customerId, ledgerEntryId, { reason, amount }, {
+    actorUserId: user?.userId ?? null, deviceId: user?.deviceId ?? null, syncEventId: getClientEventId(event),
+  });
   return { type: event.type, ...data };
 }
 
@@ -4220,6 +4328,43 @@ function exportContextMappings(context) {
   return grouped;
 }
 
+function ledgerReferenceIds(event, payload, result = {}) {
+  const payment = payload?.payment && typeof payload.payment === "object" && !Array.isArray(payload.payment)
+    ? payload.payment
+    : {};
+  return [
+    result.localLedgerEntryId,
+    result.local_ledger_entry_id,
+    payload.localLedgerEntryId,
+    payload.local_ledger_entry_id,
+    payload.ledgerEntryId,
+    payload.ledger_entry_id,
+    payload.clientLedgerId,
+    payload.client_ledger_id,
+    payment.localLedgerEntryId,
+    payment.local_ledger_entry_id,
+    payment.ledgerEntryId,
+    payment.ledger_entry_id,
+    payment.clientLedgerId,
+    payment.client_ledger_id,
+    payload.paymentId,
+    payload.payment_id,
+    payload.localPaymentId,
+    payload.local_payment_id,
+    payload.clientPaymentId,
+    payload.client_payment_id,
+    payment.paymentId,
+    payment.payment_id,
+    payment.localPaymentId,
+    payment.local_payment_id,
+    payment.clientPaymentId,
+    payment.client_payment_id,
+    event.entity_id,
+    payload.localId,
+    payload.local_id,
+  ].filter((value) => typeof value === "string" && value.trim().length > 0);
+}
+
 async function rememberMappingsFromResult(shopId, event, result, context) {
   if (event.type === SYNC_EVENT_TYPES.CREATE_EXCHANGE) return rememberExchange(context, result);
   const payload = getEventPayload(event);
@@ -4246,40 +4391,7 @@ async function rememberMappingsFromResult(shopId, event, result, context) {
     if (localExpenseId) mappings.push({ entityType: SYNC_ENTITY_TYPES.EXPENSE, localId: localExpenseId, serverId: result.expenseId });
   }
   if (result?.ledgerEntryId) {
-    const payment = payload?.payment && typeof payload.payment === "object" && !Array.isArray(payload.payment)
-      ? payload.payment
-      : {};
-    const localLedgerEntryIds = [
-      result.localLedgerEntryId,
-      result.local_ledger_entry_id,
-      payload.localLedgerEntryId,
-      payload.local_ledger_entry_id,
-      payload.ledgerEntryId,
-      payload.ledger_entry_id,
-      payload.clientLedgerId,
-      payload.client_ledger_id,
-      payment.localLedgerEntryId,
-      payment.local_ledger_entry_id,
-      payment.ledgerEntryId,
-      payment.ledger_entry_id,
-      payment.clientLedgerId,
-      payment.client_ledger_id,
-      payload.paymentId,
-      payload.payment_id,
-      payload.localPaymentId,
-      payload.local_payment_id,
-      payload.clientPaymentId,
-      payload.client_payment_id,
-      payment.paymentId,
-      payment.payment_id,
-      payment.localPaymentId,
-      payment.local_payment_id,
-      payment.clientPaymentId,
-      payment.client_payment_id,
-      event.entity_id,
-      payload.localId,
-      payload.local_id,
-    ].filter((value) => typeof value === "string" && value.trim().length > 0);
+    const localLedgerEntryIds = ledgerReferenceIds(event, payload, result);
     for (const localLedgerEntryId of [...new Set(localLedgerEntryIds)]) {
       mappings.push({ entityType: SYNC_ENTITY_TYPES.LEDGER_ENTRY, localId: localLedgerEntryId, serverId: result.ledgerEntryId });
     }
@@ -4526,19 +4638,9 @@ function getCreateBillIdentity(event, payload, billBody) {
 
 async function findExistingBillByCreateIdentity(shopId, identity) {
   if (!identity?.idempotencyKey && !(identity?.sourceDeviceId && identity?.clientBillId)) return null;
-  // Deliberately NOT PULL_BILL_CHILDREN, though this row is fed to the same
-  // buildCreateBillSyncPayload and reaches the same client.
-  //
-  // This is the answer to a REPLAYED create — a device pushing a sale the server
-  // already has. The first attempt was answered from confirmBill's own return,
-  // which includes whole BillItem and Payment rows, so narrowing only this one
-  // would make a retry reply in a different shape from the original. An idempotent
-  // operation answering two different ways is a worse bug than the bytes are a
-  // win: this path fires only on a duplicate, so there is no traffic in it.
-  //
-  // (The two already disagree about `addons`, which confirmBill includes and this
-  // does not. That is a latent inconsistency, not something to widen the gap on.)
-  const include = { items: true, payments: true };
+  // Keep the original confirmation shape, including café options, so a retry
+  // can be compared against the persisted order without re-pricing the menu.
+  const include = { items: { include: { addons: true } }, payments: true };
   if (identity.idempotencyKey) {
     const byKey = await db.bill.findFirst({
       where: { shopId, idempotencyKey: identity.idempotencyKey },

@@ -130,8 +130,8 @@ export async function verifyOfflineShopCycle({ client, waitForPage, navigate, se
   const cashSale = outbox.find((row) => row.operation_type === "CREATE_BILL" && row.status === "PENDING");
   assert(Boolean(cashSale), "Cash sale not saved offline");
   await go(`/bills/${cashSale.entity_id}`);
-  await wait(() => [...document.querySelectorAll("button")].some((row) => row.textContent.includes("Return items")));
-  await clickText("Return items");
+  await wait(() => [...document.querySelectorAll("button")].some((row) => row.textContent.includes("Return or exchange")));
+  await clickText("Return or exchange");
   await fill('[role="dialog"] input[type="number"]', 1);
   await fill("#return-pin", "2468");
   await fill("#return-reason", "Offline QA return");

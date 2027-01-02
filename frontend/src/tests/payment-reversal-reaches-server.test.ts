@@ -137,6 +137,43 @@ describe("a payment reversed at the till", () => {
   });
 });
 
+describe("a reversal the server refused for a wrong owner PIN", () => {
+  const wrongPin = async ({ operations }: Json) => ({
+    results: operations.map((operation: Json) => ({ clientEventId: operation.clientEventId, status: "failed", success: false, code: "PERMISSION_DENIED", error: "Wrong owner PIN", result: { code: "PERMISSION_DENIED", retryable: false } })),
+  });
+  const ledgerIds = async () => (await live("customer_ledger")).map((row) => row.id).sort();
+
+  // "payment_1" is what a page opened before the payment had its server id still holds.
+  it.each(["led-pay", "payment_1"])("stops counting at once and after a restart, reversed as %s", async (paymentId) => {
+    await reverse(paymentId);
+    expect((await page()).owed).toBe(500);
+    syncPush.mockImplementation(wrongPin);
+    await push();
+
+    for (let opened = 0; opened < 2; opened += 1) {
+      expect(await page()).toEqual({ owed: 350, history: ["payment"] });
+      expect(await ledgerIds()).toEqual(["led-bill", "led-pay"]);
+      expect(await queuedReversal()).toMatchObject({ status: "FAILED", reversal_rolled_back: true });
+      dexieDB.close();
+      await dexieDB.open();
+    }
+    expect(JSON.stringify((await queuedReversal()).payload)).not.toContain("1234");
+  });
+
+  it.each(["led-pay", "payment_1"])("can be approved again with the right PIN, and then counts once, refused as %s", async (paymentId) => {
+    await reverse(paymentId);
+    syncPush.mockImplementation(wrongPin);
+    await push();
+    await reverse();
+    syncPush.mockImplementation(answer("synced"));
+    await push();
+    await pull(reversedPayment(), serverReversal());
+    expect(await page()).toEqual({ owed: 500, history: ["payment_reversed"] });
+    expect(await ledgerIds()).toEqual(["led-bill", "led-pay", "led-rev"]);
+    expect(((await table("sync_outbox").toArray()) as Json[]).filter((row) => row.operation_type === "REVERSE_PAYMENT").map((row) => row.status)).toEqual(["SYNCED"]);
+  });
+});
+
 describe("the server's reversal on another till", () => {
   it("undoes the payment in the balance and in the history", async () => {
     await pull(reversedPayment(), serverReversal());

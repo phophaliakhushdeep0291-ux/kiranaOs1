@@ -185,6 +185,7 @@ function getSimpleOperationName(t: Translate, operationType: string) {
 }
 
 function getFriendlyFailureMessage(t: Translate, operation: PendingSyncEvent) {
+  if (operation.reversal_rolled_back) return t("sync.failure.reversalRejected");
   if (!operation.error_message && !operation.last_error)
     return t("sync.failure.generic");
   if (!navigator.onLine)
@@ -292,7 +293,7 @@ function operationSubject(loc: Loc, operation: PendingSyncEvent) {
     operation.status === "PENDING" || operation.sync_status === "pending_sync";
   return {
     title: parts.length ? parts.join(" - ") : `${operation.entity_type} - ${entityId}`,
-    reason: reason
+    reason: operation.reversal_rolled_back ? loc.t("sync.failure.reversalRejected") : reason
       ? userSafeSyncReason(loc.t, reason)
       : (pendingUpload
         ? loc.t("sync.reason.waitingForce")
@@ -631,7 +632,7 @@ function OperationList({
                   >
                     {operation.status}
                   </Badge>
-                  {kind === "failed" && onRetryOperation ? (
+                  {kind === "failed" && !operation.reversal_rolled_back && onRetryOperation ? (
                     <Button
                       size="sm"
                       variant="outline"
@@ -944,7 +945,7 @@ export default function SyncStatusPage() {
   const pendingCount = snapshot.pendingOperations.length;
   const failedCount = snapshot.failedOperations.length;
   const conflictCount = snapshot.conflicts.length;
-  const retryableCount = failedCount + conflictCount;
+  const retryableCount = snapshot.failedOperations.filter(row => !row.reversal_rolled_back).length + conflictCount;
   const neverBackedUp =
     snapshot.localBusinessRowsCount > 0 && !snapshot.lastSuccessfulSyncAt;
 
@@ -1375,7 +1376,7 @@ export default function SyncStatusPage() {
                     {formatTimeAgo(loc, operation.client_created_at)} - {operationSubject(loc, operation).reason}
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {operation.status === "FAILED" ? (
+                    {operation.status === "FAILED" && !operation.reversal_rolled_back ? (
                       <Button size="sm" variant="outline" disabled={snapshot.isSyncing} onClick={() => void handleRetryOne(operation.clientEventId)}>
                         {t("sync.attention.retry")}
                       </Button>

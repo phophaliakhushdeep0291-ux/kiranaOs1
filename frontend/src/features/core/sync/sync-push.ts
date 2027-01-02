@@ -1,3 +1,4 @@
+import { closeReversalReviews, rejectWrongPinReversal } from "@/features/core/sync/rejected-reversal";
 import { acknowledgeCompletedPurchaseRows, PURCHASE_OPERATIONS } from "@/features/core/sync/purchase-acknowledgement";
 import {
   filterRowsForCurrentScope,
@@ -26,6 +27,7 @@ import {
   loadIdMap,
   markEntitySynced,
   putIdMapping,
+  reversalCorrectionId,
   replaceLocalEntityId,
   replaceReferencesMany,
 } from "@/features/core/sync/sync-id-mapping";
@@ -34,6 +36,7 @@ import { refreshBusinessCaches } from "@/features/core/sync/sync-reconcile";
 import { getLedgerCustomerId, getLedgerDate, isManualAdjustmentEntry, type CustomerLedgerEntry } from "@/features/core/ledger/accounting";
 import {
   entityTypeFromOperation,
+  isLocalId,
   extractIdPair,
   tableNameForEntity,
   normalizeResultStatus,
@@ -231,6 +234,15 @@ export async function preparePendingOperations(
         : deepReplaceMappedIds(event.payload, idMap);
       const backendShape = buildBackendSyncOperation(event, resolvedPayload);
       if (!backendShape) continue;
+      // ledgerEntryId identifies a new row on a collection, but is a
+      // dependency here. Wait for the payment receipt before undoing it. That
+      // receipt gives the payment its ledger id, so name the payment by that.
+      if (event.operation_type === "REVERSE_PAYMENT"
+          && isLocalId(backendShape.payload.serverLedgerEntryId ?? backendShape.payload.ledgerEntryId)) {
+        const posted = idMap[event.entity_id];
+        if (!posted) continue;
+        backendShape.payload.ledgerEntryId = posted;
+      }
       const unresolved = collectUnmappedLocalIds(
         backendShape.payload,
         idMap,
@@ -459,6 +471,37 @@ async function discardRejectedOptimisticAdjustment(
   }
 }
 
+// The server returns two ledger IDs. The original stays a payment and only
+// the new debit can replace the local correction. Reconcile both together
+// before settling the outbox, even when a lost reply returns as a duplicate.
+async function acknowledgeReversal(
+  { event, operation }: PreparedOperation,
+  result: SyncPushEventResult,
+  mergedIds: Map<string, string>,
+): Promise<boolean> {
+  const receipt = isRecord(result.result) ? result.result : result;
+  const original = readString(receipt.reversedLedgerEntryId);
+  const reversal = readString(receipt.reversalLedgerEntryId);
+  const correction = reversalCorrectionId(event.payload);
+  const sent = operation.payload ?? event.payload;
+  const target = readString(sent.serverLedgerEntryId) ?? readString(sent.ledgerEntryId);
+  const customer = readString(sent.serverCustomerId) ?? readString(sent.customerId);
+  if (!original || !reversal || original === reversal || correction === original
+      || (target && !isLocalId(target) && target !== original)
+      || (customer && !isLocalId(customer) && customer !== receipt.customerId)
+      || (sent.amount != null && Number(sent.amount) !== Number(receipt.amountReversed))) return false;
+  await dexieDB.transaction("rw", [dexieDB.payments, dexieDB.customer_ledger, dexieDB.id_mappings, dexieDB.sync_outbox], async () => {
+    await putIdMapping("payment", event.entity_id, original);
+    await replaceLocalEntityId("payment", event.entity_id, original, { status: "reversed" }, mergedIds);
+    if (correction) {
+      await putIdMapping("ledger_entry", correction, reversal);
+      await replaceLocalEntityId("ledger_entry", correction, reversal, undefined, mergedIds);
+    }
+    await closeReversalReviews(original);
+  });
+  return true;
+}
+
 async function handlePushResults(
   prepared: PreparedOperation[],
   results: SyncPushEventResult[],
@@ -497,6 +540,15 @@ async function handlePushResults(
     );
 
     if (normalized === "success") {
+      if (item.event.operation_type === "REVERSE_PAYMENT") {
+        if (!await acknowledgeReversal(item, result, mergedIds)) {
+          handled.delete(item.event.clientEventId);
+          continue;
+        }
+        settled.push(item.event);
+        pushed += 1;
+        continue;
+      }
       if (item.event.operation_type === "STOCK_PURCHASE_BATCH") {
         const response = isRecord(result.result) ? result.result : result;
         const movements = Array.isArray(response.movements) ? response.movements.filter(isRecord) : [];
@@ -530,11 +582,6 @@ async function handlePushResults(
         await putIdMapping(entityType, localId, serverId);
         await replaceLocalEntityId(entityType, localId, serverId, serverEntity, mergedIds);
         await markEntitySynced(item.event, serverEntity, serverId);
-      }
-      if (item.event.operation_type === "REVERSE_PAYMENT" && isRecord(result.result)) {
-        // The till's correcting row is the server's reversal entry from here on.
-        const { localCorrectionId, correctionId } = item.event.payload;
-        await replaceLocalEntityId("ledger_entry", readString(localCorrectionId ?? correctionId), readString(result.result.reversalLedgerEntryId), undefined, mergedIds);
       }
       settled.push(item.event);
       pushed += 1;
@@ -602,6 +649,11 @@ async function handlePushResults(
       continue;
     }
 
+    if (item.event.operation_type === "REVERSE_PAYMENT" && isWrongOwnerPinResult(result)
+        && await rejectWrongPinReversal(item.event, message)) {
+      failed += 1;
+      continue;
+    }
     await discardRejectedOptimisticAdjustment(item.event, result);
     await updateOutboxStatus([item.event], "FAILED", message, { awaitsPerson: isWrongOwnerPinResult(result) });
     failed += 1;

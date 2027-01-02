@@ -152,6 +152,7 @@ export const syncEn = {
   // ── Why one change failed ──
   "sync.failure.generic": "Cloud backup could not finish. Retry is needed.",
   "sync.failure.offline": "Internet is offline. This change will retry when internet returns.",
+  "sync.failure.reversalRejected": "Wrong owner PIN. The payment still counts. To reverse it, open the customer’s account and enter the correct PIN.",
   "sync.failure.retryNeeded": "Cloud backup failed for this change. Retry is needed.",
   "sync.time.never": "No cloud backup yet",
   "sync.time.unavailable": "Backup time unavailable",

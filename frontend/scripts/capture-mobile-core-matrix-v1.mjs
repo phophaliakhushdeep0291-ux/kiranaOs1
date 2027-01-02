@@ -75,8 +75,19 @@ async function navigate(client, route, expectedPath = route, expectedSearch = ""
   // An alias route settles on its destination, not on the URL we asked for.
   await waitForPage(client, `document.readyState === "complete" && location.pathname === ${JSON.stringify(expectedPath)} && location.search === ${JSON.stringify(expectedSearch)}`);
   await waitForPage(client, `document.body && document.body.innerText.trim().length > 30`);
+  await unlockCounter(client);
   await waitForPage(client, `!document.querySelector(".app-loading-surface") && Boolean(document.querySelector(".app-route-ready"))`);
   await sleep(900);
+}
+
+// A reloaded page starts behind the counter's PIN lock.
+async function unlockCounter(client) {
+  await waitForPage(client, `Boolean(document.querySelector(".session-lock-input, .app-route-ready"))`);
+  if (!await client.evaluate(`Boolean(document.querySelector(".session-lock-input"))`)) return;
+  await client.evaluate(`document.querySelector(".session-lock-input").focus()`);
+  await client.send("Input.insertText", { text: "2468" });
+  await client.evaluate(`document.querySelector('.session-lock-form button[type="submit"]').click()`);
+  await waitForPage(client, `!document.querySelector(".session-lock-screen")`);
 }
 
 async function showPopulatedInventoryHistory(client) {
