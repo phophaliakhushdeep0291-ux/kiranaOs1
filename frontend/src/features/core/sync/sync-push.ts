@@ -11,7 +11,7 @@ import { dexieDB } from "@/lib/offline/db";
 import { getOfflineScope } from "@/lib/offline/context";
 import { emitLocalDataChanged } from "@/lib/offline/instant-cache";
 import { syncPush } from "@/features/core/sync/api";
-import { reconcileSyncedBillFromPush } from "@/features/core/sync/bill-reconciliation";
+import { pairServerChildRows, reconcileSyncedBillFromPush } from "@/features/core/sync/bill-reconciliation";
 import { storeConflict } from "@/features/core/sync/sync-conflicts";
 import {
   isTransientSyncEventResult,
@@ -182,6 +182,41 @@ async function reversalsForOwnerToDecide(
     && getLedgerDate(row) > event.client_created_at)).map((event) => event.clientEventId));
 }
 
+/**
+ * Gives the lines of a pulled sale the server's ids.
+ *
+ * Only a receipt names a sale's lines. When the app closes before the receipt
+ * arrives, the next pull settles the sale without one, and a return of it names a
+ * line nobody will ever map: it waits for good, with no error to see. The pulled
+ * sale holds the server's lines, so match them to the till's own here. A line that
+ * does not clearly match keeps waiting, as the wrong one would refund another item.
+ */
+async function mapPulledSaleLines(pending: PendingSyncEvent[], idMap: Record<string, string>): Promise<void> {
+  const waiting = collectUnmappedLocalIds(pending.map((event) => event.payload), idMap)
+    .filter((id) => id.startsWith("bill_item_"));
+  if (waiting.length === 0) return;
+  const lines = (await dexieDB.bill_items.bulkGet(waiting)) as unknown as (Record<string, unknown> | undefined)[];
+  const billIds = new Set(lines.flatMap((line) =>
+    (line && rowMatchesCurrentScope(line) ? readString(line.bill_id) ?? [] : [])));
+  for (const billId of billIds) {
+    const bill = (await dexieDB.bills.get(idMap[billId] ?? billId)) as unknown as Record<string, unknown> | undefined;
+    if (!bill || !rowMatchesCurrentScope(bill) || !Array.isArray(bill.items)) continue;
+    const posted = bill.items.filter(isRecord).filter((item) => readString(item.id) && !isLocalId(item.id));
+    // The till's lines can still be filed under its own id for the sale.
+    const own = (await dexieDB.bill_items.where("bill_id").anyOf([billId, String(bill.id)]).toArray() as unknown as Record<string, unknown>[])
+      .filter((line) => rowMatchesCurrentScope(line) && isLocalId(line.id) && !line.merged_into_id && !line.deleted_at);
+    for (const [index, line] of pairServerChildRows(posted, own).entries()) {
+      const item = posted[index];
+      const same = line && Number(line.quantity) === Number(item.quantity)
+        && Number(line.ratePerRateUnit) === Number(item.ratePerRateUnit)
+        && (line.productId === item.productId || line.name === item.name);
+      if (!same || idMap[String(line.id)]) continue;
+      await putIdMapping("bill_item", String(line.id), String(item.id));
+      idMap[String(line.id)] = String(item.id);
+    }
+  }
+}
+
 export async function preparePendingOperations(
   limit = SYNC_BATCH_SIZE,
   maxBytes = SYNC_BATCH_MAX_BYTES,
@@ -192,6 +227,7 @@ export async function preparePendingOperations(
   const pending = filterRowsForCurrentScope(await offlineDB.getPendingEvents()).filter(
     (event) => !isLocalOnlySyncEvent(event),
   );
+  await mapPulledSaleLines(pending, idMap);
   const forOwner = await reversalsForOwnerToDecide(pending, idMap);
   const prepared: PreparedOperation[] = [];
   const preparedEventIds = new Set<string>();

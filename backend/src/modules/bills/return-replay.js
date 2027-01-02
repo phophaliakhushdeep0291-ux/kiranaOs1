@@ -71,7 +71,8 @@ export async function assertReturnReplay(client, shopId, saved, body) {
       || (body.returnOfBillId ?? null) !== saved.returnOfBillId
       || (body.refundMode ?? "cash") !== saved.refundMode
       || (locationId && locationId !== saved.locationId)
-      || (clientId && saved.clientBillId && String(clientId).trim() !== saved.clientBillId)
+      // A till that pulled this note before its reply arrived names it by our id.
+      || (clientId && saved.clientBillId && ![saved.clientBillId, saved.id].includes(String(clientId).trim()))
       || (key && saved.idempotencyKey && String(key).trim() !== saved.idempotencyKey)
       || (!saved.returnOfBillId && (body.gstMode ?? "inclusive") !== saved.gstMode)) throw differentReturnError();
   for (const item of body.items) {

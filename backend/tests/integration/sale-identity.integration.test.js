@@ -10,7 +10,7 @@ else {
   beforeEach(() => resetDatabase(ctx.db));
 
   async function setup() {
-    const { shop, ownerMobile, ownerPassword } = await createTenant(ctx.db);
+    const { shop, ownerMobile, ownerPassword, ownerPin } = await createTenant(ctx.db);
     const shopId = shop.id;
     const product = await createProduct(ctx.db, shopId, { stockBaseQty: 10, defaultPricePerRateUnit: 50 });
     const { accessToken } = await login(ctx, ownerMobile, ownerPassword, { device: { deviceId: "counter-a" } });
@@ -31,7 +31,7 @@ else {
       assert.deepEqual(payments, [{ mode: "cash", amount: 50 }]);
       assert.equal((await ctx.db.product.findUniqueOrThrow({ where: { id: product.id } })).stockBaseQty, 9);
     }
-    return { shopId, product, body, event, push, confirm, checkOriginal };
+    return { shopId, ownerPin, product, body, event, push, confirm, checkOriginal };
   }
 
   function mismatch(row) {
@@ -149,6 +149,42 @@ else {
     mismatch((await push(event("first", { ...body(), clientBillId: "other", idempotencyKey: "key-other" })))[0]);
     assert.equal(await ctx.db.syncIdMapping.count({ where: { shopId, localId: "other" } }), 0);
     await checkOriginal();
+  });
+
+  // The app closed before the reply, and the next pull brought the receipt in. From
+  // then on the till names it by our id, and may still have the original to resend.
+  test("a till that pulled the receipt first can resend the sale and its return under our id", async () => {
+    const { push, event, product, shopId, ownerPin } = await setup();
+    const renamed = (row, id) => {
+      const copy = structuredClone(row);
+      copy.payload.localBillId = id;
+      (copy.payload.bill ?? copy.payload).clientBillId = id;
+      return copy;
+    };
+    const [sale] = await push(event("first"));
+    const refund = { eventId: "return", type: "SALE_RETURN", payload: {
+      localBillId: "return-a", clientBillId: "return-a", idempotencyKey: "key-return", returnOfBillId: sale.bill.id, refundMode: "cash", ownerPin,
+      items: [{ originalBillItemId: sale.bill.items[0].id, productId: product.id, name: product.name, quantity: 1,
+        enteredUnit: "piece", ratePerRateUnit: 50, damaged: false }],
+    } };
+    const [note] = await push(refund);
+    assert.deepEqual([sale.status, note.status], ["synced", "synced"]);
+
+    for (const expired of [false, true]) {
+      if (expired) await ctx.db.offlineSyncEvent.deleteMany({ where: { shopId } });
+      const [saleAgain, noteAgain] = await push(renamed(event("first"), sale.bill.id), renamed(refund, note.bill.id));
+      assert.deepEqual([saleAgain.success, noteAgain.success], [true, true]);
+      assert.deepEqual([saleAgain.bill.id, noteAgain.bill.id], [sale.bill.id, note.bill.id]);
+    }
+    // Our id for some other receipt is still a different transaction.
+    mismatch((await push(renamed(event("first"), note.bill.id)))[0]);
+    mismatch((await push(renamed(refund, sale.bill.id)))[0]);
+
+    const where = { shopId };
+    assert.equal(await ctx.db.bill.count({ where }), 2);
+    assert.equal(await ctx.db.payment.count({ where }), 2);
+    assert.equal(await ctx.db.stockLedger.count({ where: { ...where, action: { in: ["sale", "return"] } } }), 2);
+    assert.equal((await ctx.db.product.findUniqueOrThrow({ where: { id: product.id } })).stockBaseQty, 10);
   });
 
   test("two racing confirmations with one key and different carts cannot both succeed", async () => {

@@ -1979,7 +1979,9 @@ async function verifyBillEventReplay(shopId, previous, event, existingResult, co
   const prior = getCreateBillIdentity(previous, before, before.bill ?? before);
   const next = getCreateBillIdentity(event, payload, payload.bill ?? payload);
   if ((prior.idempotencyKey && next.idempotencyKey && prior.idempotencyKey !== next.idempotencyKey)
-    || (prior.clientBillId && next.clientBillId && prior.clientBillId !== next.clientBillId)) throw isReturn ? differentReturnError() : differentSaleError();
+    // A till that pulled the receipt before this reply reached it names it by our id.
+    || (prior.clientBillId && next.clientBillId
+      && ![prior.clientBillId, existingResult?.bill?.id].includes(next.clientBillId))) throw isReturn ? differentReturnError() : differentSaleError();
   if (!isDeepStrictEqual(before, removeSensitiveSyncFields(payload))) {
     if (isReturn) {
       const body = await resolveReturnBody(shopId, payload, context);

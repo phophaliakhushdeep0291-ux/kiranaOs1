@@ -589,3 +589,58 @@ describe("a sale with a matching old server receipt", () => {
     expect(await statusOf("sale")).toBe("SYNCED");
   });
 });
+
+describe("a return of a sale whose receipt never arrived", () => {
+  const SERVER_SALE = "srv_sale";
+  const line = (id: string, name: string, quantity: number, rate: number, extra: Json = {}) =>
+    ({ id, name, quantity, ratePerRateUnit: rate, productId: `srv_${name}`, ...extra });
+
+  // The app closed before the reply. The next pull brought the sale, so the till
+  // knows the sale's server id but was never told the ids of its lines.
+  async function pulledSale(posted: Json[], own: Json[], filedUnder = "bill_till") {
+    await mapId("bill", "bill_till", SERVER_SALE);
+    await dexieDB.table("bills").bulkPut([
+      { ...scope, ...stamps, id: "bill_till", server_id: SERVER_SALE, merged_into_id: SERVER_SALE, sync_status: "synced" },
+      { ...scope, ...stamps, id: SERVER_SALE, server_id: SERVER_SALE, sync_status: "synced", items: posted },
+    ]);
+    await dexieDB.table("bill_items").bulkPut(own.map((item) =>
+      ({ ...scope, ...stamps, ...item, billId: filedUnder, bill_id: filedUnder, sync_status: "pending_sync" })));
+  }
+  const giveBack = (itemId: string, name: string) => queue("evt_return", "CREATE_SALE_RETURN", "bill", "bill_return", {
+    localBillId: "bill_return", clientBillId: "bill_return", idempotencyKey: "return-key", refundMode: "cash",
+    returnOfBillId: "bill_till", originalBillId: "bill_till",
+    items: [{ originalBillItemId: itemId, productId: `srv_${name}`, name, quantity: 1, ratePerRateUnit: 100 }],
+  });
+  const returnedLine = () => (sent(0)[0].payload as { items: Json[] }).items[0].originalBillItemId;
+
+  // The till lists its lines by random id and the server by cart order.
+  it.each(["bill_till", SERVER_SALE])("is sent against the right line when the lines are filed under %s", async (filedUnder) => {
+    syncPush.mockResolvedValue({ results: [] });
+    await pulledSale(
+      [line("srv_shirt_line", "shirt", 2, 100), line("srv_belt_line", "belt", 2, 100)],
+      [line("bill_item_a", "belt", 2, 100), line("bill_item_b", "shirt", 2, 100)], filedUnder);
+    await giveBack("bill_item_b", "shirt");
+    await reload();
+    await pushPendingOutboxOperations();
+    expect(syncPush).toHaveBeenCalledTimes(1);
+    expect(sent(0)[0].payload).toMatchObject({ returnOfBillId: SERVER_SALE, clientBillId: "bill_return", idempotencyKey: "return-key" });
+    expect(returnedLine()).toBe("srv_shirt_line");
+  });
+
+  it("is held back rather than sent against a line that does not match", async () => {
+    await pulledSale([line("srv_belt_line", "belt", 2, 100)], [line("bill_item_b", "shirt", 2, 100)]);
+    await giveBack("bill_item_b", "shirt");
+    await pushPendingOutboxOperations();
+    expect(syncPush).not.toHaveBeenCalled();
+    expect(await statusOf("evt_return")).toBe("PENDING");
+    expect(await dexieDB.id_mappings.get("bill_item_b")).toBeUndefined();
+  });
+
+  it("does not borrow another shop's sale", async () => {
+    await pulledSale([line("srv_shirt_line", "shirt", 2, 100)], [line("bill_item_b", "shirt", 2, 100)]);
+    await dexieDB.table("bills").update(SERVER_SALE, { tenant_id: "shop-b", store_id: "store-b" });
+    await giveBack("bill_item_b", "shirt");
+    await pushPendingOutboxOperations();
+    expect(syncPush).not.toHaveBeenCalled();
+  });
+});
