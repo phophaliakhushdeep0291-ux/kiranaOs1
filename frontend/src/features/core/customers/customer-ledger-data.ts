@@ -306,7 +306,7 @@ function paymentFromLedger(entry: CustomerLedgerEntry): Record<string, unknown> 
     note: typeof entry.note === "string" ? entry.note : null,
     paid_at: paidAt,
     created_at: paidAt,
-    reversed_at: entry.reversed_at ?? null,
+    reversed_at: entry.reversed_at ?? record.reversedAt ?? null,
     ledger_entry_id: entry.id,
     sync_status: entry.sync_status ?? "synced",
     derived_from_ledger: true,

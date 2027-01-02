@@ -835,6 +835,17 @@ describe("sync engine reliability", () => {
     expect(outboxRow("op_product_retired")?.next_retry_at).toBe(later);
   });
 
+  it("never sends the rejected reversal again when the operator presses Retry", async () => {
+    const failed = seedOutbox({
+      status: "FAILED", sync_status: "failed", awaits_person: true, reversal_rolled_back: true,
+      operation_type: "REVERSE_PAYMENT", entity_type: "payment", error_message: "Wrong owner PIN",
+    });
+    const result = await retryFailedSyncOperations([String(failed.clientEventId)]);
+    expect(mockedSyncPush).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ failed: 1, pushed: 0 });
+    expect(outboxRow()).toMatchObject({ status: "FAILED", reversal_rolled_back: true });
+  });
+
   it("retry reuses the same idempotency_key", async () => {
     const failed = seedOutbox({
       status: "FAILED",

@@ -78,10 +78,20 @@ const LOCAL_IDENTITY_PAYLOAD_KEYS = new Set([
   "local_purchase_bill_id",
   "localExpenseId",
   "local_expense_id",
+  // The till's own row for a payment reversal. `correctionId` is the name in reversals
+  // queued before the server could be told of one; see reversalsForOwnerToDecide.
+  "localCorrectionId",
+  "correctionId",
   "local_items",
   "local_payments",
   "local_ledger_entries",
 ]);
+
+/** The till's own row for a payment reversal, under either name it has been queued with. */
+export function reversalCorrectionId(payload: Record<string, unknown>): string | undefined {
+  const id = payload.localCorrectionId ?? payload.correctionId;
+  return typeof id === "string" && id ? id : undefined;
+}
 
 export function collectUnmappedLocalIds(
   value: unknown,

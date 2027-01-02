@@ -1,6 +1,7 @@
 type SyncRow = {
   id?: unknown;
   status?: unknown;
+  reversal_rolled_back?: boolean;
   sync_status?: unknown;
   deleted_at?: unknown;
   deletedAt?: unknown;
@@ -110,7 +111,7 @@ export function calculateSyncQueueCounts(outbox: SyncRow[], conflicts: SyncRow[]
   for (const row of outbox) {
     const state = syncOperationState(row);
     if (!state || state === "synced") continue;
-    if (state === "failed" || state === "conflict") retryable += 1;
+    if ((state === "failed" && !row.reversal_rolled_back) || state === "conflict") retryable += 1;
     // A stored owner review takes precedence over a pending/failed retry of
     // that exact operation. It remains one blocking action, shown under review.
     if (syncOperationIds(row).some((id) => reviewSources.has(id))) continue;

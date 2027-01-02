@@ -86,6 +86,8 @@ export interface PendingSyncEvent {
   // The server refused this for good (a wrong owner PIN) and re-sending it would do
   // harm. FAILED, but never due again until a person presses Retry. Unindexed.
   awaits_person?: boolean;
+  // This wrong-PIN reversal no longer affects the ledger. It needs a fresh authorization.
+  reversal_rolled_back?: boolean;
 }
 
 function isCriticalBillSyncEvent(event: PendingSyncEvent): boolean {

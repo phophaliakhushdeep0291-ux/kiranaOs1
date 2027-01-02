@@ -1,3 +1,5 @@
+import { assertReturnReplay, indexOriginalReturnLines } from "./return-replay.js";
+import { assertSaleReplay } from "./sale-replay.js";
 import { accountingMarketSnapshot, assertAccountingMarketClaim, shopAccountingMarket } from "../shops/market-policy.js";
 import db from "../../db.js";
 import { serializableTransaction } from "../../lib/transactions.js";
@@ -494,6 +496,7 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
     const existingBill = await findExistingBillByIdentity(tx, shopId, billIdentity);
     if (existingBill) {
       assertAccountingMarketClaim(body, accountingMarketSnapshot(existingBill));
+      assertSaleReplay(existingBill, body, requestedLocationId);
       return { bill: existingBill, deliveries: [] };
     }
     const fulfilledStock = fulfilment ? await fulfilment.prepare(tx) : null;
@@ -1207,6 +1210,7 @@ export async function confirmBill(shopId, body, actor = {}, fulfilment = null, t
       const existingBill = await findExistingBillByIdentity(db, shopId, billIdentity);
       if (!existingBill) throw error;
       assertAccountingMarketClaim(body, accountingMarketSnapshot(existingBill));
+      assertSaleReplay(existingBill, body, requestedLocationId);
       bill = existingBill;
     } else {
       throw error;
@@ -1433,7 +1437,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
     const transactionResult = await runTransaction(async (tx) => {
       const existing = await findExistingBillByIdentity(tx, shopId, billIdentity);
       if (existing) {
-        assertAccountingMarketClaim(body, accountingMarketSnapshot(existing));
+        await assertReturnReplay(tx, shopId, existing, body);
         return { bill: existing, deliveries: [] };
       }
 
@@ -1509,12 +1513,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
       let itemProfit = 0;
       const billItems = [];
       const restockPlan = []; // { product, qtyInBase, lineCost, damaged }
-      const originalItemById = new Map((original?.items ?? []).map((line) => [line.id, line]));
-
-      const returnLineKey = (line) => [
-        line.productId ? `product:${line.productId}` : `name:${String(line.name ?? "").trim().toLowerCase()}`,
-        `rate:${round2(Math.abs(Number(line.ratePerRateUnit ?? 0)))}`,
-      ].join("|");
+      const resolveOriginalLine = indexOriginalReturnLines(original?.items ?? []);
 
       // A linked return must reverse the money that the original invoice
       // actually recorded, not recalculate a new sale from the sticker price.
@@ -1580,8 +1579,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
           );
 
           previousReturn.items.forEach((returnedItem, index) => {
-            const legacyCandidates = original.items.filter((line) => returnLineKey(line) === returnLineKey(returnedItem));
-            const key = returnedItem.originalBillItemId ?? (legacyCandidates.length === 1 ? legacyCandidates[0].id : null);
+            const key = returnedItem.originalBillItemId ?? resolveOriginalLine(returnedItem)?.id;
             const financial = key ? originalFinancialByLine.get(key) : null;
             if (!financial) return;
             financial.returnedQuantity = roundReturnQuantity(financial.returnedQuantity + Math.abs(Number(returnedItem.quantityInBaseUnit ?? returnedItem.quantity ?? 0)));
@@ -1603,11 +1601,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
       }
 
       for (const item of items) {
-        let originalItem = item.originalBillItemId ? originalItemById.get(item.originalBillItemId) : null;
-        if (original && !originalItem) {
-          const candidates = original.items.filter((line) => returnLineKey(line) === returnLineKey(item));
-          if (candidates.length === 1) originalItem = candidates[0];
-        }
+        const originalItem = original && resolveOriginalLine(item);
         if (original && !originalItem) {
           const err = new AppError("Return item could not be matched to one original bill line", 409);
           err.code = "RETURN_LINE_NOT_ON_ORIGINAL_SALE";
@@ -1696,6 +1690,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
         billItems.push({
           productId: effectiveProductId,
           originalBillItemId: originalItem?.id ?? null,
+          returnDamaged: damaged,
           trackedUnitId: originalItem?.trackedUnitId ?? null,
           name: originalItem?.name ?? product?.name ?? item.name ?? "Item",
           quantity: -Math.abs(item.quantity),
@@ -2019,7 +2014,7 @@ export async function createSaleReturn(shopId, body, actor = {}, fulfilment = nu
     if (isUniqueConstraintError(error) && hasBillIdentity(billIdentity)) {
       const existingBill = await findExistingBillByIdentity(db, shopId, billIdentity);
       if (!existingBill) throw error;
-      assertAccountingMarketClaim(body, accountingMarketSnapshot(existingBill));
+      await assertReturnReplay(db, shopId, existingBill, body);
       bill = existingBill;
     } else {
       throw error;

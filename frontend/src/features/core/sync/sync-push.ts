@@ -1,3 +1,4 @@
+import { closeReversalReviews, rejectWrongPinReversal } from "@/features/core/sync/rejected-reversal";
 import { acknowledgeCompletedPurchaseRows, PURCHASE_OPERATIONS } from "@/features/core/sync/purchase-acknowledgement";
 import {
   filterRowsForCurrentScope,
@@ -10,7 +11,7 @@ import { dexieDB } from "@/lib/offline/db";
 import { getOfflineScope } from "@/lib/offline/context";
 import { emitLocalDataChanged } from "@/lib/offline/instant-cache";
 import { syncPush } from "@/features/core/sync/api";
-import { reconcileSyncedBillFromPush } from "@/features/core/sync/bill-reconciliation";
+import { pairServerChildRows, reconcileSyncedBillFromPush } from "@/features/core/sync/bill-reconciliation";
 import { storeConflict } from "@/features/core/sync/sync-conflicts";
 import {
   isTransientSyncEventResult,
@@ -26,13 +27,16 @@ import {
   loadIdMap,
   markEntitySynced,
   putIdMapping,
+  reversalCorrectionId,
   replaceLocalEntityId,
   replaceReferencesMany,
 } from "@/features/core/sync/sync-id-mapping";
 import { getStoredCursor, setStoredCursor } from "@/features/core/sync/sync-pull";
 import { refreshBusinessCaches } from "@/features/core/sync/sync-reconcile";
+import { getLedgerCustomerId, getLedgerDate, isManualAdjustmentEntry, type CustomerLedgerEntry } from "@/features/core/ledger/accounting";
 import {
   entityTypeFromOperation,
+  isLocalId,
   extractIdPair,
   tableNameForEntity,
   normalizeResultStatus,
@@ -156,6 +160,63 @@ function resolveExchangeReferences(payload: Record<string, unknown>, ids: Record
   };
 }
 
+/**
+ * Reversals that waited in the queue while the owner put the balance right by hand.
+ *
+ * No till could send a reversal before `localCorrectionId`; those older ones name the
+ * same row `correctionId`. They go out now, except where a balance adjustment for that
+ * customer is newer than the reversal. It may already make up for the missing reversal
+ * or have nothing to do with it, and only the owner knows, so that one goes on waiting.
+ */
+async function reversalsForOwnerToDecide(
+  pending: PendingSyncEvent[],
+  idMap: Record<string, string>,
+): Promise<Set<string>> {
+  const older = pending.filter((event) => event.operation_type === "REVERSE_PAYMENT" && event.payload.correctionId);
+  if (older.length === 0) return new Set();
+  const adjustments = filterRowsForCurrentScope(await offlineDB.getAll<CustomerLedgerEntry>("customer_ledger"))
+    .filter((row) => !row.deleted_at && isManualAdjustmentEntry(row));
+  const serverIdOf = (id: unknown) => idMap[String(id)] ?? id;
+  return new Set(older.filter((event) => adjustments.some((row) =>
+    serverIdOf(getLedgerCustomerId(row)) === serverIdOf(event.payload.customerId)
+    && getLedgerDate(row) > event.client_created_at)).map((event) => event.clientEventId));
+}
+
+/**
+ * Gives the lines of a pulled sale the server's ids.
+ *
+ * Only a receipt names a sale's lines. When the app closes before the receipt
+ * arrives, the next pull settles the sale without one, and a return of it names a
+ * line nobody will ever map: it waits for good, with no error to see. The pulled
+ * sale holds the server's lines, so match them to the till's own here. A line that
+ * does not clearly match keeps waiting, as the wrong one would refund another item.
+ */
+async function mapPulledSaleLines(pending: PendingSyncEvent[], idMap: Record<string, string>): Promise<void> {
+  const waiting = collectUnmappedLocalIds(pending.map((event) => event.payload), idMap)
+    .filter((id) => id.startsWith("bill_item_"));
+  if (waiting.length === 0) return;
+  const lines = (await dexieDB.bill_items.bulkGet(waiting)) as unknown as (Record<string, unknown> | undefined)[];
+  const billIds = new Set(lines.flatMap((line) =>
+    (line && rowMatchesCurrentScope(line) ? readString(line.bill_id) ?? [] : [])));
+  for (const billId of billIds) {
+    const bill = (await dexieDB.bills.get(idMap[billId] ?? billId)) as unknown as Record<string, unknown> | undefined;
+    if (!bill || !rowMatchesCurrentScope(bill) || !Array.isArray(bill.items)) continue;
+    const posted = bill.items.filter(isRecord).filter((item) => readString(item.id) && !isLocalId(item.id));
+    // The till's lines can still be filed under its own id for the sale.
+    const own = (await dexieDB.bill_items.where("bill_id").anyOf([billId, String(bill.id)]).toArray() as unknown as Record<string, unknown>[])
+      .filter((line) => rowMatchesCurrentScope(line) && isLocalId(line.id) && !line.merged_into_id && !line.deleted_at);
+    for (const [index, line] of pairServerChildRows(posted, own).entries()) {
+      const item = posted[index];
+      const same = line && Number(line.quantity) === Number(item.quantity)
+        && Number(line.ratePerRateUnit) === Number(item.ratePerRateUnit)
+        && (line.productId === item.productId || line.name === item.name);
+      if (!same || idMap[String(line.id)]) continue;
+      await putIdMapping("bill_item", String(line.id), String(item.id));
+      idMap[String(line.id)] = String(item.id);
+    }
+  }
+}
+
 export async function preparePendingOperations(
   limit = SYNC_BATCH_SIZE,
   maxBytes = SYNC_BATCH_MAX_BYTES,
@@ -166,6 +227,8 @@ export async function preparePendingOperations(
   const pending = filterRowsForCurrentScope(await offlineDB.getPendingEvents()).filter(
     (event) => !isLocalOnlySyncEvent(event),
   );
+  await mapPulledSaleLines(pending, idMap);
+  const forOwner = await reversalsForOwnerToDecide(pending, idMap);
   const prepared: PreparedOperation[] = [];
   const preparedEventIds = new Set<string>();
   const preparedLocalIds = new Set<string>();
@@ -182,7 +245,7 @@ export async function preparePendingOperations(
 
     for (const event of pending) {
       if (prepared.length >= limit) break;
-      if (preparedEventIds.has(event.clientEventId)) continue;
+      if (preparedEventIds.has(event.clientEventId) || forOwner.has(event.clientEventId)) continue;
 
       const entityType = entityTypeFromOperation(
         event.operation_type,
@@ -207,6 +270,15 @@ export async function preparePendingOperations(
         : deepReplaceMappedIds(event.payload, idMap);
       const backendShape = buildBackendSyncOperation(event, resolvedPayload);
       if (!backendShape) continue;
+      // ledgerEntryId identifies a new row on a collection, but is a
+      // dependency here. Wait for the payment receipt before undoing it. That
+      // receipt gives the payment its ledger id, so name the payment by that.
+      if (event.operation_type === "REVERSE_PAYMENT"
+          && isLocalId(backendShape.payload.serverLedgerEntryId ?? backendShape.payload.ledgerEntryId)) {
+        const posted = idMap[event.entity_id];
+        if (!posted) continue;
+        backendShape.payload.ledgerEntryId = posted;
+      }
       const unresolved = collectUnmappedLocalIds(
         backendShape.payload,
         idMap,
@@ -435,6 +507,37 @@ async function discardRejectedOptimisticAdjustment(
   }
 }
 
+// The server returns two ledger IDs. The original stays a payment and only
+// the new debit can replace the local correction. Reconcile both together
+// before settling the outbox, even when a lost reply returns as a duplicate.
+async function acknowledgeReversal(
+  { event, operation }: PreparedOperation,
+  result: SyncPushEventResult,
+  mergedIds: Map<string, string>,
+): Promise<boolean> {
+  const receipt = isRecord(result.result) ? result.result : result;
+  const original = readString(receipt.reversedLedgerEntryId);
+  const reversal = readString(receipt.reversalLedgerEntryId);
+  const correction = reversalCorrectionId(event.payload);
+  const sent = operation.payload ?? event.payload;
+  const target = readString(sent.serverLedgerEntryId) ?? readString(sent.ledgerEntryId);
+  const customer = readString(sent.serverCustomerId) ?? readString(sent.customerId);
+  if (!original || !reversal || original === reversal || correction === original
+      || (target && !isLocalId(target) && target !== original)
+      || (customer && !isLocalId(customer) && customer !== receipt.customerId)
+      || (sent.amount != null && Number(sent.amount) !== Number(receipt.amountReversed))) return false;
+  await dexieDB.transaction("rw", [dexieDB.payments, dexieDB.customer_ledger, dexieDB.id_mappings, dexieDB.sync_outbox], async () => {
+    await putIdMapping("payment", event.entity_id, original);
+    await replaceLocalEntityId("payment", event.entity_id, original, { status: "reversed" }, mergedIds);
+    if (correction) {
+      await putIdMapping("ledger_entry", correction, reversal);
+      await replaceLocalEntityId("ledger_entry", correction, reversal, undefined, mergedIds);
+    }
+    await closeReversalReviews(original);
+  });
+  return true;
+}
+
 async function handlePushResults(
   prepared: PreparedOperation[],
   results: SyncPushEventResult[],
@@ -473,6 +576,15 @@ async function handlePushResults(
     );
 
     if (normalized === "success") {
+      if (item.event.operation_type === "REVERSE_PAYMENT") {
+        if (!await acknowledgeReversal(item, result, mergedIds)) {
+          handled.delete(item.event.clientEventId);
+          continue;
+        }
+        settled.push(item.event);
+        pushed += 1;
+        continue;
+      }
       if (item.event.operation_type === "STOCK_PURCHASE_BATCH") {
         const response = isRecord(result.result) ? result.result : result;
         const movements = Array.isArray(response.movements) ? response.movements.filter(isRecord) : [];
@@ -573,6 +685,11 @@ async function handlePushResults(
       continue;
     }
 
+    if (item.event.operation_type === "REVERSE_PAYMENT" && isWrongOwnerPinResult(result)
+        && await rejectWrongPinReversal(item.event, message)) {
+      failed += 1;
+      continue;
+    }
     await discardRejectedOptimisticAdjustment(item.event, result);
     await updateOutboxStatus([item.event], "FAILED", message, { awaitsPerson: isWrongOwnerPinResult(result) });
     failed += 1;

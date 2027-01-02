@@ -198,6 +198,64 @@ function requireProductionApi(): Plugin {
   };
 }
 
+// App modules that get a file of their own. Library code is named in manualChunks.
+const appChunks: Record<string, string[]> = {
+  // Small pieces that every shop installs and many screens share. Left
+  // alone, each became its own file of a few hundred bytes, which
+  // compresses badly and repeats its import lines in every screen.
+  //
+  // Only modules that import nothing of ours, or only each other: a named
+  // module also brings whatever it imports, so one that reaches i18n or the
+  // offline database would drag startup code in here.
+  "shared-small": [
+    "./src/lib/activity/personalize",
+    "./src/lib/chip-tones",
+    "./src/lib/escape-html",
+    "./src/lib/market",
+    "./src/lib/qr/cart-codec",
+    "./src/features/core/billing/bill-number",
+    "./src/features/core/billing/billing-slots",
+    "./src/features/core/billing/product-configurators",
+    "./src/features/core/billing/settle-checks",
+    "./src/features/core/bills/payment-mode",
+    "./src/features/core/customer-order/restaurant-website",
+    "./src/features/core/products/selected-unit",
+    "./src/features/core/settings/shop-credit",
+    "./src/features/core/settings/shop-workflows",
+    "./src/features/core/voice/voice-text",
+  ],
+  // The Hindi tables are dynamically imported, but left to its own
+  // heuristics Rollup folded them into whichever route chunk happened to
+  // pull them in first — so an English shop opening that page downloaded
+  // ~45 kB of Devanagari it never renders, and a Hindi shop had to fetch
+  // an unrelated route to get its own language. Pinning them to a named
+  // chunk keeps the language payload independent of routing.
+  //
+  // TWO pins, not one, and pinned at the halves rather than at
+  // translations/hindi. A chunk takes the named module AND
+  // everything it imports, so naming the full dictionary would pull both
+  // halves back into a single chunk and undo the split — the same trap
+  // the vertical-pages note below describes. hindi.ts itself composes the
+  // two halves and is reachable only from the completeness test.
+  //
+  // The split is what lets main.tsx block first paint on the shell and
+  // billing tables alone; see hindi-critical.ts.
+  "i18n-hindi-critical": ["./src/features/core/settings/translations/hindi-critical"],
+  "i18n-hindi": ["./src/features/core/settings/translations/hindi-deferred"],
+  // Do NOT add a per-vertical entry here. Naming a
+  // trade's page assigns that module AND everything it imports, so the
+  // shared UI kit lands in the trade's chunk and every core page then has
+  // to import it — the opposite of isolation. It also costs
+  // PurchaseBillsPage its own manifest record, which fails the offline
+  // precache stamp below and breaks the build outright.
+  //
+  // Splitting verticals properly needs a different answer for
+  // experimentalMinChunkSize, since that is what merges a trade's screens
+  // into shared chunks in the first place. Measured attempts are recorded
+  // in scripts/check-bundle-size.mjs; it is a real piece of work, not a
+  // one-line entry.
+};
+
 function websiteHeaders(): Record<string, string> {
   const config = JSON.parse(fs.readFileSync(path.join(projectRoot, "vercel.json"), "utf8")) as {
     headers: { source: string; headers: { key: string; value: string }[] }[];
@@ -262,67 +320,26 @@ export default defineConfig({
         // therefore budgets core + the largest single active vertical, while the
         // unchanged initial/chunk ceilings still protect startup performance.
         experimentalMinChunkSize: 0,
-        manualChunks: {
-          "vendor-react": ["react", "react-dom", "wouter"],
-          "vendor-data": ["dexie", "@tanstack/react-query"],
-          "vendor-ui": ["lucide-react"],
-          "vendor-validation": ["zod/mini"],
-          "vendor-date": ["date-fns"],
-          // Small pieces that every shop installs and many screens share. Left
-          // alone, each became its own file of a few hundred bytes, which
-          // compresses badly and repeats its import lines in every screen.
-          //
-          // Only modules that import nothing of ours, or only each other: the
-          // object form also moves whatever a module imports, so one that reaches
-          // i18n or the offline database would drag startup code in here.
-          "shared-small": [
-            "./src/lib/activity/personalize",
-            "./src/lib/chip-tones",
-            "./src/lib/escape-html",
-            "./src/lib/market",
-            "./src/lib/qr/cart-codec",
-            "./src/features/core/billing/bill-number",
-            "./src/features/core/billing/billing-slots",
-            "./src/features/core/billing/product-configurators",
-            "./src/features/core/billing/settle-checks",
-            "./src/features/core/bills/payment-mode",
-            "./src/features/core/customer-order/restaurant-website",
-            "./src/features/core/products/selected-unit",
-            "./src/features/core/settings/shop-credit",
-            "./src/features/core/settings/shop-workflows",
-            "./src/features/core/voice/voice-text",
-          ],
-          // The Hindi tables are dynamically imported, but left to its own
-          // heuristics Rollup folded them into whichever route chunk happened to
-          // pull them in first — so an English shop opening that page downloaded
-          // ~45 kB of Devanagari it never renders, and a Hindi shop had to fetch
-          // an unrelated route to get its own language. Pinning them to a named
-          // chunk keeps the language payload independent of routing.
-          //
-          // TWO pins, not one, and pinned at the halves rather than at
-          // translations/hindi. The object form assigns the named module AND
-          // everything it imports, so naming the full dictionary would pull both
-          // halves back into a single chunk and undo the split — the same trap
-          // the vertical-pages note below describes. hindi.ts itself composes the
-          // two halves and is reachable only from the completeness test.
-          //
-          // The split is what lets main.tsx block first paint on the shell and
-          // billing tables alone; see hindi-critical.ts.
-          "i18n-hindi-critical": ["./src/features/core/settings/translations/hindi-critical"],
-          "i18n-hindi": ["./src/features/core/settings/translations/hindi-deferred"],
-          // Do NOT add a per-vertical entry here in the object form. Naming a
-          // trade's page assigns that module AND everything it imports, so the
-          // shared UI kit lands in the trade's chunk and every core page then has
-          // to import it — the opposite of isolation. It also costs
-          // PurchaseBillsPage its own manifest record, which fails the offline
-          // precache stamp below and breaks the build outright.
-          //
-          // Splitting verticals properly needs the function form (which assigns
-          // one module at a time) AND a different answer for
-          // experimentalMinChunkSize, since that is what merges a trade's screens
-          // into shared chunks in the first place. Measured attempts are recorded
-          // in scripts/check-bundle-size.mjs; it is a real piece of work, not a
-          // one-line entry.
+        // One package at a time. An object entry for "recharts" also claims what it
+        // imports, ReactDOM's implementation included, which puts every chart on the
+        // boot path. Left unnamed, the charts split into files that repeat each
+        // other's code: one shared file takes 9 kB off every shop's download. It
+        // stays lazy and installed; scripts/check-bundle-size.mjs fails otherwise.
+        manualChunks(id) {
+          const marker = "/node_modules/";
+          const offset = id.lastIndexOf(marker);
+          if (offset >= 0) {
+            const dependency = id.slice(offset + marker.length);
+            if (/^(react|react-dom|scheduler|wouter)\//.test(dependency)) return "vendor-react";
+            if (/^(dexie|@tanstack\/(react-query|query-core))\//.test(dependency)) return "vendor-data";
+            if (/^(lucide-react|clsx)\//.test(dependency)) return "vendor-ui";
+            if (dependency.startsWith("recharts/")) return "vendor-charts";
+            if (dependency.startsWith("zod/")) return "vendor-validation";
+            if (dependency.startsWith("date-fns/")) return "vendor-date";
+            return;
+          }
+          const module = id.replace(/\.tsx?$/, "");
+          return Object.keys(appChunks).find((chunk) => appChunks[chunk].some((entry) => module.endsWith(entry.slice(1))));
         },
       },
     },

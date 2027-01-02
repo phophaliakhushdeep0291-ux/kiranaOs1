@@ -1,3 +1,5 @@
+import { repairPreviouslyDeniedReversals } from "@/features/core/sync/rejected-reversal";
+import { refreshBusinessCaches } from "@/features/core/sync/sync-reconcile";
 import { acknowledgeCompletedPurchaseRows } from "@/features/core/sync/purchase-acknowledgement";
 import { roundMoney } from "@/lib/money";
 import { dexieDB, filterRowsForCurrentScope, MAX_AUTOMATIC_RETRY_ATTEMPTS, offlineDB, rowMatchesCurrentScope, type OfflineRow, type PendingSyncEvent } from "@/lib/offline/db";
@@ -769,6 +771,8 @@ export async function repairResolvedSyncStatusNoise(options: {
   const staleSyncingRepaired = await repairStaleSyncingOutboxEvents(
     options.recoverAbandonedSyncing === true,
   ).catch(() => 0);
+  const reversalsRepaired = await repairPreviouslyDeniedReversals().catch(() => 0);
+  if (reversalsRepaired) await refreshBusinessCaches({ affectedEntities: ["payment"] });
   const echoesCollapsed = await collapseSupersededLocalEchoes().catch(() => 0);
   const retryableValidationRepaired = await repairRetryableBillValidationConflicts().catch(() => 0);
   const retryablePurchaseAndLedgerRepaired = await repairRetryablePurchaseAndLedgerValidationConflicts().catch(() => 0);
@@ -777,7 +781,7 @@ export async function repairResolvedSyncStatusNoise(options: {
   const billRepaired = await repairStaleSyncedBillOutboxFailures().catch(() => 0);
   const duplicateKeyRepaired = await repairResolvedDuplicateKeyOutboxFailures().catch(() => 0);
   const purchaseAcknowledged = await acknowledgeCompletedPurchaseRows().catch(() => 0);
-  const repaired = purchaseAcknowledged + staleSyncingRepaired + echoesCollapsed + retryableValidationRepaired + retryablePurchaseAndLedgerRepaired + cancellationRepaired + financialRepaired + billRepaired + duplicateKeyRepaired;
+  const repaired = reversalsRepaired + purchaseAcknowledged + staleSyncingRepaired + echoesCollapsed + retryableValidationRepaired + retryablePurchaseAndLedgerRepaired + cancellationRepaired + financialRepaired + billRepaired + duplicateKeyRepaired;
   if (repaired > 0 && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("kirana:sync-queue-updated"));
   }
@@ -790,7 +794,7 @@ export async function repairStaleSyncedBillOutboxFailures(): Promise<number> {
     await offlineDB.getAll<PendingSyncEvent>("sync_outbox").catch(() => []),
   ).filter(
     (event) =>
-      !isSyncedOutbox(event) &&
+      !isSyncedOutbox(event) && !isConflictOutbox(event) && !event.awaits_person &&
       eventTargetsBill(event) &&
       String(event.operation_type || event.type || "").toUpperCase() === "CREATE_BILL",
   );
@@ -799,7 +803,13 @@ export async function repairStaleSyncedBillOutboxFailures(): Promise<number> {
   const now = nowIso();
   let repaired = 0;
   await dexieDB.transaction("rw", [dexieDB.sync_outbox, dexieDB.bills, dexieDB.id_mappings], async () => {
-    for (const event of rows) {
+    for (const candidate of rows) {
+      // A push may have returned a refusal since the scan. A server ID on an
+      // older bill cannot override a conflict or resurrect a removed operation.
+      const event = await dexieDB.sync_outbox.get(candidate.clientEventId);
+      if (!event || !rowMatchesCurrentScope(event) || operationKind(event) !== "CREATE_BILL"
+        || event.op_id !== candidate.op_id || event.entity_id !== candidate.entity_id
+        || isSyncedOutbox(event) || isConflictOutbox(event) || event.awaits_person) continue;
       const bill = await findBillForEvent(event);
       if (!bill) continue;
       if (!(await hasBillServerProof(event, bill))) continue;

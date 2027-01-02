@@ -19,7 +19,7 @@ export function userSafeSyncReason(t: Translate, rawReason: unknown, fallback?: 
   }
   // The server decided these for a stated reason, and says what to do next. The
   // lines below would replace that with advice to retry, which it will refuse again.
-  if (/^(PURCHASE|SUPPLIER_PAYMENT|PAYMENT_ALREADY|IDEMPOTENCY)_/.test(String(code))) return text;
+  if (/^(PURCHASE|SUPPLIER_PAYMENT|PAYMENT_ALREADY|UDHAR_PAYMENT_ALREADY|IDEMPOTENCY)_/.test(String(code))) return text;
   if (lower.includes("purchase") || lower.includes("stockledgerid") || lower.includes("purchasehistoryid") || lower.includes("purchasebillid")) {
     return t("sync.reason.purchase");
   }

@@ -562,6 +562,13 @@ async function main() {
   const initialTotal = initialRows.reduce((sum, row) => sum + row.bytes, 0);
   const initialGzip = initialRows.reduce((sum, row) => sum + row.gzipBytes, 0);
   const offlineGroups = await offlineAssetGroups();
+  // A shared chart chunk saves repeated code only if it stays off the boot
+  // path and remains installed for a shop that opens reports offline.
+  const charts = jsFiles.filter((file) => file.startsWith("vendor-charts-"));
+  if (!charts.length || charts.some((file) => initialNames.has(file) ||
+      !offlineGroups.core.some((asset) => asset.endsWith("/" + file)))) {
+    throw new Error("Charts must be available offline and loaded lazily after startup.");
+  }
   const rowsByFile = new Map(rows.map((row) => [row.file, row]));
   const shopPayloads = Object.entries({ kirana: [], custom: [], ...offlineGroups.verticals }).map(([id, verticalFiles]) => {
     const files = new Set([...offlineGroups.core, ...verticalFiles].filter((file) => file.endsWith(".js")).map((file) => file.split("/").pop()));
